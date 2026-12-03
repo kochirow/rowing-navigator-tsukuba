@@ -351,6 +351,9 @@ UseNavigator useNavigator() {
   // 検知・表示・記録は止めない。次回航行へ黙って持ち越さないよう、開始時に
   // 必ずtrueへ戻す。
   final reverseGuidanceAudioEnabled = useState(true);
+  // 桜川の逆走注意だけの切り替え。既定は鳴らさない(航行開始時に既定へ戻す)。
+  final sakuragawaReverseGuidanceAudioEnabled =
+      useState(sakuragawaReverseGuidanceAudioEnabledByDefault);
   // 陸上判定中は持続音を止める。検知・表示・記録は止めない。
   final isAshore = useState(false);
   final ashoreDetector = useRef<AshoreDetector?>(null);
@@ -1290,6 +1293,8 @@ UseNavigator useNavigator() {
       'audioPresentationWhilePausedCount':
           audioPresentationWhilePausedCount.value,
       'reverseGuidanceAudioEnabled': reverseGuidanceAudioEnabled.value,
+      'sakuragawaReverseGuidanceAudioEnabled':
+          sakuragawaReverseGuidanceAudioEnabled.value,
     });
     scheduleAudioRouteSnapshot('diagnostic_heartbeat');
     recordGpsEnvironmentSnapshot('diagnostic_heartbeat', generation);
@@ -1309,6 +1314,8 @@ UseNavigator useNavigator() {
       'primaryWarningLeadSeconds': primaryWarningLeadTimeSeconds.value,
       'advanceWarningLeadSeconds': warningTimeSeconds.value,
       'reverseGuidanceAudioEnabled': reverseGuidanceAudioEnabled.value,
+      'sakuragawaReverseGuidanceAudioEnabled':
+          sakuragawaReverseGuidanceAudioEnabled.value,
       'strokeRateEnabled': navConfig.strokeRateEnabled,
       'imuFusion': {
         'enabled': navConfig.strokeRateEnabled,
@@ -1906,6 +1913,33 @@ UseNavigator useNavigator() {
       'to': enabled,
       'scope': 'current_navigation_only',
       'stoppedCurrentReverseAudio': !enabled && wasPresentingReverse,
+    });
+  }
+
+  /// 航行中の桜川の逆走注意の音声だけを即時に切り替える(霞ヶ浦は変えない)。
+  /// オフにしたとき、いま桜川の逆走音が鳴っていればその場で止める。
+  void setSakuragawaReverseGuidanceAudioEnabled(bool enabled) {
+    if (mode.value != NavMode.navigator ||
+        sakuragawaReverseGuidanceAudioEnabled.value == enabled) {
+      return;
+    }
+    final previous = sakuragawaReverseGuidanceAudioEnabled.value;
+    sakuragawaReverseGuidanceAudioEnabled.value = enabled;
+    safetyOrchestrator.value?.setSakuragawaReverseGuidanceAudioEnabled(enabled);
+    final stopCurrent = !enabled &&
+        audioDirectiveCategory.value == StaticObstacleKind.reverse.name &&
+        isSakuragawaReverseTarget(audioDirective.value?.alertId);
+    if (stopCurrent) {
+      audioDirective.value = null;
+      audioDirectiveCategory.value = null;
+      warningPresenter.value.apply(null, ashore: isAshore.value);
+    }
+    appendRuntimeDiagnostic('setting_changed_during_navigation', {
+      'key': 'sakuragawaReverseGuidanceAudio',
+      'from': previous,
+      'to': enabled,
+      'scope': 'current_navigation_only',
+      'stoppedCurrentReverseAudio': stopCurrent,
     });
   }
 
@@ -4142,6 +4176,8 @@ UseNavigator useNavigator() {
     // 前回の航行で逆走注意を静音にしていても、次の出艇で気付かないまま
     // 警告が出ない状態を作らない。
     reverseGuidanceAudioEnabled.value = true;
+    sakuragawaReverseGuidanceAudioEnabled.value =
+        sakuragawaReverseGuidanceAudioEnabledByDefault;
     final generation = ++navigationGeneration.value;
     positionBatchCollector.clear();
     void ensureStartIsCurrent() {
@@ -4525,7 +4561,11 @@ UseNavigator useNavigator() {
             milliseconds: (warningTimeSeconds.value * 1000).round(),
           ),
         ),
-      )..setReverseGuidanceAudioEnabled(reverseGuidanceAudioEnabled.value);
+      )
+        ..setReverseGuidanceAudioEnabled(reverseGuidanceAudioEnabled.value)
+        ..setSakuragawaReverseGuidanceAudioEnabled(
+          sakuragawaReverseGuidanceAudioEnabled.value,
+        );
       safetySnapshotGate.value = SafetySnapshotGate();
       activeWarningCount.value = 0;
       positionPublisher.start();
@@ -5324,6 +5364,8 @@ UseNavigator useNavigator() {
     dangerZoneSettingsSource: dangerZoneSettingsSource,
     appliedSharedSafetyRevision: appliedSharedSafetyRevision,
     reverseGuidanceAudioEnabled: reverseGuidanceAudioEnabled,
+    sakuragawaReverseGuidanceAudioEnabled:
+        sakuragawaReverseGuidanceAudioEnabled,
     isWatching: isWatching,
     isTransitioning: isTransitioning,
     preProcessTime: preProcessTime,
@@ -5352,6 +5394,8 @@ UseNavigator useNavigator() {
     applyWarningLeadTimesDuringNavigation:
         applyWarningLeadTimesDuringNavigation,
     setReverseGuidanceAudioEnabled: setReverseGuidanceAudioEnabled,
+    setSakuragawaReverseGuidanceAudioEnabled:
+        setSakuragawaReverseGuidanceAudioEnabled,
   );
 }
 
@@ -5405,6 +5449,7 @@ class UseNavigator {
   final ValueNotifier<DangerZoneSettingsSource?> dangerZoneSettingsSource;
   final ValueNotifier<int?> appliedSharedSafetyRevision;
   final ValueNotifier<bool> reverseGuidanceAudioEnabled;
+  final ValueNotifier<bool> sakuragawaReverseGuidanceAudioEnabled;
   final ValueNotifier<bool> isWatching;
   final ValueNotifier<bool> isTransitioning;
   final ValueNotifier<DateTime> preProcessTime;
@@ -5445,6 +5490,7 @@ class UseNavigator {
     int? sharedRevision,
   ) applyWarningLeadTimesDuringNavigation;
   final void Function(bool enabled) setReverseGuidanceAudioEnabled;
+  final void Function(bool enabled) setSakuragawaReverseGuidanceAudioEnabled;
 
   UseNavigator({
     required this.config,
@@ -5478,6 +5524,7 @@ class UseNavigator {
     required this.dangerZoneSettingsSource,
     required this.appliedSharedSafetyRevision,
     required this.reverseGuidanceAudioEnabled,
+    required this.sakuragawaReverseGuidanceAudioEnabled,
     required this.isWatching,
     required this.isTransitioning,
     required this.preProcessTime,
@@ -5503,5 +5550,6 @@ class UseNavigator {
     required this.applyNavigationObstacleSettings,
     required this.applyWarningLeadTimesDuringNavigation,
     required this.setReverseGuidanceAudioEnabled,
+    required this.setSakuragawaReverseGuidanceAudioEnabled,
   });
 }

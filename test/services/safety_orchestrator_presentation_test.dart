@@ -41,6 +41,7 @@ void main() {
     StaticObstacleKind kind = StaticObstacleKind.shore,
     bool overlap = false,
     double? distanceMeters,
+    double? aggregatedDistanceMeters,
     double? entrySeconds,
     List<String> reasonCodes = const [],
   }) =>
@@ -54,6 +55,7 @@ void main() {
           obstacleSourceId: sourceId,
           obstacleBridgeId: bridgeId,
           distanceMeters: distanceMeters,
+          aggregatedDistanceMeters: aggregatedDistanceMeters,
           continuousIntersection: ContinuousIntersection(
             intersects: true,
             currentOverlap: overlap,
@@ -218,6 +220,49 @@ void main() {
 
       // 3.0 → 1.0 で2m。ここで再武装する。
       expect(step(16, 1.0).behavior, AlertBehavior.continuousAction);
+    });
+
+    test('重なっている辺が1秒ごとに入れ替わっても、連続音と1回の音を行き来しない', () {
+      // 2026-12-03 実機ログ: 自艇の誤差の円で触れる辺と予測進路で当たる辺が
+      // 毎秒入れ替わり、辺ごとの距離が約3m跳んで「2m近づいた」が誤って成立し、
+      // 連続音と1回の音が入れ替わって鳴り直していた。
+      final orchestrator = SafetyOrchestrator(
+        sessionId: 'session-overlap-edge-swap',
+        sessionGeneration: 1,
+      );
+      AlertCandidate step(int second) {
+        final odd = second.isOdd;
+        final result = orchestrator.processAssessment(
+          assessment: assessment([
+            staticThreat(
+              obstacleId: odd ? 'shore_north_65' : 'shore_north_66',
+              sourceId: 'shore_north',
+              overlap: true,
+              distanceMeters: odd ? -1.0 : 2.0,
+              aggregatedDistanceMeters: -1.0,
+            ),
+          ]),
+          evaluatedAt: t0.add(Duration(seconds: second)),
+          capabilities: capabilities,
+          ownSpeedMetersPerSecond: 4,
+        );
+        return result.snapshot.activeAlerts.single.candidate;
+      }
+
+      final behaviors = [
+        for (var second = 0; second <= 20; second++) step(second)
+      ].map((candidate) {
+        expect(candidate.distanceMeters, -1.0);
+        return candidate.behavior;
+      }).toList();
+      // 最初に一度鳴ったあとは、連続音へ戻らない(距離は縮まっていない)。
+      final firstNonContinuous =
+          behaviors.indexWhere((b) => b != AlertBehavior.continuousAction);
+      expect(firstNonContinuous, isNot(-1));
+      expect(
+        behaviors.skip(firstNonContinuous),
+        everyElement(isNot(AlertBehavior.continuousAction)),
+      );
     });
 
     test('距離が取れないまま重なっているときは連続音を維持する', () {
@@ -910,6 +955,61 @@ void main() {
       final resumed = step(8).snapshot.audioDirective!;
       expect(resumed.asset, 'audio/reverse_warning.mp3');
       expect(resumed.eventId, isNot(beforeMute.eventId));
+    });
+
+    test('桜川の逆走注意は既定で表示だけにし、切り替えれば鳴る。霞ヶ浦は既定で鳴る', () {
+      SafetyOrchestratorResult Function(int) stepper(
+        SafetyOrchestrator orchestrator,
+        String laneId,
+      ) =>
+          (second) => orchestrator.processAssessment(
+                assessment: assessment([
+                  guidanceThreat(
+                    StaticObstacleKind.reverse,
+                    obstacleId: 'channel_reverse_$laneId',
+                    reverseDirectionConfirmed: true,
+                  ),
+                ]),
+                evaluatedAt: t0.add(Duration(seconds: second)),
+                capabilities: capabilities,
+                ownSpeedMetersPerSecond: 4,
+              );
+
+      final sakuragawa = SafetyOrchestrator(
+        sessionId: 'session-sakuragawa-reverse',
+        sessionGeneration: 1,
+      );
+      expect(sakuragawa.sakuragawaReverseGuidanceAudioEnabled, isFalse);
+      final sakuraStep = stepper(sakuragawa, 'lane_sakuragawa_upstream_return');
+      for (var second = 0; second <= 6; second++) {
+        sakuraStep(second);
+      }
+      final silent = sakuraStep(7).snapshot;
+      // 判定・表示は残し、音だけ出さない。
+      expect(silent.activeAlerts, hasLength(1));
+      expect(silent.activeAlerts.single.candidate.category, 'reverse');
+      expect(silent.activeAlerts.single.candidate.audioAsset, isNull);
+      expect(silent.activeAlerts.single.candidate.reasonCodes,
+          contains('REVERSE_AUDIO_SAKURAGAWA_OFF'));
+      expect(silent.audioDirective, isNull);
+
+      sakuragawa.setSakuragawaReverseGuidanceAudioEnabled(true);
+      expect(sakuraStep(8).snapshot.audioDirective?.asset,
+          'audio/reverse_warning.mp3');
+
+      sakuragawa.setSakuragawaReverseGuidanceAudioEnabled(false);
+      expect(sakuraStep(9).snapshot.audioDirective, isNull);
+
+      final kasumigaura = SafetyOrchestrator(
+        sessionId: 'session-kasumigaura-reverse',
+        sessionGeneration: 1,
+      );
+      final lakeStep = stepper(kasumigaura, 'lane_kasumikagaura_return');
+      for (var second = 0; second <= 5; second++) {
+        lakeStep(second);
+      }
+      expect(lakeStep(6).snapshot.audioDirective?.asset,
+          'audio/reverse_warning.mp3');
     });
 
     test('逆走音声をオフにしても他艇の警告音はそのまま鳴る', () {
