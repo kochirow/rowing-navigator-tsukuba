@@ -13,6 +13,38 @@ import '../services/observer_notification_service.dart';
 import '../services/preset_obstacle_service.dart';
 import '../utils/winding_algorithm.dart';
 
+/// 背面の通知で途絶・長時間停止を出さない場所(係留区域・港の中・転回エリア)を読む。
+///
+/// 転回エリアは 2026-12-03 に利用者の判断で足した。監視端末は背面で使うことが
+/// 多く、港の中と転回エリアで扱いに差をつけないため。入り江で止まった艇の
+/// 長時間停止も通知しなくなる(画面の艇一覧の「長時間停止」は今までどおり出る)。
+/// 1種類が読めなくても残りは使う。
+@visibleForTesting
+Future<List<List<LatLng>>> loadObserverQuietAreas(
+    PresetObstacleService preset) async {
+  Future<List<List<LatLng>>> safely(
+      Future<List<List<LatLng>>> Function() load) async {
+    try {
+      return await load();
+    } catch (_) {
+      return const <List<LatLng>>[];
+    }
+  }
+
+  final groups = await Future.wait([
+    safely(() async => [
+          for (final area in await preset.loadMooringAreas()) area.points,
+        ]),
+    safely(() async => [
+          for (final area in await preset.loadHarborAreas()) area.points,
+        ]),
+    safely(() async => [
+          for (final area in await preset.loadTurningAreas()) area.points,
+        ]),
+  ]);
+  return [for (final group in groups) ...group];
+}
+
 class UseObserverBackgroundAlerts {
   /// いまオンの種類。艇一覧の上の切り替えに使う。
   final ValueNotifier<Set<ObserverBackgroundAlertKind>> enabledKinds;
@@ -75,13 +107,8 @@ UseObserverBackgroundAlerts useObserverBackgroundAlerts({
     );
     unawaited(() async {
       try {
-        final preset = PresetObstacleService();
-        final mooring = await preset.loadMooringAreas();
-        final harbor = await preset.loadHarborAreas();
-        quietAreas = [
-          for (final area in mooring) area.points,
-          for (final area in harbor) area.points,
-        ];
+        final areas = await loadObserverQuietAreas(PresetObstacleService());
+        if (!disposed) quietAreas = areas;
       } catch (_) {/* 区域が読めなくても通知は続ける */}
     }());
     if (permissionGranted.value == null) {
