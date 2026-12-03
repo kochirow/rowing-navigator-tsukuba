@@ -1312,8 +1312,9 @@ class CollisionRiskEvaluatorService {
       // 予測地平とその値の長いほうにする。提示側の鳴り始めも同じ値なので、
       // 予測が届かない先で鳴ることはない。
       final zoneLead = obstacle.warningLeadSeconds;
-      final obstacleHorizon =
-          zoneLead != null && zoneLead > staticHorizon ? zoneLead : staticHorizon;
+      final obstacleHorizon = zoneLead != null && zoneLead > staticHorizon
+          ? zoneLead
+          : staticHorizon;
       final broadPhaseDistance =
           minDistanceToPolygonMeters(myCenter, obstacle.points);
       final broadPhaseReach = myBoat.speed * obstacleHorizon +
