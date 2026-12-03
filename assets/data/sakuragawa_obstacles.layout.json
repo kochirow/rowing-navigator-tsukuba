@@ -1,6 +1,6 @@
 {
   "layoutVersion": 1,
-  "profileVersion": 10,
+  "profileVersion": 13,
   "folders": [
     {
       "id": "fld_banks",
@@ -67,6 +67,12 @@
       "name": "臨時（取込）",
       "parentId": null,
       "order": 10
+    },
+    {
+      "id": "fld_turning",
+      "name": "転回エリア",
+      "parentId": null,
+      "order": 11
     }
   ],
   "objects": {
@@ -140,6 +146,13 @@
       "verificationStatus": "aerial_only",
       "style": {}
     },
+    "shore_harbor_east": {
+      "folderId": "fld_banks",
+      "order": 9.5,
+      "description": "桜川北岸の始まりを分けた線。2026-12-03 にコンクリートの端から2〜3mへ引き直した（衛星写真から推定）。入江の出口が狭く東へ出るときによくぶつかりそうになるため、鳴り始めを20秒にする。",
+      "verificationStatus": "aerial_only",
+      "style": {}
+    },
     "shore_north": {
       "folderId": "fld_banks",
       "order": 10,
@@ -171,13 +184,6 @@
     "driftwood_51534e52": {
       "folderId": "fld_driftwood",
       "order": 14,
-      "description": "",
-      "verificationStatus": "aerial_only",
-      "style": {}
-    },
-    "pile_3eacc519": {
-      "folderId": "fld_piles",
-      "order": 0,
       "description": "",
       "verificationStatus": "aerial_only",
       "style": {}
@@ -487,18 +493,25 @@
       "verificationStatus": "aerial_only",
       "style": {}
     },
-    "pile_2729efb2": {
-      "folderId": "fld_piles",
-      "order": 1793357747221,
-      "description": "",
-      "verificationStatus": "draft",
-      "style": {}
-    },
     "harborarea_1c21f007": {
       "folderId": "fld_safety",
       "order": 1793720250319,
       "description": "",
       "verificationStatus": "draft",
+      "style": {}
+    },
+    "pile_kasumi_offshore": {
+      "folderId": "fld_piles",
+      "order": 0,
+      "description": "2026-12-03 に霞ヶ浦沖杭1・杭2をまとめた。衛星写真の白い点の範囲（約30m×14m）と旧2区域を囲み、外側へ2m広げた。航跡の無い水面とも合う。現地で範囲の角を確かめたら直す。",
+      "verificationStatus": "aerial_only",
+      "style": {}
+    },
+    "turningarea_se_bay": {
+      "folderId": "fld_turning",
+      "order": 1793720250320,
+      "description": "ラクスマリーナ南東の入り江。艇が向きを変え・休む水面（2026-12-03 利用者決定）。ビルド24の航跡で輪を描く所を囲み、霞ヶ浦のレーンと重ならないように引いた。",
+      "verificationStatus": "aerial_only",
       "style": {}
     }
   }

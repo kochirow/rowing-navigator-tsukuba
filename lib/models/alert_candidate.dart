@@ -74,6 +74,13 @@ class AlertCandidate {
   final String? audioAsset;
   final String? audioEventId;
 
+  /// この区域だけの鳴り始め(「鳴り始めを早める」区域。2026-12-03 利用者決定)。
+  ///
+  /// 区域の予測を共有設定より長くしたときだけ入る(その長さ)。提示側は
+  /// 鳴り始めを、共有設定の値とこの値の長いほうにする。予測の長さと同じ値なので、
+  /// 「予測が届かない先では鳴らさない」はこの区域でも保たれる。他艇には入らない。
+  final Duration? earlyAudioStartDeadline;
+
   /// Whether this is a future physical intersection rather than a hazard that
   /// is already affecting the current position.
   ///
@@ -107,6 +114,7 @@ class AlertCandidate {
     List<String> reasonCodes = const [],
     this.audioAsset,
     this.audioEventId,
+    this.earlyAudioStartDeadline,
   }) : reasonCodes = List.unmodifiable(reasonCodes) {
     _requireNonEmpty(alertId, 'alertId');
     _requireNonEmpty(detectorId, 'detectorId');
@@ -157,6 +165,7 @@ class AlertCandidate {
     List<String> reasonCodes = const [],
     String? audioAsset,
     String? audioEventId,
+    Duration? earlyAudioStartDeadline,
   }) {
     return AlertCandidate(
       alertId: buildStableAlertId(
@@ -183,6 +192,7 @@ class AlertCandidate {
       reasonCodes: reasonCodes,
       audioAsset: audioAsset,
       audioEventId: audioEventId,
+      earlyAudioStartDeadline: earlyAudioStartDeadline,
     );
   }
 
@@ -252,6 +262,7 @@ class AlertCandidate {
       audioAsset: clearAudioAsset ? null : (audioAsset ?? this.audioAsset),
       audioEventId:
           clearAudioEventId ? null : (audioEventId ?? this.audioEventId),
+      earlyAudioStartDeadline: earlyAudioStartDeadline,
     );
   }
 

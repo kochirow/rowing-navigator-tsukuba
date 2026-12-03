@@ -158,6 +158,85 @@ void main() {
         'curve': false,
         'reverse': true,
       },
+      // 転回エリア(2026-12-03)。休憩は低速静音と同じく全部(確定待ちだけ外す)。
+      'turning_rest': {
+        'other_boat': true,
+        'shore': true,
+        'bridge': true,
+        'bridgePier': true,
+        'island': true,
+        'driftwood': true,
+        'pile': true,
+        'curve': true,
+        'reverse': true,
+      },
+      // 徐行は他艇以外。他艇は turning_other_boat が受け持つ。
+      'turning_slow_static': {
+        'other_boat': false,
+        'shore': true,
+        'bridge': true,
+        'bridgePier': true,
+        'island': true,
+        'driftwood': true,
+        'pile': true,
+        'curve': true,
+        'reverse': true,
+      },
+      'turning_shore_lead': {
+        'other_boat': false,
+        'shore': true,
+        'bridge': false,
+        'bridgePier': false,
+        'island': false,
+        'driftwood': false,
+        'pile': false,
+        'curve': false,
+        'reverse': false,
+      },
+      'turning_shore_uncertainty': {
+        'other_boat': false,
+        'shore': true,
+        'bridge': false,
+        'bridgePier': false,
+        'island': false,
+        'driftwood': false,
+        'pile': false,
+        'curve': false,
+        'reverse': false,
+      },
+      'turning_shore_single': {
+        'other_boat': false,
+        'shore': true,
+        'bridge': false,
+        'bridgePier': false,
+        'island': false,
+        'driftwood': false,
+        'pile': false,
+        'curve': false,
+        'reverse': false,
+      },
+      'turning_other_boat': {
+        'other_boat': true,
+        'shore': false,
+        'bridge': false,
+        'bridgePier': false,
+        'island': false,
+        'driftwood': false,
+        'pile': false,
+        'curve': false,
+        'reverse': false,
+      },
+      'turning_guidance': {
+        'other_boat': false,
+        'shore': false,
+        'bridge': false,
+        'bridgePier': false,
+        'island': false,
+        'driftwood': false,
+        'pile': false,
+        'curve': false,
+        'reverse': true,
+      },
     };
 
     for (final rule in SuppressionRules.all) {
@@ -194,6 +273,11 @@ void main() {
         if (identical(rule, SuppressionRules.lowSpeed)) continue;
         // 同じ向きは相手の速さを使わず、受け取った位置と向きで判定する。
         if (identical(rule, SuppressionRules.sameDirection)) continue;
+        // 転回エリアの休憩は、低速静音の確定待ちを外しただけ(2026-12-03 利用者決定)。
+        if (identical(rule, SuppressionRules.turningRest)) continue;
+        // 転回エリアの他艇は、相手の速さではなく当たるまでの時間(5秒)で決める
+        // (2026-12-03 利用者決定)。止める条件に相手の速さを使わない。
+        if (identical(rule, SuppressionRules.turningOtherBoat)) continue;
         // 他艇へ適用し得る規則は、相手速度を必須入力にしていること。
         expect(
           rule.requiredInputs.contains(SuppressionInput.otherBoatSpeed) ||

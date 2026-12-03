@@ -105,9 +105,9 @@ function temporaryHazard(uid) {
 // `firestore.rules` の baseProfileSha256 に一致させること。
 // ずれると共有校正の書き込みが全て拒否され、このテストも通らない。
 const hazardProfileSha256 =
-  "dfa991f4c2c3f5c2365a359e7dc3227bb7e5f160bf5720cceef3088590703b7c";
+  "685a476fd2eecb56f5ec341ec53c7b18218982600414502206608a7e7f15fa64";
 const legacyHazardProfileSha256 =
-  "5bef0edfe2785b357cc2be4014a610430900526c9363e7474b637f102de9e413";
+  "dfa991f4c2c3f5c2365a359e7dc3227bb7e5f160bf5720cceef3088590703b7c";
 
 function dangerZoneOffsets() {
   return Object.fromEntries(
@@ -126,13 +126,13 @@ function sharedSafetyCalibration({
   revision = 1,
   calibrations = fixedCalibrations({
     bridge_suigo: {northMeters: 1.5, eastMeters: -2},
-    pile_3eacc519: {northMeters: 0.5, eastMeters: -0.5},
+    pile_kasumi_offshore: {northMeters: 0.5, eastMeters: -0.5},
   }),
   scaledOffsets,
   scaledVertexOffsets = {},
   disabledWarningSourceIds = ["island_upstream"],
   previousState,
-  baseProfileVersion = 12,
+  baseProfileVersion = 13,
   baseProfileSha256 = hazardProfileSha256,
 } = {}) {
   return {
@@ -153,13 +153,19 @@ function sharedSafetyCalibration({
 }
 
 const fixedCalibrationSourceIds = [
-  "curve_1", "curve_2", "curve_3", "curve_4", "curve_5", "curve_6",
-  "curve_7", "reverse_main_channel", "driftwood_estuary",
-  "island_sakuragawa_bridge", "island_upstream", "bridge_suigo",
-  "bridge_railway", "bridge_sakuragawa", "bridge_nioi", "bridge_zenigame",
-  "bridge_tsuchiura", "bridge_gakuen", "shore_north", "shore_south",
-  "test_zone_land", "shore_bd39c863", "pile_3eacc519", "pile_e14ff5c6",
-  "pile_71ec1621", "pile_2729efb2",
+  "pile_kasumi_offshore", "pile_e14ff5c6", "curve_1", "curve_2",
+  "curve_3", "curve_4", "curve_5", "curve_6", "curve_7",
+  "reverse_main_channel", "bridgepier_a2c5433b", "bridgepier_7a5ecc15",
+  "bridgepier_070a656c", "bridgepier_636d911d", "bridgepier_860a0375",
+  "bridgepier_205c3959", "bridgepier_601d9621", "bridgepier_201874a5",
+  "bridgepier_5ca97dbb", "bridgepier_911fc593", "bridgepier_b5c742b7",
+  "bridgepier_bec6898e", "bridgepier_7fdc56a4", "bridgepier_e7ea8ed4",
+  "pile_71ec1621", "driftwood_estuary", "island_sakuragawa_bridge",
+  "island_upstream", "bridge_suigo", "bridge_railway",
+  "bridge_sakuragawa", "bridge_nioi", "bridge_zenigame",
+  "bridge_tsuchiura", "bridge_gakuen", "shore_harbor_east",
+  "shore_north", "shore_south", "test_zone_land", "shore_bd39c863",
+  "driftwood_51534e52",
 ];
 
 function fixedCalibrations(overrides = {}) {
@@ -1049,7 +1055,7 @@ async function run() {
         "teams",
         teamA,
         "managed_hazards",
-        "fixed_obstacle_calibrations_v11",
+        "fixed_obstacle_calibrations_v12",
       );
       await testEnv.withSecurityRulesDisabled(async (context) => {
         await setDoc(
@@ -1058,11 +1064,11 @@ async function run() {
             "teams",
             teamA,
             "managed_hazards",
-            "fixed_obstacle_calibrations_v11",
+            "fixed_obstacle_calibrations_v12",
           ),
           sharedSafetyCalibration({
             uid: "u1",
-            baseProfileVersion: 11,
+            baseProfileVersion: 12,
             baseProfileSha256: legacyHazardProfileSha256,
           }),
         );
@@ -1073,7 +1079,7 @@ async function run() {
           legacyDoc,
           sharedSafetyCalibration({
             uid: "u1",
-            baseProfileVersion: 11,
+            baseProfileVersion: 12,
             baseProfileSha256: legacyHazardProfileSha256,
           }),
         ),
@@ -1084,7 +1090,7 @@ async function run() {
         "teams",
         teamA,
         "managed_hazards",
-        "fixed_obstacle_calibrations_v12",
+        "fixed_obstacle_calibrations_v13",
       );
       await assertSucceeds(
         setDoc(ownerDoc, sharedSafetyCalibration({uid: "u1"})),
@@ -1096,7 +1102,7 @@ async function run() {
             "teams",
             teamA,
             "managed_hazards",
-            "fixed_obstacle_calibrations_v12",
+            "fixed_obstacle_calibrations_v13",
           ),
         ),
       );
@@ -1107,7 +1113,7 @@ async function run() {
             "teams",
             teamA,
             "managed_hazards",
-            "fixed_obstacle_calibrations_v12",
+            "fixed_obstacle_calibrations_v13",
           ),
         ),
       );
@@ -1118,7 +1124,7 @@ async function run() {
             "teams",
             teamA,
             "managed_hazards",
-            "fixed_obstacle_calibrations_v12",
+            "fixed_obstacle_calibrations_v13",
           ),
           sharedSafetyCalibration({
             uid: "u2",
@@ -1126,7 +1132,7 @@ async function run() {
             previousState: previousSafetyState(
               fixedCalibrations({
                 bridge_suigo: {northMeters: 1.5, eastMeters: -2},
-                pile_3eacc519: {northMeters: 0.5, eastMeters: -0.5},
+                pile_kasumi_offshore: {northMeters: 0.5, eastMeters: -0.5},
               }),
               1,
             ),
@@ -1141,12 +1147,12 @@ async function run() {
         "teams",
         teamA,
         "managed_hazards",
-        "fixed_obstacle_calibrations_v12",
+        "fixed_obstacle_calibrations_v13",
       );
       const previousState = previousSafetyState(
         fixedCalibrations({
           bridge_suigo: {northMeters: 1.5, eastMeters: -2},
-          pile_3eacc519: {northMeters: 0.5, eastMeters: -0.5},
+          pile_kasumi_offshore: {northMeters: 0.5, eastMeters: -0.5},
         }),
         2,
       );
@@ -1199,7 +1205,7 @@ async function run() {
         "teams",
         teamB,
         "managed_hazards",
-        "fixed_obstacle_calibrations_v12",
+        "fixed_obstacle_calibrations_v13",
       );
       await assertFails(
         setDoc(
@@ -1236,7 +1242,7 @@ async function run() {
           sharedSafetyCalibration({
             uid: "b1",
             scaledVertexOffsets: {
-              shore_north: Array.from({length: 153}, () => new GeoPoint(0, 0)),
+              shore_north: Array.from({length: 141}, () => new GeoPoint(0, 0)),
             },
           }),
         ),
@@ -1248,7 +1254,7 @@ async function run() {
             uid: "b1",
             scaledVertexOffsets: {
               shore_north: Array.from(
-                {length: 154},
+                {length: 142},
                 (_, index) => new GeoPoint(index === 7 ? 3 : 0, 0),
               ),
             },

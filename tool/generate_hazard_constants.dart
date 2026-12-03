@@ -108,7 +108,7 @@ ${rulesVertexIds.map((id) => "        && (!('$id' in values) || validScaledVerte
       return values is map
         && validHazardSourceIds(values)
         && (!('shore_north' in values)
-          || validScaledVertexOffsetList(values.shore_north, 154));
+          || validScaledVertexOffsetList(values.shore_north, ${counts['shore_north']}));
     }
 
     function validDisabledWarningSourceIds(values) {

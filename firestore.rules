@@ -185,7 +185,7 @@ service cloud.firestore {
     // GENERATED: hazard-allowlist BEGIN
     function validHazardSourceIds(values) {
       return values.keys().hasOnly([
-        'pile_3eacc519',
+        'pile_kasumi_offshore',
         'pile_e14ff5c6',
         'curve_1',
         'curve_2',
@@ -210,7 +210,6 @@ service cloud.firestore {
         'bridgepier_7fdc56a4',
         'bridgepier_e7ea8ed4',
         'pile_71ec1621',
-        'pile_2729efb2',
         'driftwood_estuary',
         'island_sakuragawa_bridge',
         'island_upstream',
@@ -221,6 +220,7 @@ service cloud.firestore {
         'bridge_zenigame',
         'bridge_tsuchiura',
         'bridge_gakuen',
+        'shore_harbor_east',
         'shore_north',
         'shore_south',
         'test_zone_land',
@@ -258,7 +258,8 @@ service cloud.firestore {
         && (!('bridge_zenigame' in values) || validScaledVertexOffsetList(values.bridge_zenigame, 5))
         && (!('bridge_tsuchiura' in values) || validScaledVertexOffsetList(values.bridge_tsuchiura, 5))
         && (!('bridge_gakuen' in values) || validScaledVertexOffsetList(values.bridge_gakuen, 5))
-        && (!('shore_north' in values) || validScaledVertexOffsetList(values.shore_north, 154))
+        && (!('shore_harbor_east' in values) || validScaledVertexOffsetList(values.shore_harbor_east, 9))
+        && (!('shore_north' in values) || validScaledVertexOffsetList(values.shore_north, 142))
         && (!('shore_south' in values) || validScaledVertexOffsetList(values.shore_south, 108))
         && (!('test_zone_land' in values) || validScaledVertexOffsetList(values.test_zone_land, 5))
         && (!('shore_bd39c863' in values) || validScaledVertexOffsetList(values.shore_bd39c863, 27))
@@ -274,14 +275,14 @@ service cloud.firestore {
       return values is map
         && validHazardSourceIds(values)
         && (!('shore_north' in values)
-          || validScaledVertexOffsetList(values.shore_north, 154));
+          || validScaledVertexOffsetList(values.shore_north, 142));
     }
 
     function validDisabledWarningSourceIds(values) {
       return values is list
         && values.size() <= 41
         && values.hasOnly([
-          'pile_3eacc519',
+          'pile_kasumi_offshore',
           'pile_e14ff5c6',
           'curve_1',
           'curve_2',
@@ -306,7 +307,6 @@ service cloud.firestore {
           'bridgepier_7fdc56a4',
           'bridgepier_e7ea8ed4',
           'pile_71ec1621',
-          'pile_2729efb2',
           'driftwood_estuary',
           'island_sakuragawa_bridge',
           'island_upstream',
@@ -317,6 +317,7 @@ service cloud.firestore {
           'bridge_zenigame',
           'bridge_tsuchiura',
           'bridge_gakuen',
+          'shore_harbor_east',
           'shore_north',
           'shore_south',
           'test_zone_land',
@@ -657,6 +658,42 @@ service cloud.firestore {
         && data.baseProfileVersion == 12
         && data.baseProfileSha256 ==
           'dfa991f4c2c3f5c2365a359e7dc3227bb7e5f160bf5720cceef3088590703b7c'
+        && validScaledOffsetMap(data.scaledOffsets)
+        && validScaledVertexOffsetsV8(data.scaledVertexOffsets)
+        && validDangerZoneOffsets(data.dangerZoneOffsets)
+        && validDisabledWarningSourceIds(data.disabledWarningSourceIds)
+        && data.primaryWarningLeadSeconds is number
+        && data.primaryWarningLeadSeconds >= 8.5
+        && data.primaryWarningLeadSeconds < data.advanceWarningLeadSeconds
+        && data.advanceWarningLeadSeconds is number
+        && data.advanceWarningLeadSeconds >= 9
+        && data.advanceWarningLeadSeconds <= 25
+        && data.revision is int
+        && data.revision >= 1
+        && data.updatedAt is timestamp
+        && data.updatedBy is string;
+    }
+
+    function validSharedSafetyCalibrationV12(data) {
+      return data.keys().hasAll([
+          'kind', 'baseProfileVersion', 'baseProfileSha256',
+          'scaledOffsets', 'scaledVertexOffsets',
+          'dangerZoneOffsets', 'disabledWarningSourceIds', 'revision',
+          'primaryWarningLeadSeconds', 'advanceWarningLeadSeconds',
+          'updatedAt', 'updatedBy'
+        ])
+        && data.keys().hasOnly([
+          'kind', 'baseProfileVersion', 'baseProfileSha256',
+          'scaledOffsets', 'scaledVertexOffsets',
+          'dangerZoneOffsets', 'disabledWarningSourceIds', 'revision',
+          'primaryWarningLeadSeconds', 'advanceWarningLeadSeconds',
+          'updatedAt', 'updatedBy',
+          'previousState'
+        ])
+        && data.kind == 'fixed_obstacle_calibrations'
+        && data.baseProfileVersion == 13
+        && data.baseProfileSha256 ==
+          '685a476fd2eecb56f5ec341ec53c7b18218982600414502206608a7e7f15fa64'
         && validScaledOffsetMap(data.scaledOffsets)
         && validScaledVertexOffsetsV8(data.scaledVertexOffsets)
         && validDangerZoneOffsets(data.dangerZoneOffsets)
@@ -1157,17 +1194,25 @@ service cloud.firestore {
       }
 
       match /managed_hazards/fixed_obstacle_calibrations_v12 {
-        // v12は港の中(harborAreas)を足したprofile v12専用。SHA-256が変わるため
-        // v11以前の共有校正は使わず、新しいrevision 1から開始する。
+        // v12は前回profile v12専用。v13へ旧共有校正(杭1・杭2・桜川北岸の
+        // 頂点差分など)を混ぜないよう、既存文書は読み取りだけ残す。
+        allow read: if isTeamMember(teamId);
+        allow create, update, delete: if false;
+      }
+
+      match /managed_hazards/fixed_obstacle_calibrations_v13 {
+        // v13は転回エリア・区域ごとの鳴り始め・港の東の構造物/中州/沖の杭の
+        // 引き直し(2026-12-03)を含むprofile v13専用。座標と区域IDが変わるため
+        // v12以前の共有校正は使わず、新しいrevision 1から開始する。
         allow read: if isTeamMember(teamId);
         allow create: if canPublishTeamSafety(teamId)
-          && validSharedSafetyCalibrationV11(request.resource.data)
+          && validSharedSafetyCalibrationV12(request.resource.data)
           && !request.resource.data.keys().hasAny(['previousState'])
           && request.resource.data.revision == 1
           && request.resource.data.updatedAt == request.time
           && request.resource.data.updatedBy == request.auth.uid;
         allow update: if canPublishTeamSafety(teamId)
-          && validSharedSafetyCalibrationV11(request.resource.data)
+          && validSharedSafetyCalibrationV12(request.resource.data)
           && request.resource.data.kind == resource.data.kind
           && request.resource.data.baseProfileVersion
             == resource.data.baseProfileVersion

@@ -134,7 +134,7 @@
       },
       "episodeCountOutsideMooring": {
         "shore": 2,
-        "pile": 2
+        "pile": 1
       },
       "alertingSeconds": {
         "shore": 265
@@ -179,6 +179,17 @@
         "1785188265260": [
           0,
           2
+        ]
+      }
+    },
+    {
+      "version": 13,
+      "profileSha256": "685a476fd2eecb56f5ec341ec53c7b18218982600414502206608a7e7f15fa64",
+      "reason": "霞ヶ浦沖の杭2区域(pile_3eacc519・pile_2729efb2)を1つの区域(pile_kasumi_offshore)にまとめた。旧形状では22:39:33と22:39:44に別々の区域として2回立っていたものが、新形状では22:39:31に1回立つ(最初の発報は2秒早い)。警告漏れではなく、同じ杭群への重複が1回にまとまったもの(2026-12-03 利用者決定)。",
+      "changedOutsidePileEpisodes": {
+        "1785188265260": [
+          2,
+          1
         ]
       }
     }

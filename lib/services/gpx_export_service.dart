@@ -203,6 +203,8 @@ class GpxExportService {
         'heading_source',
         // 2026-11-04 追加(R8-R7)。港を描いていない記録では空。
         'in_harbor_area',
+        // 2026-12-03 追加。転回エリアを描いていない記録では空。
+        'in_turning_area',
       ].join(','));
     for (final point in session.points) {
       track.writeln([
@@ -236,6 +238,7 @@ class GpxExportService {
         point.speedSource ?? '',
         point.headingSource ?? '',
         point.inHarborArea ?? '',
+        point.inTurningArea ?? '',
       ].map(_csvCell).join(','));
     }
 

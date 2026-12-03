@@ -81,8 +81,8 @@
 // ```json
 // { "mooringAreas": [ { "points": [ {"lat": .., "lng": ..}, ... ] } ] }
 //
-// 港の中(`harborAreas`)も同じ形で書ける。地図データへ描く前に、港の中の
-// 鳴り方を実ログの航跡で確かめるために使う(プロファイル側へ**追加**)。
+// 港の中(`harborAreas`)・転回エリア(`turningAreas`)も同じ形で書ける。地図データへ
+// 描く前に、その鳴り方を実ログの航跡で確かめるために使う(プロファイル側へ**追加**)。
 // ```
 import 'dart:convert';
 import 'dart:io';
@@ -138,6 +138,9 @@ void main() {
     );
     final centerline = await service.loadChannelCenterline();
     final targets = await service.loadCalibrationTargets();
+    // 区域ごとの「鳴り始めを早める」(2026-12-03)。校正対象の一覧には載らない
+    // ので、アプリ(`loadPresets`)と同じく地図データから直接読む。
+    final leadBySourceId = _warningLeadSecondsBySourceId();
     final obstacles = <StaticObstacle>[
       ...LegacyDangerZoneGenerator().generate(
         baselines: targets
@@ -152,6 +155,7 @@ void main() {
                     _ => DangerZoneKind.testZone,
                   },
                   points: target.sourcePoints,
+                  warningLeadSeconds: leadBySourceId[target.sourceId],
                 ))
             .where((baseline) => baseline.kind != DangerZoneKind.testZone)
             .toList(growable: false),
@@ -173,6 +177,7 @@ void main() {
     final ashoreAreas = await service.loadAshoreAreas();
     final mooringAreas = await service.loadMooringAreas();
     final harborAreas = await service.loadHarborAreas();
+    final turningAreas = await service.loadTurningAreas();
     final ashoreDetector = AshoreDetector(
       ashoreAreas: ashoreAreas.map((area) => area.points).toList(),
     );
@@ -202,7 +207,11 @@ void main() {
         ...harborAreas.map((area) => area.points),
         ...scenario.harborAreas,
       ],
-      // アプリと同じく、艇種の停止時間 + 1秒で港の中の岸を鳴らし始める。
+      turningAreas: [
+        ...turningAreas.map((area) => area.points),
+        ...scenario.turningAreas,
+      ],
+      // アプリと同じく、艇種の停止時間 + 1秒で港の中・転回エリアの岸を鳴らし始める。
       harborShoreAudioStartDeadline: harborShoreAudioStartDeadlineFor(boatType),
     );
 
@@ -681,15 +690,33 @@ Future<List<StaticObstacle>> _polygonZones() async {
           .toList(),
       isDefault: true,
       kind: kind,
+      warningLeadSeconds:
+          StaticObstacle.parseWarningLeadSeconds(map['warningLeadSeconds']),
     ));
   }
   return zones;
 }
 
+/// 基準線の「鳴り始めを早める」秒数を、地図データから id ごとに読む。
+Map<String, double> _warningLeadSecondsBySourceId() {
+  final raw = jsonDecode(
+    File('assets/data/sakuragawa_obstacles.json').readAsStringSync(),
+  ) as Map<String, dynamic>;
+  final result = <String, double>{};
+  for (final item in raw['dangerZoneBaselines'] as List<dynamic>) {
+    final map = item as Map<String, dynamic>;
+    final lead =
+        StaticObstacle.parseWarningLeadSeconds(map['warningLeadSeconds']);
+    final id = map['id'];
+    if (lead != null && id is String) result[id] = lead;
+  }
+  return result;
+}
+
 _Scenario _readScenario(String path) {
-  if (path.isEmpty) return const _Scenario([], [], []);
+  if (path.isEmpty) return const _Scenario([], [], [], []);
   final file = File(path);
-  if (!file.existsSync()) return const _Scenario([], [], []);
+  if (!file.existsSync()) return const _Scenario([], [], [], []);
   final raw = jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
   List<List<LatLng>> polygons(String key) {
     final result = <List<LatLng>>[];
@@ -711,6 +738,7 @@ _Scenario _readScenario(String path) {
 
   final mooringAreas = polygons('mooringAreas');
   final harborAreas = polygons('harborAreas');
+  final turningAreas = polygons('turningAreas');
   final boats = <_ScenarioBoat>[];
   for (final item in (raw['otherBoats'] as List<dynamic>? ?? const [])) {
     final map = item as Map<String, dynamic>;
@@ -737,15 +765,17 @@ _Scenario _readScenario(String path) {
       samples: samples,
     ));
   }
-  return _Scenario(boats, mooringAreas, harborAreas);
+  return _Scenario(boats, mooringAreas, harborAreas, turningAreas);
 }
 
 class _Scenario {
   final List<_ScenarioBoat> boats;
   final List<List<LatLng>> mooringAreas;
   final List<List<LatLng>> harborAreas;
+  final List<List<LatLng>> turningAreas;
 
-  const _Scenario(this.boats, this.mooringAreas, this.harborAreas);
+  const _Scenario(
+      this.boats, this.mooringAreas, this.harborAreas, this.turningAreas);
 
   int get boatCount => boats.length;
 

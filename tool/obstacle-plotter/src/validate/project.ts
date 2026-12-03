@@ -1,6 +1,6 @@
 import { distanceMeters, distancePointToSegmentMeters, hasSelfIntersection, pointInPolygon, polygonsOverlap, segmentsIntersect } from '../io/geo';
 import type { Geometry, MapObject, Project, ValidationIssue } from '../model/types';
-import { DANGER_BASELINE_KINDS, DANGER_POLYGON_KINDS, NAVIGABLE_KINDS, SINGLETON_KINDS } from '../model/types';
+import { DANGER_BASELINE_KINDS, DANGER_POLYGON_KINDS, NAVIGABLE_KINDS, SINGLETON_KINDS, WARNING_LEAD_SECONDS_MAX, WARNING_LEAD_SECONDS_MIN } from '../model/types';
 
 // 実測した橋脚の外周には20mを超えるものが含まれる。極端に大きい入力を
 // 見逃さない上限は残しつつ、実データを誤って変更させないため30mとする。
@@ -22,6 +22,44 @@ const maxMooringAreaSquareMeters = 5000;
 /// 桟橋から防波堤の先まで約400m × 数十m(1〜2万m²)で、6万m² は
 /// 「明らかに沖まで含めた」を弾くための上限。
 const maxHarborAreaSquareMeters = 60000;
+
+/// 転回エリアの面積上限 [m²]。
+///
+/// 転回エリアでは、休憩と徐行で岸の音を止め、岸は止まりきれる時点で1回だけ、
+/// 他艇は当たる5秒前からだけ鳴らす。**航路へ広がると、巡航中の岸・他艇の警告まで
+/// 遅く・少なくなる。** 南東の入り江の案は約5,600m²で、1.5万m²は
+/// 「明らかに入り江の外まで含めた」を弾くための上限。
+const maxTurningAreaSquareMeters = 15000;
+
+/// 中心線の端から、区域の外周と最初に交わる点までの長さ [m]（両端それぞれ）。
+/// 交わらなければ null。中心線が区域を「通り抜ける」のか、端が区域へ入る
+/// （または区域のすぐ外で終わる）だけなのかを見分けるのに使う。
+function outsideLengthsAtEnds(line: { lat: number; lng: number }[], polygon: { lat: number; lng: number }[]) {
+  const segmentLengths = line.slice(1).map((point, index) => distanceMeters(line[index], point));
+  const crossings: number[] = [];
+  let travelled = 0;
+  for (let index = 0; index < line.length - 1; index += 1) {
+    const start = line[index];
+    const end = line[index + 1];
+    for (let edge = 0; edge < polygon.length; edge += 1) {
+      const first = polygon[edge];
+      const second = polygon[(edge + 1) % polygon.length];
+      if (!segmentsIntersect(start, end, first, second)) continue;
+      // 交点の位置を線分上の割合で求める（緯度経度のまま。短い線分なので十分）。
+      const denominator = (end.lng - start.lng) * (second.lat - first.lat) - (end.lat - start.lat) * (second.lng - first.lng);
+      const ratio = denominator === 0 ? 0
+        : ((first.lng - start.lng) * (second.lat - first.lat) - (first.lat - start.lat) * (second.lng - first.lng)) / denominator;
+      crossings.push(travelled + Math.min(Math.max(ratio, 0), 1) * segmentLengths[index]);
+    }
+    travelled += segmentLengths[index];
+  }
+  if (crossings.length === 0) return null;
+  return { fromStart: Math.min(...crossings), fromEnd: travelled - Math.max(...crossings), crossings: crossings.length };
+}
+
+/// 中心線の端がこの距離 [m] 以内で区域に入るなら「端が入る」とみなす。
+/// 霞ヶ浦の中心線は入り江の西の壁で終わり、転回エリアの外周の十数m外にある。
+const centerlineEndToleranceMeters = 30;
 
 function pointsOf(geometry: Geometry) {
   return geometry.type === 'point' ? [geometry.point] : geometry.points;
@@ -211,6 +249,18 @@ export function validateProject(project: Project): ValidationIssue[] {
       }
     }
   }
+  for (const object of project.objects) {
+    if (object.warningLeadSeconds === undefined) continue;
+    const isHazard = (DANGER_BASELINE_KINDS.has(object.kind) || DANGER_POLYGON_KINDS.has(object.kind)) &&
+      object.kind !== 'curve' && object.kind !== 'reverse';
+    if (!isHazard) {
+      issues.push(issue('error', 'warningLead.kind', '「鳴り始めを早める」は危険区域（岸・橋・中州・流木・杭・橋脚など）にだけ指定できます。', object));
+    } else if (!Number.isFinite(object.warningLeadSeconds) ||
+        object.warningLeadSeconds < WARNING_LEAD_SECONDS_MIN ||
+        object.warningLeadSeconds > WARNING_LEAD_SECONDS_MAX) {
+      issues.push(issue('error', 'warningLead.range', `「鳴り始めを早める」は ${WARNING_LEAD_SECONDS_MIN}〜${WARNING_LEAD_SECONDS_MAX} 秒で指定してください。`, object));
+    }
+  }
   for (const [kind, count] of singletonCounts) {
     if (count > 1) issues.push(issue('error', 'singleton.duplicate', `${kind} は1つだけ作成できます。`));
   }
@@ -377,9 +427,9 @@ export function validateProject(project: Project): ValidationIssue[] {
     }
   }
   for (const object of project.objects) {
-    if (NAVIGABLE_KINDS.has(object.kind) || object.kind === 'ashoreArea' || object.kind === 'mooringArea' || object.kind === 'harborArea') {
+    if (NAVIGABLE_KINDS.has(object.kind) || object.kind === 'ashoreArea' || object.kind === 'mooringArea' || object.kind === 'harborArea' || object.kind === 'turningArea') {
       if (DANGER_BASELINE_KINDS.has(object.kind) || DANGER_POLYGON_KINDS.has(object.kind)) {
-        issues.push(issue('error', 'safety.category-separation', '陸上エリア・桟橋エリア・港の中・航路を危険区域に混在させてはいけません。', object));
+        issues.push(issue('error', 'safety.category-separation', '陸上エリア・桟橋エリア・港の中・転回エリア・航路を危険区域に混在させてはいけません。', object));
       }
     }
   }
@@ -464,6 +514,56 @@ export function validateProject(project: Project): ValidationIssue[] {
     if (!containsMooring) {
       issues.push(issue('warning', 'harborArea.noMooring',
         '港の中に桟橋エリアが入っていません。発着場所から航路の入口までを囲めているか確認してください。', area));
+    }
+  }
+  // ---- 転回エリア(2026-12-03 利用者決定) ----
+  //
+  // 艇が向きを変え・休む水面。中では休憩と徐行で岸の音を止め、他艇は当たる
+  // 5秒前からだけ鳴らす。**航路へ広がると巡航中の警告まで遅く・少なくなる。**
+  // レーンと重ならない・港の中/桟橋エリアと重ならない・面積の上限が安全弁。
+  // 航路中心線は端が入るのを認め(霞ヶ浦の中心線は入り江の中で終わる)、
+  // 区域を通り抜けるときだけ知らせる。
+  const declaredAreas = project.objects.filter((object) => object.kind === 'harborArea' || object.kind === 'mooringArea');
+  for (const area of project.objects.filter((object) => object.kind === 'turningArea')) {
+    const points = polygonPoints(area);
+    if (points.length < 3) {
+      issues.push(issue('error', 'turningArea.geometry', '転回エリアは3点以上の閉じたポリゴンでなければなりません。', area));
+      continue;
+    }
+    if (hasSelfIntersection(points)) {
+      issues.push(issue('error', 'turningArea.selfIntersection', '転回エリアの外周が自己交差しています。内外の判定が定まりません。', area));
+    }
+    const areaSquareMeters = polygonAreaSquareMeters(points);
+    if (areaSquareMeters > maxTurningAreaSquareMeters) {
+      issues.push(issue('error', 'turningArea.tooLarge',
+        `転回エリアの面積 ${Math.round(areaSquareMeters)}m² が上限 ${maxTurningAreaSquareMeters}m² を超えています。航路まで含めると、巡航中の岸・他艇の警告まで遅く・少なくなります。`, area));
+    }
+    for (const lane of lanes) {
+      const lanePoints = polygonPoints(lane);
+      if (lanePoints.length >= 3 && polygonsOverlap(points, lanePoints)) {
+        issues.push(issue('error', 'turningArea.overlapsLane',
+          `転回エリアが航路レーン「${lane.name || lane.exportId}」と重なっています。レーンの外の、向きを変える水面だけを囲んでください。`, area));
+      }
+    }
+    for (const declared of declaredAreas) {
+      const declaredPoints = polygonPoints(declared);
+      if (declaredPoints.length >= 3 && polygonsOverlap(points, declaredPoints)) {
+        issues.push(issue('error', 'turningArea.overlapsDeclaredArea',
+          `転回エリアが「${declared.name || declared.exportId}」と重なっています。鳴り方の規則が二重になるので、重ねないでください。`, area));
+      }
+    }
+    for (const centerline of centerlines) {
+      const centerlinePoints = centerline.geometry.type === 'polyline' ? centerline.geometry.points : [];
+      if (centerlinePoints.length < 2) continue;
+      const ends = outsideLengthsAtEnds(centerlinePoints, points);
+      const startInside = pointInPolygon(centerlinePoints[0], points);
+      const endInside = pointInPolygon(centerlinePoints[centerlinePoints.length - 1], points);
+      const endEntersOnly = startInside || endInside || (ends !== null &&
+        Math.min(ends.fromStart, ends.fromEnd) <= centerlineEndToleranceMeters);
+      if (ends !== null && ends.crossings >= 2 && !endEntersOnly) {
+        issues.push(issue('warning', 'turningArea.crossesCenterline',
+          `航路中心線「${centerline.name || centerline.exportId}」が転回エリアを通り抜けています。中心線の端が入るだけなら問題ありませんが、通り抜ける区間では巡航中の警告も控えめになります。`, area));
+      }
     }
   }
   return issues;

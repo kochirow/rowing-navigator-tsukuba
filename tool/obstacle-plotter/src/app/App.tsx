@@ -5,6 +5,7 @@ import { exportLayout } from '../io/layout';
 import { exportProfileText, importProfileText } from '../io/profile';
 import { newFolder, newMapObject } from '../model/factories';
 import type { Coordinate, Folder, MapObject, ObjectKind, Project } from '../model/types';
+import { DANGER_BASELINE_KINDS, DANGER_POLYGON_KINDS, WARNING_LEAD_SECONDS_MAX, WARNING_LEAD_SECONDS_MIN } from '../model/types';
 import { validateProject } from '../validate/project';
 import { MapCanvas, type MapInteractionMode } from '../map/MapCanvas';
 import { defaultObjectColor } from '../map/objectColor';
@@ -19,7 +20,7 @@ const kinds: Array<[ObjectKind, string]> = [
   ['shore', '岸（向きのある基準線）'], ['bridge', '橋（閉じた基準線）'], ['island', '中州（閉じた基準線）'],
   ['bridgePier', '橋脚（外周ポリゴン）'],
   ['driftwood', '流木（閉じた基準線）'], ['pile', '杭（外周ポリゴン）'], ['testZone', 'テスト区域'], ['curve', 'カーブ'], ['reverse', '逆走注意区域（旧データ用）'], ['generic', '危険区域'],
-  ['ashoreArea', '陸上エリア（警告停止）'], ['mooringArea', '桟橋エリア（着艇時の他艇静音）'], ['harborArea', '港の中（岸・他艇を控えめに鳴らす）'], ['navigableWater', '移動・一般水域（逆走判定なし）'], ['lane', '航路レーン'],
+  ['ashoreArea', '陸上エリア（警告停止）'], ['mooringArea', '桟橋エリア（着艇時の他艇静音）'], ['harborArea', '港の中（岸・他艇を控えめに鳴らす）'], ['turningArea', '転回エリア（回頭・休憩に鳴らさない、他艇は直前だけ）'], ['navigableWater', '移動・一般水域（逆走判定なし）'], ['lane', '航路レーン'],
   ['practiceArea', '練習水域'], ['operationalCoverage', '対応水域'], ['channelCenterline', '航路中心線'],
 ];
 const seven = (value: number) => value.toFixed(7);
@@ -301,6 +302,13 @@ function Inspector({ object, objects, folders, onChange, onSelect, onDrawing, on
     {object.kind === 'bridgePier' && <label>親の橋<select value={object.bridgeId ?? ''} onChange={(event) => patch({ bridgeId: event.target.value || undefined })} disabled={object.locked}><option value="">選択してください</option>{objects.filter((candidate) => candidate.kind === 'bridge').sort((a, b) => a.name.localeCompare(b.name, 'ja')).map((bridge) => <option value={bridge.exportId} key={bridge.id}>{bridge.name || bridge.exportId}</option>)}</select></label>}
     {object.kind === 'bridgePier' && <p className="folder-help">橋脚の実際の外周を、3点以上で直接囲んでください。橋桁全体・影・周囲の余裕幅は含めません。形状が不明な場合は、確認状況を「draft」または「航空写真で確認」のままにして現地確認へつなげてください。</p>}
     {object.kind === 'pile' && <p className="folder-help">水中に立つ杭の実際の外周を、3点以上で直接囲んでください。周囲の余裕幅や推定の幅は含めません。杭の中心点だけで登録せず、航空写真で見える輪郭をそのままプロットします。</p>}
+    {(DANGER_BASELINE_KINDS.has(object.kind) || DANGER_POLYGON_KINDS.has(object.kind)) && object.kind !== 'curve' && object.kind !== 'reverse' && <fieldset className="lane-direction" disabled={object.locked}>
+      <legend>鳴り始めを早める（任意）</legend>
+      <p>空のままなら、アプリの鳴り始め（13秒前）のままです。秒数を入れると、<strong>この区域へ向かっているときだけ</strong>、予測と鳴り始めをその秒数まで延ばします。区域を広げないので、横を通るだけの艇には鳴りません。出口が狭くてよくぶつかりそうになる所などに使います（{WARNING_LEAD_SECONDS_MIN}〜{WARNING_LEAD_SECONDS_MAX}秒）。</p>
+      <label>鳴り始め（秒前）<input type="number" min={WARNING_LEAD_SECONDS_MIN} max={WARNING_LEAD_SECONDS_MAX} step={1} value={object.warningLeadSeconds ?? ''} onChange={(event) => patch({ warningLeadSeconds: event.target.value === '' ? undefined : Number(event.target.value) })} /></label>
+      <div className="style-actions"><button onClick={() => patch({ warningLeadSeconds: undefined })} disabled={object.locked || object.warningLeadSeconds === undefined}>早めない（13秒前）に戻す</button></div>
+    </fieldset>}
+    {object.kind === 'turningArea' && <p className="folder-help">艇が向きを変えたり休んだりする水面を囲みます。中では、休憩（分速100m未満）ですぐに音を止め、徐行（分速150m未満）のときは岸などの危険区域に鳴らしません。岸は止まりきれる時点で1回だけ、他艇は当たる5秒前からだけ鳴らし、逆走注意は読み上げません。航路レーンとは重ねず、航路中心線は端が入るだけにしてください。</p>}
     <label>説明<textarea value={object.description} onChange={(event) => patch({ description: event.target.value })} /></label>
     <label>フォルダ<select value={object.parentFolderId ?? ''} onChange={(event) => patch({ parentFolderId: event.target.value || null })} disabled={object.locked}><option value="">未分類</option>{folders.slice().sort((a, b) => a.name.localeCompare(b.name, 'ja')).map((folder) => <option value={folder.id} key={folder.id}>{folder.name}</option>)}</select></label>
     {object.kind === 'lane' && <fieldset className="lane-direction" disabled={object.locked}>

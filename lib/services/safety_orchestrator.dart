@@ -58,8 +58,24 @@ class SafetyOrchestrator {
   /// 自艇の艇種の停止時間 + 1秒(`harborShoreAudioStartDeadlineFor`)。
   final Duration harborShoreAudioStartDeadline;
 
+  /// 転回エリア(艇が向きを変え・休む水面)のポリゴン。2026-12-03 利用者決定。
+  ///
+  /// **危険区域ではない。** 中にいる間だけ、休憩(分速100m未満)ですぐ音を止め、
+  /// 徐行(分速150m未満)の間は岸などの危険区域に鳴らさず、岸は
+  /// [harborShoreAudioStartDeadline] 以内で1回だけ、他艇は誤差の帯を除いても
+  /// 当たり5秒以内のときだけ鳴らし、逆走注意を読み上げない。
+  /// 検知・表示・記録は変えない。空でも全機能が従来どおり動く。
+  final List<List<LatLng>> turningAreas;
+
   /// 直近の評価で、自艇が港の中にいたか。逆走注意の提示に使う。
   bool _inHarborArea = false;
+
+  /// 直近の評価で、自艇が転回エリアにいたか。逆走注意の提示に使う。
+  bool _inTurningArea = false;
+
+  /// 直近の評価で自艇が転回エリアにいたか(記録用)。描いていなければ null。
+  bool? get inTurningAreaForDiagnostics =>
+      turningAreas.isEmpty ? null : _inTurningArea;
 
   /// 直近の評価で自艇が港の中にいたか(記録用)。港を描いていなければ null。
   bool? get inHarborAreaForDiagnostics =>
@@ -117,6 +133,7 @@ class SafetyOrchestrator {
     required this.sessionGeneration,
     this.mooringAreas = const [],
     this.harborAreas = const [],
+    this.turningAreas = const [],
     this.harborShoreAudioStartDeadline = defaultHarborShoreAudioStartDeadline,
     AlertPresentationConfig presentationConfig = defaultAlertPresentationConfig,
     AlertStateMachine? stateMachine,
@@ -579,6 +596,8 @@ class SafetyOrchestrator {
     final inMooringArea = _isInMooringArea(ownPosition);
     final inHarborArea = _isInAnyPolygon(ownPosition, harborAreas);
     _inHarborArea = inHarborArea;
+    final inTurningArea = _isInAnyPolygon(ownPosition, turningAreas);
+    _inTurningArea = inTurningArea;
     final guidanceIds = riskCandidates
         .where((candidate) => _isGuidance(candidate))
         .map((candidate) => candidate.alertId)
@@ -764,6 +783,67 @@ class SafetyOrchestrator {
             ) &&
             permitted(SuppressionRules.harborManeuver)) {
           lower(SuppressionRules.harborManeuver, AlertBehavior.singleAction);
+        }
+      }
+      // ---- 転回エリア(艇が向きを変え・休む水面。2026-12-03 利用者決定) ----
+      //
+      // 輪を描いて向きを変え、休み、日常的に混み合う水面。回頭と休憩には
+      // 鳴らさず、他艇は当たる直前だけ鳴らす。どれも「下げるだけ」。
+      if (inTurningArea) {
+        void lower(SuppressionRule rule, AlertBehavior to) {
+          final before = behavior;
+          behavior = _quieter(behavior, to);
+          if (behavior != before) extraReasonCodes.add(rule.reasonCode);
+        }
+
+        // 休憩: 分速100m未満なら、3秒の確定を待たずに全部止める(他艇も)。
+        if (_isAudioMuteSpeedNow && permitted(SuppressionRules.turningRest)) {
+          lower(SuppressionRules.turningRest, AlertBehavior.visualOnly);
+        }
+        // 徐行: 分速150m未満の間は、岸などの危険区域(他艇以外)に鳴らさない。
+        // 速さが取れなければ徐行とみなさない(_isBelow が false)。
+        if (_isBelow(
+              ownSpeedMetersPerSecond,
+              turningAreaSlowSpeedMetersPerSecond,
+            ) &&
+            permitted(SuppressionRules.turningSlowStatic)) {
+          lower(SuppressionRules.turningSlowStatic, AlertBehavior.visualOnly);
+        }
+        if (candidate.category == SuppressionRules.shore) {
+          final deadline = candidate.actionDeadline;
+          // 鳴り始めを停止時間＋1秒へ縮める(港の中と同じ)。止まりきれる時点では鳴る。
+          if (!candidate.currentOverlap &&
+              deadline != null &&
+              deadline > harborShoreAudioStartDeadline &&
+              permitted(SuppressionRules.turningShoreLead)) {
+            lower(SuppressionRules.turningShoreLead, AlertBehavior.visualOnly);
+          }
+          if (_isHarborUncertaintyOnlyShore(candidate) &&
+              permitted(SuppressionRules.turningShoreUncertainty)) {
+            lower(
+              SuppressionRules.turningShoreUncertainty,
+              AlertBehavior.visualOnly,
+            );
+          }
+          if (permitted(SuppressionRules.turningShoreSingle)) {
+            lower(
+              SuppressionRules.turningShoreSingle,
+              AlertBehavior.singleAction,
+            );
+          }
+        }
+        // 他艇: 誤差の帯を除いても当たり、当たるまで5秒以内(または重なっている)
+        // ときだけ鳴らす。誤差の帯だけで当たる候補は、重なっていても鳴らさない。
+        if (candidate.category == SuppressionRules.otherBoat) {
+          final deadline = candidate.actionDeadline;
+          final marginOnly = _isUncertaintyOnlyEntry(candidate);
+          final imminent = !marginOnly &&
+              (candidate.currentOverlap ||
+                  (deadline != null &&
+                      deadline <= turningAreaOtherBoatAudioStartDeadline));
+          if (!imminent && permitted(SuppressionRules.turningOtherBoat)) {
+            lower(SuppressionRules.turningOtherBoat, AlertBehavior.visualOnly);
+          }
         }
       }
       final canSuppressAtRest = _canSuppressAtRest(candidate) &&
@@ -1000,12 +1080,18 @@ class SafetyOrchestrator {
     // 港の中ではレーンを使わない。逆走の判定・表示・記録は残し、音だけ出さない。
     final harborSilenced =
         _inHarborArea && candidate.category == SuppressionRules.reverse;
+    // 転回エリアでも逆走注意は読み上げない(入り江では向きを変えるのが普通の動き)。
+    // 休憩(分速100m未満)なら、3秒の確定を待たずにカーブも含めて止める。
+    final turningSilenced = _inTurningArea &&
+        (candidate.category == SuppressionRules.reverse ||
+            _isAudioMuteSpeedNow);
     final shouldPlay = entry.shouldPlay &&
         entry.canPlayCurrentAudio &&
         reverseConfirmed &&
         !reverseAudioDisabled &&
         !sakuragawaReverseAudioDisabled &&
         !harborSilenced &&
+        !turningSilenced &&
         !_lowSpeedAudioMuted;
     return candidate.copyWith(
       behavior: AlertBehavior.entryEvent,
@@ -1021,6 +1107,10 @@ class SafetyOrchestrator {
           'REVERSE_CONFIRM_PENDING'
         else if (harborSilenced)
           SuppressionRules.harborGuidance.reasonCode
+        else if (turningSilenced)
+          candidate.category == SuppressionRules.reverse
+              ? SuppressionRules.turningGuidance.reasonCode
+              : SuppressionRules.turningRest.reasonCode
         else if (reverseAudioDisabled)
           'REVERSE_AUDIO_DISABLED'
         else if (sakuragawaReverseAudioDisabled)
@@ -1093,9 +1183,10 @@ class SafetyOrchestrator {
               ? steadyOverlap.urgency.oneStepDown
               : steadyOverlap.urgency;
     } else {
-      final start = lowConfidence
-          ? presentationConfig.lowConfidenceAudioStartDeadline
-          : presentationConfig.audioStartDeadline;
+      final start = _audioStartDeadlineFor(
+        candidate,
+        lowConfidence: lowConfidence,
+      );
       urgency = deadline != null && deadline <= start
           ? AlertUrgency.imminent
           : AlertUrgency.monitoring;
@@ -1126,6 +1217,31 @@ class SafetyOrchestrator {
           reasonCodes: reasonCodes,
         ),
     };
+  }
+
+  /// 候補の鳴り始め(到達までの時間がこれ以下なら鳴らす)。
+  ///
+  /// 既定は共有設定の値。「鳴り始めを早める」区域(2026-12-03 利用者決定)は、
+  /// 区域の予測の長さ([AlertCandidate.earlyAudioStartDeadline])まで延ばす。
+  /// 確度の低い候補は、共有設定での差(13秒と10秒なら3秒)だけ遅らせる。
+  /// どちらも共有設定の値より短くはしない。
+  Duration _audioStartDeadlineFor(
+    AlertCandidate candidate, {
+    required bool lowConfidence,
+  }) {
+    final base = lowConfidence
+        ? presentationConfig.lowConfidenceAudioStartDeadline
+        : presentationConfig.audioStartDeadline;
+    final early = candidate.earlyAudioStartDeadline;
+    if (early == null || candidate.category == SuppressionRules.otherBoat) {
+      return base;
+    }
+    final confidenceGap = presentationConfig.audioStartDeadline -
+        presentationConfig.lowConfidenceAudioStartDeadline;
+    final extended = lowConfidence && confidenceGap > Duration.zero
+        ? early - confidenceGap
+        : early;
+    return extended > base ? extended : base;
   }
 
   /// 「重なっている」を切迫度へ翻訳する。
@@ -1409,7 +1525,15 @@ class SafetyOrchestrator {
         ...sourceEdgeReason,
       ],
       audioAsset: threat.warningAudioAsset ?? defaultWarningAudioAssetFor(kind),
+      earlyAudioStartDeadline: _earlyAudioStartDeadline(threat),
     );
+  }
+
+  /// 区域の「鳴り始めを早める」秒数を、鳴り始めの時刻へ直す。
+  static Duration? _earlyAudioStartDeadline(ThreatInfo threat) {
+    final seconds = threat.warningLeadSeconds;
+    if (seconds == null || !seconds.isFinite || seconds <= 0) return null;
+    return Duration(milliseconds: (seconds * 1000).round());
   }
 
   static Duration? _deadline(ThreatInfo threat) {
