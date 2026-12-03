@@ -229,6 +229,78 @@ class SuppressionRules {
     requiredInputs: {SuppressionInput.ownPosition},
   );
 
+  // ---- 転回エリア(2026-12-03 利用者決定) ----
+  //
+  // 艇が向きを変え・休み、日常的に混む水面。回頭と休憩に鳴らさず、他艇は
+  // 当たる直前だけ鳴らす。検知・表示・記録は変えない。転回エリアの外へは
+  // 効かない(`turningAreas` の内外判定)。
+
+  /// 転回エリアの休憩: 分速100m未満なら、3秒の確定を待たずにすべての音を止める。
+  /// 低速静音([lowSpeed])と同じ対象(他艇も含む)。確定待ちだけを外す。
+  static const turningRest = SuppressionRule(
+    id: 'turning_rest',
+    reasonCode: 'PRESENTATION_TURNING_REST_SILENT',
+    maximumSuppressibleUrgency: SuppressibleUrgency.continuous,
+    requiredInputs: {SuppressionInput.ownSpeed, SuppressionInput.ownPosition},
+  );
+
+  /// 転回エリアの徐行: 分速150m未満の間は、岸などの危険区域に鳴らさない。
+  /// **他艇には適用しない。** 他艇は [turningOtherBoat] が受け持つ。
+  static const turningSlowStatic = SuppressionRule(
+    id: 'turning_slow_static',
+    reasonCode: 'PRESENTATION_TURNING_SLOW_SILENT',
+    forbiddenCategories: {otherBoat},
+    maximumSuppressibleUrgency: SuppressibleUrgency.continuous,
+    requiredInputs: {SuppressionInput.ownSpeed, SuppressionInput.ownPosition},
+  );
+
+  /// 転回エリアの岸: 到達までの時間が「停止時間＋1秒」より先なら表示だけにする。
+  static const turningShoreLead = SuppressionRule(
+    id: 'turning_shore_lead',
+    reasonCode: 'PRESENTATION_TURNING_SHORE_LEAD',
+    allowedCategories: {shore},
+    maximumSuppressibleUrgency: SuppressibleUrgency.continuous,
+    requiredInputs: {SuppressionInput.ownPosition},
+  );
+
+  /// 転回エリアの岸: 自艇の測位の誤差だけで重なる候補は表示だけにする。
+  static const turningShoreUncertainty = SuppressionRule(
+    id: 'turning_shore_uncertainty',
+    reasonCode: 'PRESENTATION_TURNING_UNCERTAINTY_VISUAL',
+    allowedCategories: {shore},
+    maximumSuppressibleUrgency: SuppressibleUrgency.continuous,
+    requiredInputs: {SuppressionInput.ownPosition},
+  );
+
+  /// 転回エリアの岸: 繰り返さず、1つのエピソードで1回だけ読み上げる。
+  static const turningShoreSingle = SuppressionRule(
+    id: 'turning_shore_single',
+    reasonCode: 'PRESENTATION_TURNING_SINGLE',
+    allowedCategories: {shore},
+    maximumSuppressibleUrgency: SuppressibleUrgency.continuous,
+    requiredInputs: {SuppressionInput.ownPosition},
+  );
+
+  /// 転回エリアの他艇: 誤差の帯を除いても当たり、当たるまで5秒以内(または
+  /// いま重なっている)のときだけ鳴らす。それ以外は表示だけにする。
+  /// 相手の速さは使わない(当たるまでの時間だけで決める)。
+  static const turningOtherBoat = SuppressionRule(
+    id: 'turning_other_boat',
+    reasonCode: 'PRESENTATION_TURNING_OTHER_BOAT_VISUAL',
+    allowedCategories: {otherBoat},
+    maximumSuppressibleUrgency: SuppressibleUrgency.continuous,
+    requiredInputs: {SuppressionInput.ownPosition},
+  );
+
+  /// 転回エリアの逆走注意: 読み上げない。入り江ではレーンを使わず向きを変える。
+  static const turningGuidance = SuppressionRule(
+    id: 'turning_guidance',
+    reasonCode: 'PRESENTATION_TURNING_GUIDANCE_SILENT',
+    allowedCategories: {reverse},
+    maximumSuppressibleUrgency: SuppressibleUrgency.continuous,
+    requiredInputs: {SuppressionInput.ownPosition},
+  );
+
   static const all = <SuppressionRule>[
     lowSpeed,
     sameDirection,
@@ -240,5 +312,12 @@ class SuppressionRules {
     harborShoreSingle,
     harborManeuver,
     harborGuidance,
+    turningRest,
+    turningSlowStatic,
+    turningShoreLead,
+    turningShoreUncertainty,
+    turningShoreSingle,
+    turningOtherBoat,
+    turningGuidance,
   ];
 }

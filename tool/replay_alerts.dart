@@ -425,6 +425,8 @@ List<StaticObstacle> _buildReplayObstacles(
       isDefault: true,
       kind: kind,
       warningAudioAsset: item['warningAudio'] as String?,
+      warningLeadSeconds:
+          StaticObstacle.parseWarningLeadSeconds(item['warningLeadSeconds']),
     ));
   }
 
@@ -454,6 +456,7 @@ List<StaticObstacle> _buildReplayObstacles(
         proximityCautionDistanceMeters: proximity,
         kind: StaticObstacleKind.driftwood,
         warningAudioAsset: baseline.warningAudioAsset,
+        warningLeadSeconds: baseline.warningLeadSeconds,
       ));
       continue;
     }
@@ -463,6 +466,7 @@ List<StaticObstacle> _buildReplayObstacles(
       kind: baseline.kind,
       points: calibratedPoints,
       warningAudioAsset: baseline.warningAudioAsset,
+      warningLeadSeconds: baseline.warningLeadSeconds,
     ));
   }
   obstacles.addAll(LegacyDangerZoneGenerator().generate(

@@ -99,6 +99,9 @@ const int mooringAreaZIndex = 3;
 /// 港の中の輪郭。桟橋エリアと同じ層(どちらも「ここは港」という宣言)。
 const int harborAreaZIndex = 3;
 
+/// 転回エリアの輪郭。港の中と同じ層(向きを変え・休む水面の宣言)。
+const int turningAreaZIndex = 3;
+
 /// 監視モードの航跡。過去の線なので危険区域より下。
 const int coachTrailZIndex = 5;
 
@@ -278,3 +281,11 @@ MooringAreaStyle harborAreaStyleFor({required bool isSatellite}) {
     gapLengthPixels: 10,
   );
 }
+
+/// 転回エリアの表示色。[isSatellite] は `MapType.hybrid` のとき true。
+///
+/// 港の中と同じく**塗らない**細い破線にする。港の中と同じ見た目にするのは、
+/// どちらも「ここでは岸・他艇を控えめに鳴らす水面」で、漕手が見分ける必要がない
+/// ため(違いは鳴り方の細部だけ)。
+MooringAreaStyle turningAreaStyleFor({required bool isSatellite}) =>
+    harborAreaStyleFor(isSatellite: isSatellite);

@@ -401,6 +401,25 @@ flutter run
 **港の中を航路へ広げると巡航中の警告まで控えめになる。** プロットツールの検証
 (レーンと重ならない・中心線を跨がない・6万m²以下)が安全弁。根拠は DESIGN_PRINCIPLES 1.2b-4・3.4.2。
 
+**転回エリア(`turningAreas`)では、休憩・徐行で音を止め、他艇は直前だけ鳴らす(2026-12-03 利用者決定)。**
+艇が向きを変え・休む水面(霞ヶ浦の南東の入り江)を地図データに描き、自艇がその中にいる間だけ:
+分速100m未満は3秒の確定を待たずにすべての音を止める(`SuppressionRules.turningRest`)。
+**分速150m未満(`turningAreaSlowSpeedMetersPerSecond`)を徐行とし、岸などの危険区域には鳴らさない**
+(`turningSlowStatic`。徐行なら停止距離も短く、漕手が自分で避けられる)。それより速ければ、岸は
+港の中と同じく「停止時間＋1秒」以内のときだけ1回読み上げ、測位の誤差の円だけで重なる候補は表示のみ。
+他艇は、誤差の帯(`gps_guard_entry`)を除いても当たり、当たるまで5秒以内
+(`turningAreaOtherBoatAudioStartDeadline`)か重なっているときだけ鳴らす。逆走注意は読み上げない。
+速さ・座標が取れないときは徐行・エリア内とみなさず鳴らす。検知・表示・記録(`TrackPoint.inTurningArea`、
+track.csv の `in_turning_area`)は変えない。プロットツールの検証(レーン・港・桟橋と重ならない、
+1万5千m²以下)が安全弁。監視端末の背面通知の「静かな場所」には入れていない(転覆した艇の長時間停止を隠すため)。
+
+**区域ごとに鳴り始めを早められる(`warningLeadSeconds`、2026-12-03)。** 地図データの危険区域に
+14〜25秒を書くと、その区域だけ予測地平と鳴り始めをその秒数まで延ばす(予測が届かない先では鳴らさない
+不変条件は区域ごとに保つ)。誤差込みでのみ当たる候補は既定と同じ差(3秒)だけ遅らせる。他艇には使わない。
+いまは港の東の構造物(`shore_harbor_east`)と常磐線鉄橋の先の中州が20秒。経路は
+`StaticObstacle.warningLeadSeconds` → 評価器の区域ごとの地平 → `ThreatInfo.warningLeadSeconds`
+→ `AlertCandidate.earlyAudioStartDeadline` → `SafetyOrchestrator._audioStartDeadlineFor`。
+
 **この提示ポリシーは航路中心線予測(上記4)が前提。** 直線予測のままだと、
 5m/sで7〜10秒先(35〜50m)はカーブで外岸へ5m以上膨らみ、蛇行区間のたびに
 音が鳴ってしまう。中心線予測を無効化するなら、鳴り始めも見直すこと。
@@ -513,7 +532,7 @@ flutter run
   (2026-11-06 利用者決定。以前は「確認して反映」まで保留していたが、保留すると同じ水面の艇どうしで
   危険区域の形がずれる)。差し替えは全区域を作り終えてから一度に行い、陸上判定は初期化しない
   (`scheduleSharedCalibrationApply`)。反映は診断ログに `shared_safety_calibration_applied` で残る
-- **桟橋エリア(`mooringAreas`)と港の中(`harborAreas`)は危険区域ではない**(音を控えめにする場所の宣言)。
+- **桟橋エリア(`mooringAreas`)・港の中(`harborAreas`)・転回エリア(`turningAreas`)は危険区域ではない**(音を控えめにする場所の宣言)。
   プロットツールで描き、`StaticObstacle` へ変換しない。地図には塗らない破線の輪郭で描く
   (`lib/features/home_map/area_outline_lines.dart`)
 

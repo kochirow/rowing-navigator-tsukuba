@@ -190,4 +190,33 @@ describe('profile IO', () => {
     expect(output.obstacles.map((item: { id: string }) => item.id)).not.toContain('harbor_laxmarina');
     expect(output.navigableWaters.map((item: { id: string }) => item.id)).not.toContain('harbor_laxmarina');
   });
+  it('round-trips turning areas and omits the field when none are plotted', async () => {
+    const withoutTurning = await importProfileText(source);
+    expect(JSON.parse(exportProfileText(withoutTurning)).turningAreas).toBeUndefined();
+
+    const withTurning = JSON.parse(source);
+    withTurning.turningAreas = [{
+      id: 'turningarea_se_bay', name: '南東の入り江（転回）', kind: 'turningArea',
+      points: [{ lat: 36.0806, lng: 140.2143 }, { lat: 36.0806, lng: 140.2150 }, { lat: 36.0798, lng: 140.2148 }],
+    }];
+    const project = await importProfileText(JSON.stringify(withTurning, null, 2));
+    const area = project.objects.find((object) => object.exportId === 'turningarea_se_bay')!;
+    expect(area.kind).toBe('turningArea');
+    expect(area.parentFolderId).toBe('fld_turning');
+    const output = JSON.parse(exportProfileText(project));
+    expect(output.turningAreas.map((item: { id: string }) => item.id)).toEqual(['turningarea_se_bay']);
+    expect(output.turningAreas[0].kind).toBe('turningArea');
+    for (const key of ['dangerZoneBaselines', 'obstacles', 'navigableWaters']) {
+      expect(output[key].map((item: { id: string }) => item.id)).not.toContain('turningarea_se_bay');
+    }
+  });
+  it('round-trips warningLeadSeconds on danger zones and omits it when unset', async () => {
+    const withLead = JSON.parse(source);
+    withLead.dangerZoneBaselines[0].warningLeadSeconds = 20;
+    const output = JSON.parse(exportProfileText(await importProfileText(JSON.stringify(withLead, null, 2))));
+    const shore = output.dangerZoneBaselines.find((item: { id: string }) => item.id === 'shore_north');
+    expect(shore.warningLeadSeconds).toBe(20);
+    const bridge = output.dangerZoneBaselines.find((item: { id: string }) => item.id === 'bridge_a');
+    expect('warningLeadSeconds' in bridge).toBe(false);
+  });
 });

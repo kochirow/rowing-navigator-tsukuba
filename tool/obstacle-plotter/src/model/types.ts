@@ -24,6 +24,7 @@ export type ObjectKind =
   | 'ashoreArea'
   | 'mooringArea'
   | 'harborArea'
+  | 'turningArea'
   | 'navigableWater'
   | 'lane'
   | 'practiceArea'
@@ -81,6 +82,12 @@ export type MapObject = {
   laneLeg?: 'outbound' | 'return';
   /// `lane` が方向・経路予測の基準にする channelCenterline の exportId。
   centerlineId?: string;
+  /// 危険区域だけが持つ「鳴り始めを早める」秒数（2026-12-03 利用者決定）。
+  ///
+  /// 未設定なら、アプリの鳴り始め（13秒）のまま。設定すると、この区域へ向かう
+  /// 予測と鳴り始めだけをこの秒数まで延ばす。区域を広げずに早めに鳴らすための値で、
+  /// 横を通るだけの艇には鳴らない。範囲は [WARNING_LEAD_SECONDS_MIN]〜[WARNING_LEAD_SECONDS_MAX]。
+  warningLeadSeconds?: number;
   geometry: Geometry;
   warningAudio: string | null;
   parentFolderId: string | null;
@@ -139,6 +146,10 @@ export const DANGER_BASELINE_KINDS = new Set<ObjectKind>([
   'shore', 'bridge', 'island', 'driftwood', 'testZone',
 ]);
 export const DANGER_POLYGON_KINDS = new Set<ObjectKind>(['bridgePier', 'pile', 'curve', 'reverse', 'generic']);
+/// 「鳴り始めを早める」に指定できる秒数の範囲。アプリの既定の鳴り始め(13秒)より
+/// 長く、共有設定の鳴り始めの上限(25秒、firestore.rules)を超えない。
+export const WARNING_LEAD_SECONDS_MIN = 14;
+export const WARNING_LEAD_SECONDS_MAX = 25;
 export const NAVIGABLE_KINDS = new Set<ObjectKind>(['navigableWater', 'lane']);
 export const SINGLETON_KINDS = new Set<ObjectKind>([
   'practiceArea', 'operationalCoverage',

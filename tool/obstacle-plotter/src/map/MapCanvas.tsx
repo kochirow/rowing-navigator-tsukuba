@@ -283,9 +283,9 @@ export function MapCanvas({ project, selected, mode, fieldTracks = [], fieldTrac
         const coordinates = object.geometry.points.map((point) => new mk.Coordinate(point.lat, point.lng));
         if (coordinates.length < 2) continue;
         const color = objectColor(object);
-        // 桟橋エリア・港の中は危険区域ではなく「ここは港」という宣言なので、
+        // 桟橋エリア・港の中・転回エリアは危険区域ではなく場所の宣言なので、
         // アプリと同じく破線の輪郭で描き、塗りを薄くする。
-        const declaredArea = object.kind === 'mooringArea' || object.kind === 'harborArea';
+        const declaredArea = object.kind === 'mooringArea' || object.kind === 'harborArea' || object.kind === 'turningArea';
         const style = {
           strokeColor: color,
           lineWidth: object.id === selected?.id ? 4 : object.style.strokeWidth ?? 2,

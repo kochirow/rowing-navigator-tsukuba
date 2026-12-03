@@ -314,6 +314,45 @@ void main() {
       );
     });
 
+    test('区域ごとに鳴り始めを早めた区域は、その秒数まで先を予測する(2026-12-03)', () {
+      // 3m/sで北へ。区域の手前の辺は57m先なので、当たるのはおよそ17〜19秒後。
+      final myBoat = makeBoat(speed: 3.0, heading: 0.0);
+      StaticObstacle zone({double? lead, double meters = 67}) => StaticObstacle(
+            id: 'east-structure',
+            sourceId: 'east-structure',
+            kind: StaticObstacleKind.shore,
+            warningLeadSeconds: lead,
+            points: makeSquareObstacle(
+              computeOffset(LatLng(myBoat.lat, myBoat.lng), meters, 0.0),
+              10,
+            ).points,
+          );
+
+      ThreatInfo? entryThreat(StaticObstacle obstacle) {
+        final assessment = evaluator.assessRisk(myBoat, [], [obstacle],
+            warningTimeSeconds: advanceWarningLeadSeconds);
+        for (final threat in assessment.threats) {
+          if (threat.threat.continuousIntersection?.firstEntryTimeSeconds !=
+              null) {
+            return threat.threat;
+          }
+        }
+        return null;
+      }
+
+      // 早めない区域は13秒先までしか見ないので、まだ当たりにならない。
+      expect(entryThreat(zone()), isNull);
+      // 20秒の区域は当たりとして拾い、その秒数を提示側へ渡す。
+      final early = entryThreat(zone(lead: 20));
+      expect(early, isNotNull);
+      final entry = early!.continuousIntersection!.firstEntryTimeSeconds!;
+      expect(entry, greaterThan(advanceWarningLeadSeconds));
+      expect(entry, lessThanOrEqualTo(20));
+      expect(early.warningLeadSeconds, 20);
+      // 20秒より先(手前の辺が80m先)は、20秒の区域でも拾わない。
+      expect(entryThreat(zone(lead: 20, meters: 90)), isNull);
+    });
+
     test('危険区域の内部では距離が負になり、進入の深さが分かる', () {
       // 自艇を区域の中心に置く。境界までは10m。
       final myBoat = makeBoat(speed: 0.2, heading: 0.0);

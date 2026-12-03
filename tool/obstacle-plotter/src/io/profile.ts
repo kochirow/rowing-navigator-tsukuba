@@ -3,10 +3,10 @@ import type { Coordinate, Geometry, MapObject, ObjectKind, Project } from '../mo
 import { DANGER_BASELINE_KINDS, DANGER_POLYGON_KINDS, NAVIGABLE_KINDS } from '../model/types';
 import { roundCoordinate, sameCoordinate } from './geo';
 
-type RawItem = { id?: unknown; name?: unknown; kind?: unknown; bridgeId?: unknown; centerlineId?: unknown; direction?: unknown; leg?: unknown; warningAudio?: unknown; points?: unknown };
+type RawItem = { id?: unknown; name?: unknown; kind?: unknown; bridgeId?: unknown; centerlineId?: unknown; direction?: unknown; leg?: unknown; warningLeadSeconds?: unknown; warningAudio?: unknown; points?: unknown };
 const knownTopLevel = new Set([
   'version', 'area', 'source', 'notice', 'howToEdit', 'defaultObstacleProximityCautionMeters',
-  'practiceArea', 'operationalCoveragePolygon', 'channelCenterline', 'channelCenterlines', 'ashoreAreas', 'mooringAreas', 'harborAreas', 'navigableWaters',
+  'practiceArea', 'operationalCoveragePolygon', 'channelCenterline', 'channelCenterlines', 'ashoreAreas', 'mooringAreas', 'harborAreas', 'turningAreas', 'navigableWaters',
   'dangerZoneBaselines', 'obstacles',
 ]);
 
@@ -29,7 +29,7 @@ function withoutClosingDuplicate(points: Coordinate[]): { points: Coordinate[]; 
 }
 
 function kindOf(value: unknown, fallback: ObjectKind): ObjectKind {
-  const all: ObjectKind[] = ['shore', 'bridge', 'bridgePier', 'island', 'driftwood', 'pile', 'testZone', 'curve', 'reverse', 'generic', 'ashoreArea', 'mooringArea', 'harborArea', 'navigableWater', 'lane', 'channelCenterline'];
+  const all: ObjectKind[] = ['shore', 'bridge', 'bridgePier', 'island', 'driftwood', 'pile', 'testZone', 'curve', 'reverse', 'generic', 'ashoreArea', 'mooringArea', 'harborArea', 'turningArea', 'navigableWater', 'lane', 'channelCenterline'];
   return typeof value === 'string' && all.includes(value as ObjectKind) ? value as ObjectKind : fallback;
 }
 
@@ -63,6 +63,10 @@ function objectFromRaw(raw: RawItem, kindFallback: ObjectKind, order: number): M
       : {}),
     ...(kind === 'bridgePier' && typeof raw.bridgeId === 'string'
       ? { bridgeId: raw.bridgeId }
+      : {}),
+    // 範囲外の値も落とさず読み込み、検証で知らせる（黙って消すと気づけない）。
+    ...(typeof raw.warningLeadSeconds === 'number'
+      ? { warningLeadSeconds: raw.warningLeadSeconds }
       : {}),
     geometry,
     warningAudio: typeof raw.warningAudio === 'string' ? raw.warningAudio : null,
@@ -118,6 +122,9 @@ export async function importProfileText(text: string): Promise<Project> {
   }
   for (const [index, item] of (Array.isArray(raw.harborAreas) ? raw.harborAreas : []).entries()) {
     objects.push(objectFromRaw(item as RawItem, 'harborArea', index));
+  }
+  for (const [index, item] of (Array.isArray(raw.turningAreas) ? raw.turningAreas : []).entries()) {
+    objects.push(objectFromRaw(item as RawItem, 'turningArea', index));
   }
   for (const [index, item] of (Array.isArray(raw.navigableWaters) ? raw.navigableWaters : []).entries()) {
     objects.push(objectFromRaw(item as RawItem, 'navigableWater', index));
@@ -175,6 +182,11 @@ function standardItem(object: MapObject) {
     ...(object.kind === 'bridgePier' && object.bridgeId
       ? { bridgeId: object.bridgeId }
       : {}),
+    // 危険区域だけが持つ。未設定のときは書かない（既存のバイト列を変えない）。
+    ...((DANGER_BASELINE_KINDS.has(object.kind) || DANGER_POLYGON_KINDS.has(object.kind)) &&
+      typeof object.warningLeadSeconds === 'number'
+      ? { warningLeadSeconds: object.warningLeadSeconds }
+      : {}),
     ...(object.warningAudio ? { warningAudio: object.warningAudio } : {}),
     points: profilePoints(object.geometry),
   };
@@ -219,6 +231,9 @@ export function profileObject(project: Project): Record<string, unknown> {
   // 港の中も同じ理由で、1件以上あるときだけ書き出す。
   const harborAreas = byKind((object) => object.kind === 'harborArea').map(standardItem);
   if (harborAreas.length > 0) output.harborAreas = harborAreas;
+  // 転回エリアも同じ理由で、1件以上あるときだけ書き出す。
+  const turningAreas = byKind((object) => object.kind === 'turningArea').map(standardItem);
+  if (turningAreas.length > 0) output.turningAreas = turningAreas;
   output.navigableWaters = byKind((object) => NAVIGABLE_KINDS.has(object.kind)).map(standardItem);
   output.dangerZoneBaselines = byKind((object) => DANGER_BASELINE_KINDS.has(object.kind)).map(standardItem);
   output.obstacles = byKind((object) => DANGER_POLYGON_KINDS.has(object.kind)).map(standardItem);

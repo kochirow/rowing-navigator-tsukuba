@@ -2,6 +2,6 @@
 ///
 /// 座標差分だけを別バージョンのプリセットへ適用すると危険なため、
 /// アプリとFirestoreの双方でversionとSHA-256の完全一致を要求する。
-const currentHazardProfileDataVersion = 12;
+const currentHazardProfileDataVersion = 13;
 const currentHazardProfileSha256 =
-    'dfa991f4c2c3f5c2365a359e7dc3227bb7e5f160bf5720cceef3088590703b7c';
+    '685a476fd2eecb56f5ec341ec53c7b18218982600414502206608a7e7f15fa64';

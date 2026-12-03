@@ -235,6 +235,30 @@ class StaticObstacle {
   /// Firestoreの変形値で更新できる永続障害物かどうか。
   final bool isManaged;
 
+  /// この区域の「鳴り始めを早める」秒数(地図データの `warningLeadSeconds`)。
+  ///
+  /// null なら共有設定の鳴り始め(既定13秒)のまま。値があれば、**この区域へ
+  /// 向かう予測の長さと鳴り始めだけ**を、共有設定の値とこの値の長いほうにする
+  /// (2026-12-03 利用者決定。港の東の構造物・中州で20秒)。区域を広げないので、
+  /// 横を通るだけの艇には鳴らない。予測と鳴り始めを同じ値にするので、
+  /// 「予測が届かない先では鳴らさない」はこの区域でも保たれる。
+  /// 同梱の区域だけが持つ。臨時の区域(Firestore)には無い。
+  final double? warningLeadSeconds;
+
+  /// 地図データの `warningLeadSeconds` を読む。数でない・範囲外なら null
+  /// (既定の鳴り始めに戻す)。区域そのものは捨てない(原則1)。
+  static double? parseWarningLeadSeconds(Object? raw) {
+    if (raw == null) return null;
+    if (raw is! num) return null;
+    final value = raw.toDouble();
+    if (!value.isFinite ||
+        value <= 0 ||
+        value > maxStaticZoneWarningLeadSeconds) {
+      return null;
+    }
+    return value;
+  }
+
   StaticObstacle({
     required this.id,
     required this.points,
@@ -250,6 +274,7 @@ class StaticObstacle {
     this.circleRadiusMeters,
     this.isWarningEnabled = true,
     this.isManaged = false,
+    this.warningLeadSeconds,
   });
 
   Map<String, dynamic> toJson() {

@@ -11,9 +11,10 @@ import 'shared_safety_calibration.g.dart';
 /// 位置校正と危険範囲を同じ文書にまとめることで、航行中の更新確認を
 /// 1 document read（または1 listener）で完了できる。
 class SharedSafetyCalibrationState {
-  /// v12は港の中(harborAreas)を足したprofile v12専用。プロフィールの
-  /// SHA-256が変わるため、v11以前の文書とは分離して revision 1 から始める。
-  static const documentId = 'fixed_obstacle_calibrations_v12';
+  /// v13は転回エリア・区域ごとの鳴り始め・港の東の構造物/中州/沖の杭の
+  /// 引き直し(2026-12-03)を含むprofile v13専用。座標と区域IDが変わるため、
+  /// v12以前の文書とは分離して revision 1 から始める。
+  static const documentId = 'fixed_obstacle_calibrations_v13';
   static const kind = 'fixed_obstacle_calibrations';
 
   /// 現地確認により、現在使っていない旧ポリゴン2件を初期状態で
@@ -32,7 +33,7 @@ class SharedSafetyCalibrationState {
   /// 未知の障害物IDを書き込めないようにする。
   static const allowedSourceIds = generatedAllowedSourceIds;
 
-  /// 同梱プロフィールv12の各基準線・Polygonの頂点数。
+  /// 同梱プロフィールv13の各基準線・Polygonの頂点数。
   ///
   /// 頂点補正はこの固定レイアウトに対する差分だけを共有する。基準
   /// プロフィールのversion/hashが変われば、別レイアウトを誤適用しない。

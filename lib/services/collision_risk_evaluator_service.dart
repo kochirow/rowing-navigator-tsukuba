@@ -81,6 +81,11 @@ class ThreatInfo {
   final String? obstacleBridgeId;
   final String? obstacleName;
   final String? warningAudioAsset;
+
+  /// 区域の「鳴り始めを早める」秒数([StaticObstacle.warningLeadSeconds])。
+  /// この区域の予測に使った長さ(共有設定の予測地平より長いときだけ入る)を、
+  /// 提示側の鳴り始めへそのまま渡す。予測と鳴り始めを同じ値に保つため。
+  final double? warningLeadSeconds;
   final String? boatId;
   final String? boatSessionId;
 
@@ -115,6 +120,7 @@ class ThreatInfo {
     this.obstacleBridgeId,
     this.obstacleName,
     this.warningAudioAsset,
+    this.warningLeadSeconds,
     this.boatId,
     this.boatSessionId,
     this.distanceMeters,
@@ -178,6 +184,10 @@ class CollisionRiskEvaluatorService {
   List<StaticObstacle>? _indexedSource;
   StaticObstacleIndex? _obstacleIndex;
 
+  /// 索引と同じ一覧での、「鳴り始めを早める」の最大値 [秒]。無ければ0。
+  /// 索引を引く半径(予測が届き得る最大距離)を、早める区域のぶんまで広げる。
+  double _maxZoneWarningLeadSeconds = 0;
+
   /// 障害物リストの索引を、リストの同一性でキャッシュする。
   ///
   /// `obstacles` は内容が変わったときだけ新しいListへ差し替わるため、
@@ -189,6 +199,10 @@ class CollisionRiskEvaluatorService {
     final index = StaticObstacleIndex(obstacles);
     _indexedSource = obstacles;
     _obstacleIndex = index;
+    _maxZoneWarningLeadSeconds = obstacles.fold<double>(
+      0,
+      (current, obstacle) => max(current, obstacle.warningLeadSeconds ?? 0),
+    );
     return index;
   }
 
@@ -1270,10 +1284,15 @@ class CollisionRiskEvaluatorService {
     // 掃引領域は排他領域より広くならない(不変条件8・staticSweepParam の
     // 横幅は排他領域で頭打ち)ので、これは常に保守側であり、
     // narrow-phase で重なる候補を取りこぼさない。
-    final staticReach = myBoat.speed * staticHorizon +
-        myDomainRadius +
-        maxStaticGpsGuardFullWidthMeters +
-        maxChannelCurvatureMarginMeters;
+    //
+    // 「鳴り始めを早める」区域(2026-12-03)は、その区域だけ予測を長くする。
+    // 索引はどの区域を拾うか決める前に引くので、最も長い値で半径を見積もる
+    // (保守側。拾った区域ごとの判定は下で区域ごとの長さに絞る)。
+    final staticReach =
+        myBoat.speed * max(staticHorizon, _maxZoneWarningLeadSeconds) +
+            myDomainRadius +
+            maxStaticGpsGuardFullWidthMeters +
+            maxChannelCurvatureMarginMeters;
     final staticCandidates = [
       for (final obstacle in obstacleIndex.query(myCenter, staticReach))
         if (obstacle.isWarningEnabled &&
@@ -1288,9 +1307,16 @@ class CollisionRiskEvaluatorService {
       // 予測時間内の最大移動距離にも届かない区域は、
       // 結果を変えずに高価な三角形分割/SATを省略できる。
       // ここも半径は排他領域ベースのまま(掃引領域はこれを超えない)。
+      //
+      // 予測の長さは区域ごと。「鳴り始めを早める」区域だけ、共有設定の
+      // 予測地平とその値の長いほうにする。提示側の鳴り始めも同じ値なので、
+      // 予測が届かない先で鳴ることはない。
+      final zoneLead = obstacle.warningLeadSeconds;
+      final obstacleHorizon =
+          zoneLead != null && zoneLead > staticHorizon ? zoneLead : staticHorizon;
       final broadPhaseDistance =
           minDistanceToPolygonMeters(myCenter, obstacle.points);
-      final broadPhaseReach = myBoat.speed * staticHorizon +
+      final broadPhaseReach = myBoat.speed * obstacleHorizon +
           myDomainRadius +
           staticGpsInflatePerSideMeters(myBoat, obstacle) +
           maxChannelCurvatureMarginMeters;
@@ -1318,7 +1344,7 @@ class CollisionRiskEvaluatorService {
             : evaluateStaticContinuousIntersection(
                 myBoat,
                 obstacle,
-                horizonSeconds: staticHorizon,
+                horizonSeconds: obstacleHorizon,
                 includeGpsGuard: false,
                 centerline: effectiveCenterline,
               );
@@ -1330,7 +1356,7 @@ class CollisionRiskEvaluatorService {
           final guarded = evaluateStaticContinuousIntersection(
             myBoat,
             obstacle,
-            horizonSeconds: staticHorizon,
+            horizonSeconds: obstacleHorizon,
             centerline: effectiveCenterline,
           );
           if (guarded.intersects) {
@@ -1380,6 +1406,8 @@ class CollisionRiskEvaluatorService {
         obstacleBridgeId: obstacle.bridgeId,
         obstacleName: obstacle.name,
         warningAudioAsset: obstacle.warningAudioAsset,
+        warningLeadSeconds:
+            obstacleHorizon > staticHorizon ? obstacleHorizon : null,
         // 区域の重心ではなく最寄りの辺までの符号付き距離を使う。岸の危険区域は
         // 基準線の各辺を長方形にしたものなので、重心距離は「岸にどれだけ近いか」
         // とほぼ無関係で、安定停止中の再接近検出が誤作動する。

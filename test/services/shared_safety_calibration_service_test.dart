@@ -30,13 +30,13 @@ void main() {
     expect((await teamB.loadCached()), isNull);
   });
 
-  test('v11の共有校正をv12へ持ち越さず、旧cacheを破棄する', () async {
+  test('v12の共有校正をv13へ持ち越さず、旧cacheを破棄する', () async {
     final old = SharedSafetyCalibrationState(
-      baseProfileVersion: 11,
+      baseProfileVersion: 12,
       baseProfileSha256:
-          '5bef0edfe2785b357cc2be4014a610430900526c9363e7474b637f102de9e413',
+          'dfa991f4c2c3f5c2365a359e7dc3227bb7e5f160bf5720cceef3088590703b7c',
       calibrations: const {
-        'pile_3eacc519': FixedObstacleCalibration(
+        'pile_kasumi_offshore': FixedObstacleCalibration(
           vertexOffsets: {0: FixedObstacleVertexOffset(northMeters: 4)},
         ),
       },

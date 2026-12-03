@@ -59,7 +59,8 @@ void main() {
     final service = PresetObstacleService();
     final obstacles = await service.loadPresets();
     // 閉じた固定流木は5本の辺リボンではなく、1枚の塗りつぶしにする。
-    expect(obstacles, hasLength(371));
+    // v13(2026-12-03): 北岸の辺 153→141、港の東の構造物 +8、杭2区域→1区域 で 371→366。
+    expect(obstacles, hasLength(366));
     expect(obstacles.every((obstacle) => obstacle.isDefault), isTrue);
     // 近接注意距離はkind別の既定値を使う。プロファイルの
     // defaultObstacleProximityCautionMeters が0のときは「指定なし」として
@@ -140,18 +141,25 @@ void main() {
     final piles = obstacles
         .where((obstacle) => obstacle.kind == StaticObstacleKind.pile)
         .toList();
-    expect(piles, hasLength(4));
+    // 霞ヶ浦沖杭1・杭2は 2026-12-03 に1つの杭群へまとめた(profile v13)。
+    expect(piles, hasLength(3));
     expect(
       piles.any((obstacle) => obstacle.sourceId == 'pile_71ec1621'),
       isTrue,
     );
-    final newPile = piles.singleWhere(
-      (obstacle) => obstacle.sourceId == 'pile_2729efb2',
+    expect(
+      piles.any((obstacle) =>
+          obstacle.sourceId == 'pile_3eacc519' ||
+          obstacle.sourceId == 'pile_2729efb2'),
+      isFalse,
     );
-    expect(newPile.name, '霞ヶ浦沖杭2');
+    final newPile = piles.singleWhere(
+      (obstacle) => obstacle.sourceId == 'pile_kasumi_offshore',
+    );
+    expect(newPile.name, '霞ヶ浦沖の杭群');
     expect(newPile.isWarningEnabled, isTrue);
     expect(newPile.isVisibleOnNavigationMap, isTrue);
-    expect(newPile.points, hasLength(5));
+    expect(newPile.points, hasLength(8));
     expect(piles.every((obstacle) => !obstacle.isManaged), isTrue);
     expect(
       piles
@@ -170,13 +178,13 @@ void main() {
     );
   });
 
-  test('更新した沖杭2区域に入る艇を実データの衝突判定で検知する', () async {
+  test('まとめた沖の杭群に入る艇を実データの衝突判定で検知する', () async {
     final service = PresetObstacleService(
       useLocalFixedObstacleCalibrations: false,
       useLocalDangerZoneSettings: false,
     );
     final obstacles = await service.loadPresets();
-    for (final id in ['pile_3eacc519', 'pile_2729efb2']) {
+    for (final id in ['pile_kasumi_offshore']) {
       final pile = obstacles.singleWhere((obstacle) => obstacle.sourceId == id);
       final lat = pile.points.map((p) => p.latitude).reduce((a, b) => a + b) /
           pile.points.length;

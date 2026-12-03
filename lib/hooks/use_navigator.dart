@@ -361,6 +361,7 @@ UseNavigator useNavigator() {
   // 桟橋エリア（着艇・係留の水域）。危険区域ではなく提示ポリシーだけを変える。
   final mooringAreaPolygons = useRef<List<List<LatLng>>>(const []);
   final harborAreaPolygons = useRef<List<List<LatLng>>>(const []);
+  final turningAreaPolygons = useRef<List<List<LatLng>>>(const []);
   final activeWarnings = useState<List<NavigationWarning>>(const []);
   final activeWarningCount = useState(0);
   final safetyRunMode = useState<SafetyRunMode>(SafetyRunMode.stopped);
@@ -1591,9 +1592,14 @@ UseNavigator useNavigator() {
       final harborAreas = await presetObstacleService.loadHarborAreas();
       harborAreaPolygons.value =
           harborAreas.map((area) => area.points).toList(growable: false);
+      // 転回エリア(向きを変え・休む水面)。回頭・休憩に鳴らさないだけで、空でも動く。
+      final turningAreas = await presetObstacleService.loadTurningAreas();
+      turningAreaPolygons.value =
+          turningAreas.map((area) => area.points).toList(growable: false);
       appendRuntimeDiagnostic('mooring_areas_loaded', {
         'areaCount': mooringAreas.length,
         'harborAreaCount': harborAreas.length,
+        'turningAreaCount': turningAreas.length,
       });
       final integrity = presetObstacleService.lastProfileIntegrity;
       if (integrity != null && !integrity.isFullyVerified) {
@@ -3526,6 +3532,7 @@ UseNavigator useNavigator() {
         speedSource: conservative?.speedSource.name,
         headingSource: conservative?.headingSource.name,
         inHarborArea: safetyOrchestrator.value?.inHarborAreaForDiagnostics,
+        inTurningArea: safetyOrchestrator.value?.inTurningAreaForDiagnostics,
       ));
       // 初回fixはすぐ、以後は60秒ごとに保存。ファイルI/Oは
       // awaitせず、衝突判定と次のGPS fixをブロックしない。
@@ -4551,6 +4558,7 @@ UseNavigator useNavigator() {
         sessionGeneration: generation,
         mooringAreas: mooringAreaPolygons.value,
         harborAreas: harborAreaPolygons.value,
+        turningAreas: turningAreaPolygons.value,
         harborShoreAudioStartDeadline:
             harborShoreAudioStartDeadlineFor(config_.boatType),
         presentationConfig: AlertPresentationConfig(

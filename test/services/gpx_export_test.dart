@@ -262,6 +262,39 @@ void main() {
         .convert(exporter.buildDiagnosticFiles(session)['track.csv']!);
     final header = lines.first.split(',');
     final column = header.indexOf('in_harbor_area');
+    // 2026-12-03 から最後の列は転回エリア(in_turning_area)。港の列はその手前。
+    expect(column, header.length - 2);
+    expect([for (final line in lines.skip(1)) line.split(',')[column]],
+        ['true', 'false', '']);
+  });
+
+  test('track.csvに転回エリアにいたかを残し、描いていない記録では空にする', () {
+    final base = makeSession();
+    TrackPoint point(bool? inTurning) => TrackPoint(
+          t: base.startedAt,
+          lat: 36.08,
+          lng: 140.21,
+          speed: 1.1,
+          heading: 90,
+          safetyLevel: 'safe',
+          inTurningArea: inTurning,
+        );
+    expect(TrackPoint.fromJson(point(true).toJson()).inTurningArea, isTrue);
+    expect(point(null).toJson().containsKey('inTurningArea'), isFalse);
+
+    final session = Session(
+      id: base.id,
+      startedAt: base.startedAt,
+      endedAt: base.endedAt,
+      boatTypeName: base.boatTypeName,
+      seatPosLabel: base.seatPosLabel,
+      points: [point(true), point(false), point(null)],
+      summary: base.summary,
+    );
+    final lines = const LineSplitter()
+        .convert(exporter.buildDiagnosticFiles(session)['track.csv']!);
+    final header = lines.first.split(',');
+    final column = header.indexOf('in_turning_area');
     expect(column, header.length - 1);
     expect([for (final line in lines.skip(1)) line.split(',')[column]],
         ['true', 'false', '']);

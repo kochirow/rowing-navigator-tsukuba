@@ -50,6 +50,10 @@ class TrackPoint {
   /// 効果を実機ログで数えるための記録専用の値。港を描いていない記録では null。
   final bool? inHarborArea;
 
+  /// 直近の評価で自艇が転回エリア(`turningAreas`)にいたか。転回エリアの鳴り方
+  /// (2026-12-03)の効果を実機ログで数えるための記録専用の値。描いていなければ null。
+  final bool? inTurningArea;
+
   TrackPoint({
     required this.t,
     this.elapsedMs,
@@ -81,6 +85,7 @@ class TrackPoint {
     this.speedSource,
     this.headingSource,
     this.inHarborArea,
+    this.inTurningArea,
   });
 
   Map<String, dynamic> toJson() => {
@@ -129,6 +134,7 @@ class TrackPoint {
         if (speedSource != null) 'speedSource': speedSource,
         if (headingSource != null) 'headingSource': headingSource,
         if (inHarborArea != null) 'inHarborArea': inHarborArea,
+        if (inTurningArea != null) 'inTurningArea': inTurningArea,
       };
 
   factory TrackPoint.fromJson(Map<String, dynamic> json) => TrackPoint(
@@ -172,6 +178,7 @@ class TrackPoint {
         speedSource: json['speedSource'] as String?,
         headingSource: json['headingSource'] as String?,
         inHarborArea: json['inHarborArea'] as bool?,
+        inTurningArea: json['inTurningArea'] as bool?,
       );
 }
 

@@ -10,6 +10,7 @@ import '../config/hazard_profile_config.dart';
 import '../config/navigator_config.dart';
 import '../models/ashore_area.dart';
 import '../models/harbor_area.dart';
+import '../models/turning_area.dart';
 import '../models/mooring_area.dart';
 import '../models/channel_lane.dart';
 import '../models/danger_zone_settings.dart';
@@ -414,6 +415,27 @@ class PresetObstacleService {
     return List.unmodifiable(areas);
   }
 
+  /// 転回エリア(艇が向きを変え・休む水面)を読む。危険区域・校正対象ではない。
+  /// 1件が壊れていても残りの有効なエリアは使い、全件欠損なら従来どおり鳴らす。
+  Future<List<TurningArea>> loadTurningAreas() async {
+    final data = await _loadProfile();
+    final areas = <TurningArea>[];
+    final rawAreas = data['turningAreas'];
+    if (rawAreas == null) return const <TurningArea>[];
+    if (rawAreas is! List) {
+      debugPrint('Invalid turningAreas array ignored.');
+      return const <TurningArea>[];
+    }
+    for (final raw in rawAreas) {
+      try {
+        areas.add(TurningArea.fromJson(Map<String, dynamic>.from(raw as Map)));
+      } catch (error) {
+        debugPrint('Invalid turning area skipped: $error');
+      }
+    }
+    return List.unmodifiable(areas);
+  }
+
   /// 表示・作図検証用の航路。衝突判定と陸上判定には渡さない。
   Future<List<NavigableWater>> loadNavigableWaters() async {
     final data = await _loadProfile();
@@ -566,6 +588,8 @@ class PresetObstacleService {
         isWarningEnabled: warningSettings.isEnabled(sourceId),
         kind: kind,
         warningAudioAsset: warningAudio,
+        warningLeadSeconds:
+            StaticObstacle.parseWarningLeadSeconds(map['warningLeadSeconds']),
       ));
     }
     // プロファイルの値は「kind別の既定値を上書きする指定」として扱う。
@@ -643,6 +667,7 @@ class PresetObstacleService {
           proximityCautionDistanceMeters: proximityCautionDistance,
           kind: StaticObstacleKind.driftwood,
           warningAudioAsset: sourceBaseline.warningAudioAsset,
+          warningLeadSeconds: sourceBaseline.warningLeadSeconds,
         ));
         continue;
       }
@@ -655,6 +680,7 @@ class PresetObstacleService {
           calibration,
         ),
         warningAudioAsset: sourceBaseline.warningAudioAsset,
+        warningLeadSeconds: sourceBaseline.warningLeadSeconds,
       );
       // 橋脚がプロット済みでも、橋全体の警告帯は常に残す。
       // 橋と橋脚は別候補として同じ警告パイプラインへ渡し、

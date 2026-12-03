@@ -430,4 +430,133 @@ describe('project validation', () => {
     expect(validateProject(project).some((item) =>
       item.code === 'harborArea.noMooring' && item.level === 'warning')).toBe(true);
   });
+
+  // ---- 転回エリア(2026-12-03) ----
+  //
+  // 中では休憩・徐行で岸の音を止め、他艇は5秒前からだけ鳴らす。**航路へ広がると
+  // 巡航中の警告まで遅く・少なくなる。** レーン・港/桟橋と重ならない、面積の上限が安全弁。
+
+  function turning(points: Coordinate[]) {
+    return polygon(newMapObject('turningArea'), points);
+  }
+  // 中心線(lng 140.20)の上の約 67m × 72m。
+  const acrossCenterline: Coordinate[] = [
+    { lat: 36.0750, lng: 140.1996 }, { lat: 36.0756, lng: 140.1996 },
+    { lat: 36.0756, lng: 140.2004 }, { lat: 36.0750, lng: 140.2004 },
+  ];
+
+  it('accepts a small turning area west of the lanes', () => {
+    const project = defaultProject();
+    const area = turning([
+      { lat: 36.0695, lng: 140.1935 }, { lat: 36.0700, lng: 140.1935 },
+      { lat: 36.0700, lng: 140.1945 }, { lat: 36.0695, lng: 140.1945 },
+    ]);
+    project.objects = [centerline(), lane('lane_a', 'along', 140.1960, 140.2000), area];
+    const issues = validateProject(project).filter((item) => item.objectId === area.id);
+    expect(issues.filter((item) => item.level === 'error')).toEqual([]);
+    expect(issues.map((item) => item.code)).not.toContain('turningArea.crossesCenterline');
+  });
+
+  it('rejects a turning area that overlaps a lane', () => {
+    const project = defaultProject();
+    const area = turning([
+      { lat: 36.0695, lng: 140.1950 }, { lat: 36.0700, lng: 140.1950 },
+      { lat: 36.0700, lng: 140.1965 }, { lat: 36.0695, lng: 140.1965 },
+    ]);
+    project.objects = [centerline(), lane('lane_a', 'along', 140.1960, 140.2000), area];
+    expect(validateProject(project).some((item) =>
+      item.code === 'turningArea.overlapsLane' && item.level === 'error')).toBe(true);
+  });
+
+  it('rejects a turning area larger than 15000 m²', () => {
+    const project = defaultProject();
+    // 約 220m × 90m = 約2万m²。
+    const area = turning([
+      { lat: 36.0695, lng: 140.1930 }, { lat: 36.0715, lng: 140.1930 },
+      { lat: 36.0715, lng: 140.1940 }, { lat: 36.0695, lng: 140.1940 },
+    ]);
+    project.objects = [centerline(), area];
+    expect(validateProject(project).some((item) =>
+      item.code === 'turningArea.tooLarge' && item.level === 'error')).toBe(true);
+  });
+
+  it('rejects a self-intersecting turning area', () => {
+    const project = defaultProject();
+    const area = turning([
+      { lat: 36.0695, lng: 140.1935 }, { lat: 36.0700, lng: 140.1945 },
+      { lat: 36.0700, lng: 140.1935 }, { lat: 36.0695, lng: 140.1945 },
+    ]);
+    project.objects = [centerline(), area];
+    expect(validateProject(project).some((item) =>
+      item.code === 'turningArea.selfIntersection' && item.level === 'error')).toBe(true);
+  });
+
+  it('rejects a turning area that overlaps a harbor or mooring area', () => {
+    const project = defaultProject();
+    const area = turning([
+      { lat: 36.0699, lng: 140.1938 }, { lat: 36.0705, lng: 140.1938 },
+      { lat: 36.0705, lng: 140.1946 }, { lat: 36.0699, lng: 140.1946 },
+    ]);
+    project.objects = [centerline(), mooringWest(), area];
+    expect(validateProject(project).some((item) =>
+      item.code === 'turningArea.overlapsDeclaredArea' && item.level === 'error')).toBe(true);
+  });
+
+  it('warns when the centerline passes through a turning area', () => {
+    const project = defaultProject();
+    const area = turning(acrossCenterline);
+    project.objects = [centerline(), area];
+    expect(validateProject(project).some((item) =>
+      item.code === 'turningArea.crossesCenterline' && item.level === 'warning')).toBe(true);
+  });
+
+  it('does not warn when the centerline only ends inside or just past a turning area', () => {
+    // 霞ヶ浦の中心線は入り江の壁で終わり、転回エリアの外周の十数m外にある。
+    for (const endLat of [36.0753, 36.0758]) {
+      const project = defaultProject();
+      const area = turning(acrossCenterline);
+      project.objects = [centerline(undefined, [{ lat: 36.06, lng: 140.20 }, { lat: endLat, lng: 140.20 }]), area];
+      expect(validateProject(project).map((item) => item.code), String(endLat))
+        .not.toContain('turningArea.crossesCenterline');
+    }
+  });
+
+  // ---- 鳴り始めを早める(2026-12-03) ----
+
+  it('accepts 14–25 seconds of early start on a danger zone', () => {
+    for (const seconds of [14, 20, 25]) {
+      const project = defaultProject();
+      const shore = newMapObject('shore');
+      shore.geometry = { type: 'polyline', points: centerlinePoints };
+      shore.warningLeadSeconds = seconds;
+      project.objects = [shore];
+      expect(validateProject(project).map((item) => item.code)).not.toContain('warningLead.range');
+    }
+  });
+
+  it('rejects early start outside 14–25 seconds', () => {
+    for (const seconds of [13, 26, Number.NaN]) {
+      const project = defaultProject();
+      const shore = newMapObject('shore');
+      shore.geometry = { type: 'polyline', points: centerlinePoints };
+      shore.warningLeadSeconds = seconds;
+      project.objects = [shore];
+      expect(validateProject(project).some((item) =>
+        item.code === 'warningLead.range' && item.level === 'error'), String(seconds)).toBe(true);
+    }
+  });
+
+  it('rejects early start on guidance zones and areas that are not danger zones', () => {
+    for (const kind of ['curve', 'turningArea'] as const) {
+      const project = defaultProject();
+      const object = polygon(newMapObject(kind), [
+        { lat: 36.0695, lng: 140.1935 }, { lat: 36.0700, lng: 140.1935 },
+        { lat: 36.0700, lng: 140.1945 },
+      ]);
+      object.warningLeadSeconds = 20;
+      project.objects = [object];
+      expect(validateProject(project).some((item) =>
+        item.code === 'warningLead.kind' && item.level === 'error'), kind).toBe(true);
+    }
+  });
 });

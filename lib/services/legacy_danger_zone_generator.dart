@@ -12,12 +12,16 @@ class DangerZoneBaseline {
   final List<LatLng> points;
   final String? warningAudioAsset;
 
+  /// 鳴り始めを早める秒数([StaticObstacle.warningLeadSeconds])。null なら既定のまま。
+  final double? warningLeadSeconds;
+
   const DangerZoneBaseline({
     required this.id,
     required this.name,
     required this.kind,
     required this.points,
     this.warningAudioAsset,
+    this.warningLeadSeconds,
   });
 
   factory DangerZoneBaseline.fromJson(Map<String, dynamic> json) {
@@ -32,6 +36,8 @@ class DangerZoneBaseline {
               ))
           .toList(growable: false),
       warningAudioAsset: json['warningAudio'] as String?,
+      warningLeadSeconds:
+          StaticObstacle.parseWarningLeadSeconds(json['warningLeadSeconds']),
     );
   }
 }
@@ -74,6 +80,7 @@ class LegacyDangerZoneGenerator {
           proximityCautionDistanceMeters: proximityCautionDistanceMeters,
           kind: _obstacleKindFor(baseline.kind),
           warningAudioAsset: baseline.warningAudioAsset,
+          warningLeadSeconds: baseline.warningLeadSeconds,
         ));
       }
     }
