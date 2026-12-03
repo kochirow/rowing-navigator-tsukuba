@@ -107,7 +107,7 @@ void main() {
       expect(later.single.at, at(900));
     });
 
-    test('係留区域・港の中・陸上判定中の艇は出さない', () {
+    test('係留区域・港の中・転回エリア・陸上判定中の艇は出さない', () {
       final inQuiet = run(policy(quiet: (_, __) => true),
           fromSecond: 0, toSecond: 900, receive: (s) => message(s, speed: 0));
       final ashore = run(policy(),
