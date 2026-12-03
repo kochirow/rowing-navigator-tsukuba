@@ -360,3 +360,26 @@ const overtakingPositionMarginMeters = 2.0;
 /// 安全網が「追いついている」とみなす、前後の距離が縮む速さの下限 [m/s]。
 /// 同じ速さで追いかけているとき(GPSの誤差だけ)に鳴らさないための下限。
 const overtakingMinClosingSpeedMetersPerSecond = 0.5;
+
+/// 桜川の逆走注意の音声の既定値。既定は鳴らさない(2026-12-03 利用者決定)。
+///
+/// 前提: 桜川は川幅40〜50mの片側1レーンで、逆側を漕げば対向艇が目の前に
+/// 見える(DESIGN_PRINCIPLES 1.2)。読み上げが無くても漕手が自分で気付けるため、
+/// 音は選べるようにして既定を外した。逆走の判定・表示・記録・6秒の確認は
+/// 変えない。霞ヶ浦(開水面)の逆走注意は対象外で、今までどおり鳴らす。
+/// 航行中の安全設定シートで、その航行の間だけ鳴らす側へ切り替えられる。
+const sakuragawaReverseGuidanceAudioEnabledByDefault = false;
+
+/// 桜川のレーンのID接頭辞。同梱データのレーンIDの命名
+/// (`lane_sakuragawa_estuary_outbound` など)に合わせている。
+const sakuragawaLaneIdPrefix = 'lane_sakuragawa_';
+
+/// 逆走候補の対象ID(`channel_reverse_<レーンID>`)、またはそれを含む
+/// 警告ID(`guidance_zone_entry/reverse/v:channel_reverse_<レーンID>/-`)が
+/// 桜川のレーンか。
+///
+/// レーン情報を持たない旧方式の逆走注意エリアは、どの水域か分からないので
+/// 桜川として扱わない(従来どおり鳴る)。
+bool isSakuragawaReverseTarget(String? targetOrAlertId) =>
+    targetOrAlertId != null &&
+    targetOrAlertId.contains('channel_reverse_$sakuragawaLaneIdPrefix');

@@ -593,6 +593,10 @@ class HomeMapScreen extends HookConsumerWidget {
                       navigator.reverseGuidanceAudioEnabled.value,
                   onReverseGuidanceAudioEnabledChanged:
                       navigator.setReverseGuidanceAudioEnabled,
+                  sakuragawaReverseGuidanceAudioEnabled:
+                      navigator.sakuragawaReverseGuidanceAudioEnabled.value,
+                  onSakuragawaReverseGuidanceAudioEnabledChanged:
+                      navigator.setSakuragawaReverseGuidanceAudioEnabled,
                 ),
               );
               return;

@@ -31,6 +31,8 @@ class NavigationSafetySettingsSheet extends StatefulWidget {
   }) onApplyObstacles;
   final bool reverseGuidanceAudioEnabled;
   final ValueChanged<bool> onReverseGuidanceAudioEnabledChanged;
+  final bool sakuragawaReverseGuidanceAudioEnabled;
+  final ValueChanged<bool> onSakuragawaReverseGuidanceAudioEnabledChanged;
 
   const NavigationSafetySettingsSheet({
     super.key,
@@ -41,6 +43,8 @@ class NavigationSafetySettingsSheet extends StatefulWidget {
     required this.onApplyObstacles,
     required this.reverseGuidanceAudioEnabled,
     required this.onReverseGuidanceAudioEnabledChanged,
+    required this.sakuragawaReverseGuidanceAudioEnabled,
+    required this.onSakuragawaReverseGuidanceAudioEnabledChanged,
   });
 
   @override
@@ -62,6 +66,7 @@ class _NavigationSafetySettingsSheetState
   List<FixedObstacleCalibrationTarget>? _targets;
   int? _sharedRevision;
   late bool _reverseGuidanceAudioEnabled;
+  late bool _sakuragawaReverseGuidanceAudioEnabled;
   bool _busy = false;
   String? _error;
 
@@ -70,6 +75,8 @@ class _NavigationSafetySettingsSheetState
     super.initState();
     _sharedRevision = widget.appliedSharedSafetyRevision;
     _reverseGuidanceAudioEnabled = widget.reverseGuidanceAudioEnabled;
+    _sakuragawaReverseGuidanceAudioEnabled =
+        widget.sakuragawaReverseGuidanceAudioEnabled;
     _load();
   }
 
@@ -370,19 +377,48 @@ class _NavigationSafetySettingsSheetState
                       padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
                       children: [
                         Card(
-                          child: SwitchListTile.adaptive(
-                            secondary: const Icon(Icons.directions_boat),
-                            title: const Text('逆走注意の音声'),
-                            subtitle: const Text('この航行だけ'),
-                            value: _reverseGuidanceAudioEnabled,
-                            onChanged: (enabled) {
-                              setState(
-                                () => _reverseGuidanceAudioEnabled = enabled,
-                              );
-                              widget.onReverseGuidanceAudioEnabledChanged(
-                                enabled,
-                              );
-                            },
+                          child: Column(
+                            children: [
+                              SwitchListTile.adaptive(
+                                secondary: const Icon(Icons.directions_boat),
+                                title: const Text('逆走注意の音声'),
+                                subtitle: const Text('この航行だけ'),
+                                value: _reverseGuidanceAudioEnabled,
+                                onChanged: (enabled) {
+                                  setState(
+                                    () =>
+                                        _reverseGuidanceAudioEnabled = enabled,
+                                  );
+                                  widget.onReverseGuidanceAudioEnabledChanged(
+                                    enabled,
+                                  );
+                                },
+                              ),
+                              // 桜川だけの切り替え。既定はオフ(霞ヶ浦は上に従う)。
+                              SwitchListTile.adaptive(
+                                key: const ValueKey(
+                                  'sakuragawa-reverse-guidance-audio',
+                                ),
+                                secondary: const SizedBox(width: 24),
+                                title: const Text('桜川でも鳴らす'),
+                                subtitle: const Text('この航行だけ・霞ヶ浦は上の設定のとおり'),
+                                value: _reverseGuidanceAudioEnabled &&
+                                    _sakuragawaReverseGuidanceAudioEnabled,
+                                onChanged: !_reverseGuidanceAudioEnabled
+                                    ? null
+                                    : (enabled) {
+                                        setState(
+                                          () =>
+                                              _sakuragawaReverseGuidanceAudioEnabled =
+                                                  enabled,
+                                        );
+                                        widget
+                                            .onSakuragawaReverseGuidanceAudioEnabledChanged(
+                                          enabled,
+                                        );
+                                      },
+                              ),
+                            ],
                           ),
                         ),
                         ExpansionTile(

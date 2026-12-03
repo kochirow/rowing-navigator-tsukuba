@@ -87,6 +87,13 @@ class ThreatInfo {
   /// 危険源までの符号付き距離 [m]。危険区域の内部では負。
   final double? distanceMeters;
 
+  /// 警告をまとめる単位([StaticObstacle.alertAggregationKey])の中で、
+  /// 最も近い辺までの符号付き距離 [m]。固定の危険区域だけが持つ。
+  ///
+  /// 代表の辺を選ぶのは辺ごとの [distanceMeters](最も近い辺を代表にする)、
+  /// 接近の判定に使うのはこちら。代表の辺が入れ替わっても値が跳ばない。
+  final double? aggregatedDistanceMeters;
+
   /// 自艇針路を基準にした脅威の相対方位 [度](-180〜180、正が右舷側)。
   ///
   /// 漕手は進行方向を見ていないため、振り向く側を伝えるために使う。
@@ -111,6 +118,7 @@ class ThreatInfo {
     this.boatId,
     this.boatSessionId,
     this.distanceMeters,
+    this.aggregatedDistanceMeters,
     this.relativeBearingDegrees,
     this.separationMeters,
     this.continuousIntersection,
@@ -827,6 +835,35 @@ class CollisionRiskEvaluatorService {
     );
   }
 
+  /// 警告をまとめる単位([StaticObstacle.alertAggregationKey])ごとに、
+  /// [point] から最も近い辺までの符号付き距離を返す。
+  ///
+  /// 岸・橋は基準線の辺ごとの長方形を1つの警告へまとめ、代表の辺は
+  /// 1秒ごとに入れ替わり得る。辺ごとの距離のままだと、入れ替わるたびに
+  /// 距離が跳び、重なり中の「2m近づいたら連続音」が誤って成立して、
+  /// 連続音と1回の音が入れ替わり続けた(2026-12-03 実機ログ。ビルド24で
+  /// 鳴った674回のうち100回がこの鳴り直し)。代表がどの辺でも同じ値に
+  /// なるよう、まとまりの距離は最も近い辺の距離にそろえる。
+  /// 警告1件に対応するまとまり。橋脚の `bridgeId` は橋(桁)の `sourceId` と
+  /// 同じ値なので、種類も含めないと桁の距離(橋の下では負)が橋脚へ混ざる。
+  /// 安全オーケストレーターの警告IDも種類ごとに分かれている。
+  static String _aggregationGroupOf(StaticObstacle obstacle) =>
+      '${obstacle.kind.name}/${obstacle.alertAggregationKey}';
+
+  static Map<String, double> _aggregatedSignedDistances(
+    LatLng point,
+    Iterable<StaticObstacle> obstacles,
+  ) {
+    final result = <String, double>{};
+    for (final obstacle in obstacles) {
+      final key = _aggregationGroupOf(obstacle);
+      final distance = signedDistanceToPolygonMeters(point, obstacle.points);
+      final current = result[key];
+      if (current == null || distance < current) result[key] = distance;
+    }
+    return result;
+  }
+
   /// 岸と平行に航行しているだけで連続警告にならないよう、
   /// 「近い」に加えて「さらに接近中」または「すでに至近」を要求する。
   List<ThreatInfo> findProximityThreats(
@@ -843,13 +880,19 @@ class CollisionRiskEvaluatorService {
     final proximityReach = maxProximityCautionDistanceMeters +
         maxStaticGpsGuardFullWidthMeters +
         distanceMeters(myPosition, futurePosition);
-    for (final obstacle in _indexFor(obstacles).query(
-      myPosition,
-      proximityReach,
-    )) {
-      if (!obstacle.isWarningEnabled) continue;
-      if (obstacle.points.isEmpty) continue;
-      if (obstacle.kind.isEntryGuidance) continue;
+    final candidates = [
+      for (final obstacle in _indexFor(obstacles).query(
+        myPosition,
+        proximityReach,
+      ))
+        if (obstacle.isWarningEnabled &&
+            obstacle.points.isNotEmpty &&
+            !obstacle.kind.isEntryGuidance)
+          obstacle,
+    ];
+    final aggregatedDistance =
+        _aggregatedSignedDistances(myPosition, candidates);
+    for (final obstacle in candidates) {
       final cautionDistance = obstacle.effectiveProximityCautionMeters;
       final guard = staticGpsInflatePerSideMeters(myBoat, obstacle);
       // 注意: 近接注意距離が0の区域でも早期continueしてはいけない。
@@ -884,6 +927,8 @@ class CollisionRiskEvaluatorService {
           obstacleName: obstacle.name,
           warningAudioAsset: obstacle.warningAudioAsset,
           distanceMeters: distance,
+          aggregatedDistanceMeters:
+              aggregatedDistance[_aggregationGroupOf(obstacle)],
           relativeBearingDegrees: _relativeBearingToObstacle(myBoat, obstacle),
         ),
       ));
@@ -1229,9 +1274,17 @@ class CollisionRiskEvaluatorService {
         myDomainRadius +
         maxStaticGpsGuardFullWidthMeters +
         maxChannelCurvatureMarginMeters;
-    for (final obstacle in obstacleIndex.query(myCenter, staticReach)) {
-      if (!obstacle.isWarningEnabled) continue;
-      if (obstacle.kind.isEntryGuidance || obstacle.points.isEmpty) continue;
+    final staticCandidates = [
+      for (final obstacle in obstacleIndex.query(myCenter, staticReach))
+        if (obstacle.isWarningEnabled &&
+            !obstacle.kind.isEntryGuidance &&
+            obstacle.points.isNotEmpty)
+          obstacle,
+    ];
+    // 代表の辺が入れ替わっても距離が跳ばないよう、まとまりの距離をそろえる。
+    final groupSignedDistance =
+        _aggregatedSignedDistances(myCenter, staticCandidates);
+    for (final obstacle in staticCandidates) {
       // 予測時間内の最大移動距離にも届かない区域は、
       // 結果を変えずに高価な三角形分割/SATを省略できる。
       // ここも半径は排他領域ベースのまま(掃引領域はこれを超えない)。
@@ -1332,6 +1385,8 @@ class CollisionRiskEvaluatorService {
         // とほぼ無関係で、安定停止中の再接近検出が誤作動する。
         distanceMeters:
             signedDistanceToPolygonMeters(myCenter, obstacle.points),
+        aggregatedDistanceMeters:
+            groupSignedDistance[_aggregationGroupOf(obstacle)],
         relativeBearingDegrees: _relativeBearingToObstacle(myBoat, obstacle),
         separationMeters: intersection.intersects ? 0 : separationMeters,
         continuousIntersection: intersection,

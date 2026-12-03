@@ -77,6 +77,7 @@ class SafetyOrchestrator {
   final Map<String, _GuidancePresentationContext> _guidanceContexts = {};
   final Map<String, ReverseGuidanceDebouncer> _reverseGuidanceDebouncers = {};
   final Set<String> _reverseGuidanceAlertIds = {};
+  final Map<String, String?> _reverseGuidanceTargetIds = {};
   final Set<String> _stableExistingThreatIds = {};
 
   /// 同じ向きに漕いでいる艇(2026-11-09 利用者決定)。その相手への他艇警告は
@@ -163,6 +164,34 @@ class SafetyOrchestrator {
     }
   }
 
+  /// この航行中だけ、桜川の逆走注意の読み上げを出すかを切り替える。
+  ///
+  /// 既定は鳴らさない([sakuragawaReverseGuidanceAudioEnabledByDefault])。
+  /// 霞ヶ浦の逆走注意には関係しない。逆走注意全体の切り替え
+  /// ([setReverseGuidanceAudioEnabled])がオフなら、こちらがオンでも鳴らない。
+  bool _sakuragawaReverseGuidanceAudioEnabled =
+      sakuragawaReverseGuidanceAudioEnabledByDefault;
+
+  bool get sakuragawaReverseGuidanceAudioEnabled =>
+      _sakuragawaReverseGuidanceAudioEnabled;
+
+  void setSakuragawaReverseGuidanceAudioEnabled(bool enabled) {
+    if (_sakuragawaReverseGuidanceAudioEnabled == enabled) return;
+    _sakuragawaReverseGuidanceAudioEnabled = enabled;
+    // 全体の切り替えと同じ理由で、読み上げIDの消費状態を整える。
+    for (final alertId in _reverseGuidanceAlertIds) {
+      if (!isSakuragawaReverseTarget(_reverseGuidanceTargetIds[alertId])) {
+        continue;
+      }
+      final context = _guidanceContexts[alertId];
+      if (enabled) {
+        context?.requestAudioReannouncement();
+      } else {
+        context?.suppressAudioUntilNextAnnouncement();
+      }
+    }
+  }
+
   Set<String> get activeBoatIds => (_lastState?.activeAlerts ?? const [])
       .map((alert) => alert.candidate)
       .where((candidate) => candidate.category == 'other_boat')
@@ -207,6 +236,11 @@ class SafetyOrchestrator {
       ...activeBoatIds.where((boatId) => !healthyBoatIds.contains(boatId)),
     };
 
+    // 固定の危険区域は、代表の辺を辺ごとの距離で選んだあと、距離をまとまり内の
+    // 最短距離へそろえる。代表の辺が入れ替わるたびに距離が跳ぶと、重なり中の
+    // 「2m近づいたら連続音」が誤って成立し、連続音と1回の音が入れ替わって
+    // 鳴り直した(2026-12-03 実機ログ)。
+    final aggregatedDistanceById = <String, double>{};
     for (final riskThreat in assessment.threats) {
       final candidate = _fromRiskThreat(
         riskThreat,
@@ -219,10 +253,22 @@ class SafetyOrchestrator {
               : boatDataQualityById[riskThreat.threat.boatId],
         ),
       );
+      final aggregated = riskThreat.threat.aggregatedDistanceMeters;
+      if (aggregated != null && aggregated.isFinite) {
+        final current = aggregatedDistanceById[candidate.alertId];
+        if (current == null || aggregated < current) {
+          aggregatedDistanceById[candidate.alertId] = aggregated;
+        }
+      }
       final existing = byId[candidate.alertId];
       if (existing == null || _prefer(candidate, existing)) {
         byId[candidate.alertId] = candidate;
       }
+    }
+    for (final entry in aggregatedDistanceById.entries) {
+      final representative = byId[entry.key];
+      if (representative == null) continue;
+      byId[entry.key] = representative.copyWith(distanceMeters: entry.value);
     }
     _applyRiskPresentations(
       byId,
@@ -910,6 +956,7 @@ class SafetyOrchestrator {
     );
     if (candidate.category == StaticObstacleKind.reverse.name) {
       _reverseGuidanceAlertIds.add(candidate.alertId);
+      _reverseGuidanceTargetIds[candidate.alertId] = candidate.targetId;
     }
     // 逆走はカーブと違い、区域の境界付近を行き来しても鳴り直さないよう
     // 長い再武装間隔を使う。実機ログでは77分で16回出入りしていた。
@@ -946,6 +993,10 @@ class SafetyOrchestrator {
     final reverseAudioDisabled =
         candidate.category == StaticObstacleKind.reverse.name &&
             !_reverseGuidanceAudioEnabled;
+    final sakuragawaReverseAudioDisabled =
+        candidate.category == StaticObstacleKind.reverse.name &&
+            !_sakuragawaReverseGuidanceAudioEnabled &&
+            isSakuragawaReverseTarget(candidate.targetId);
     // 港の中ではレーンを使わない。逆走の判定・表示・記録は残し、音だけ出さない。
     final harborSilenced =
         _inHarborArea && candidate.category == SuppressionRules.reverse;
@@ -953,6 +1004,7 @@ class SafetyOrchestrator {
         entry.canPlayCurrentAudio &&
         reverseConfirmed &&
         !reverseAudioDisabled &&
+        !sakuragawaReverseAudioDisabled &&
         !harborSilenced &&
         !_lowSpeedAudioMuted;
     return candidate.copyWith(
@@ -971,6 +1023,8 @@ class SafetyOrchestrator {
           SuppressionRules.harborGuidance.reasonCode
         else if (reverseAudioDisabled)
           'REVERSE_AUDIO_DISABLED'
+        else if (sakuragawaReverseAudioDisabled)
+          'REVERSE_AUDIO_SAKURAGAWA_OFF'
         else if (!entry.shouldPlay)
           'GUIDANCE_REARM_PENDING'
         else if (entry.repeatIndex == 0)
@@ -1318,12 +1372,12 @@ class SafetyOrchestrator {
     // `_prefer` が「最も切迫した辺」として選ぶ。
     final sourceId = threat.obstacleSourceId;
     // 同じ橋の左右の橋脚は、最も切迫した1本を代表にして1警告へまとめる。
-    final aggregatedTargetId = kind == StaticObstacleKind.bridgePier
-        ? (threat.obstacleBridgeId ??
-            sourceId ??
-            threat.obstacleId ??
-            kind.name)
-        : (sourceId ?? threat.obstacleId ?? kind.name);
+    final aggregatedTargetId = StaticObstacle.alertAggregationKeyOf(
+      kind: kind,
+      id: threat.obstacleId,
+      sourceId: sourceId,
+      bridgeId: threat.obstacleBridgeId,
+    );
     // 集約すると診断ログから元の辺が追えなくなるため、代表になった辺を残す。
     final sourceEdgeReason = sourceId != null && threat.obstacleId != null
         ? ['SOURCE_EDGE:${threat.obstacleId}']

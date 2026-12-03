@@ -8,6 +8,7 @@ import 'package:rowing_navigator/services/robust_position_estimator.dart';
 import 'package:rowing_navigator/types/boat_type.dart';
 import 'package:rowing_navigator/types/collision_risk_level.dart';
 import 'package:rowing_navigator/utils/geo_math.dart';
+import 'package:rowing_navigator/utils/geo_proximity.dart';
 
 Boat makeBoat({
   String boatId = 'test',
@@ -804,6 +805,111 @@ void main() {
           kind.defaultProximityCautionMeters,
           lessThanOrEqualTo(15.0),
         );
+      }
+    });
+  });
+
+  group('静的警告のまとまりの距離', () {
+    // 中心から東へ [fromEast]〜[toEast] m、南北 ±10m の長方形。
+    StaticObstacle eastBand(
+      String id,
+      LatLng center,
+      double fromEast,
+      double toEast, {
+      String? sourceId,
+    }) {
+      LatLng at(double east, double north) =>
+          computeOffset(computeOffset(center, east, 90), north, 0);
+      return StaticObstacle(
+        id: id,
+        sourceId: sourceId,
+        kind: StaticObstacleKind.shore,
+        points: [
+          at(fromEast, 10),
+          at(toEast, 10),
+          at(toEast, -10),
+          at(fromEast, -10),
+        ],
+      );
+    }
+
+    test('橋(桁)の距離は、同じ橋の橋脚のまとまりへ混ぜない', () {
+      // 橋脚の bridgeId は桁の sourceId と同じ値。種類を見ないと、橋の下
+      // (桁の内側で距離が負)のときに橋脚の距離まで負になり、接近の判定が狂う。
+      const center = LatLng(36.0670, 140.2045);
+      LatLng at(double east, double north) =>
+          computeOffset(computeOffset(center, east, 90), north, 0);
+      final deck = StaticObstacle(
+        id: 'bridge_x_deck',
+        sourceId: 'bridge_x',
+        kind: StaticObstacleKind.bridge,
+        points: [at(-20, 6), at(20, 6), at(20, -6), at(-20, -6)],
+      );
+      final pier = StaticObstacle(
+        id: 'bridge_x_pier_1',
+        sourceId: 'bridge_x_pier_1',
+        bridgeId: 'bridge_x',
+        kind: StaticObstacleKind.bridgePier,
+        points: [at(0.5, 1), at(2, 1), at(2, -1), at(0.5, -1)],
+      );
+      final assessment = evaluator.assessRisk(
+        makeBoat(lat: center.latitude, lng: center.longitude),
+        const [],
+        [deck, pier],
+      );
+      final pierThreats = assessment.threats
+          .map((t) => t.threat)
+          .where((t) => t.obstacleKind == StaticObstacleKind.bridgePier)
+          .toList();
+      expect(pierThreats, isNotEmpty);
+      final pierDistance = signedDistanceToPolygonMeters(center, pier.points);
+      expect(pierDistance, greaterThan(0));
+      for (final threat in pierThreats) {
+        expect(threat.aggregatedDistanceMeters, closeTo(pierDistance, 1e-6));
+      }
+    });
+
+    test('同じ基準線の辺は、どれが代表になっても同じ(最も近い辺の)距離を持つ', () {
+      // 2026-12-03 実機ログ: 代表の辺が1秒ごとに入れ替わり、辺ごとの距離が
+      // 約3m跳んで「2m近づいた」が誤って成立し、連続音と1回の音が入れ替わった。
+      const center = LatLng(36.0670, 140.2045);
+      final inside = eastBand('shore_a_1', center, -1, 4, sourceId: 'shore_a');
+      final nearby = eastBand('shore_a_2', center, 0.3, 6, sourceId: 'shore_a');
+      final other = eastBand('island_1', center, 0.5, 6, sourceId: 'island');
+      final assessment = evaluator.assessRisk(
+        makeBoat(lat: center.latitude, lng: center.longitude),
+        const [],
+        [inside, nearby, other],
+      );
+      final shoreThreats = assessment.threats
+          .map((t) => t.threat)
+          .where((t) => t.obstacleSourceId == 'shore_a')
+          .toList();
+      expect(shoreThreats.map((t) => t.obstacleId).toSet(),
+          {'shore_a_1', 'shore_a_2'});
+      final expected = signedDistanceToPolygonMeters(center, inside.points);
+      expect(expected, lessThan(0));
+      for (final threat in shoreThreats) {
+        expect(threat.aggregatedDistanceMeters, closeTo(expected, 1e-6));
+      }
+      // 代表の辺を選ぶための辺ごとの距離は、そのまま残す。
+      expect(
+        shoreThreats
+            .firstWhere((t) => t.obstacleId == 'shore_a_2')
+            .distanceMeters,
+        closeTo(signedDistanceToPolygonMeters(center, nearby.points), 1e-6),
+      );
+      // まとまりが違う区域は、自分の距離のまま。
+      final islandThreats = assessment.threats
+          .map((t) => t.threat)
+          .where((t) => t.obstacleSourceId == 'island')
+          .toList();
+      expect(islandThreats, isNotEmpty);
+      final islandDistance =
+          signedDistanceToPolygonMeters(center, other.points);
+      expect(islandDistance, greaterThan(0));
+      for (final threat in islandThreats) {
+        expect(threat.aggregatedDistanceMeters, closeTo(islandDistance, 1e-6));
       }
     });
   });

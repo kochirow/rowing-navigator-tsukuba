@@ -201,6 +201,28 @@ class StaticObstacle {
   /// 臨時危険区域は常にtrueで作成する。
   final bool isWarningEnabled;
 
+  /// 警告を1つにまとめる単位(人が認識する1本の岸・1つの橋)。
+  ///
+  /// 基準線から展開した辺の長方形は [sourceId] で、同じ橋の橋脚は
+  /// [bridgeId] でまとめる。評価器が「まとまり内の最短距離」を求めるときと、
+  /// 安全オーケストレーターが警告IDを作るときで同じ規則を使う。
+  static String alertAggregationKeyOf({
+    required StaticObstacleKind kind,
+    String? id,
+    String? sourceId,
+    String? bridgeId,
+  }) =>
+      kind == StaticObstacleKind.bridgePier
+          ? (bridgeId ?? sourceId ?? id ?? kind.name)
+          : (sourceId ?? id ?? kind.name);
+
+  String get alertAggregationKey => alertAggregationKeyOf(
+        kind: kind,
+        id: id,
+        sourceId: sourceId,
+        bridgeId: bridgeId,
+      );
+
   bool get isVisibleOnNavigationMap =>
       // カーブは川の形そのものなので、地図を見れば分かる。塗りを重ねても
       // 水面を隠すだけで新しい情報にならない。**警告音・画面警告は従来どおり
