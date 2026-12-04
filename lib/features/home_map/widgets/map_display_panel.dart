@@ -31,6 +31,10 @@ class MapDisplayPanel extends StatelessWidget {
   final ValueListenable<bool> highContrast;
   final ValueChanged<bool> onHighContrastChanged;
 
+  /// ホームで機能の紹介(短いアニメーション)を流すか。
+  final ValueListenable<bool> showFeatureReel;
+  final ValueChanged<bool> onShowFeatureReelChanged;
+
   const MapDisplayPanel({
     super.key,
     required this.mapType,
@@ -39,6 +43,8 @@ class MapDisplayPanel extends StatelessWidget {
     required this.onShowChannelCenterlineChanged,
     required this.highContrast,
     required this.onHighContrastChanged,
+    required this.showFeatureReel,
+    required this.onShowFeatureReelChanged,
   });
 
   @override
@@ -167,6 +173,15 @@ class MapDisplayPanel extends StatelessWidget {
                   value: highContrast,
                   onChanged: onHighContrastChanged,
                 ),
+              ),
+              SizedBox(height: dimens.space4),
+              _GroupLabel('ホーム', dimens: dimens, colors: colors),
+              _DisplaySwitch(
+                icon: Icons.slideshow_outlined,
+                title: '機能の紹介',
+                description: 'アプリでできることを、地図の上で短い動きで紹介します',
+                value: showFeatureReel,
+                onChanged: onShowFeatureReelChanged,
               ),
               SizedBox(height: dimens.space4),
             ],

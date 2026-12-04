@@ -25,6 +25,7 @@ import '../features/home_map/widgets/observer_priority_banner.dart';
 import '../features/home_map/widgets/observer_status_icon.dart';
 import '../features/home_map/widgets/map_display_panel.dart';
 import '../features/home_map/map_menu_layout.dart';
+import '../features/home_map/feature_reel/feature_reel.dart';
 import '../hooks/use_pending_log_count.dart';
 import '../features/home_map/widgets/map_menu_sheet.dart';
 import '../features/home_map/widgets/nav_phase_chip.dart';
@@ -230,6 +231,9 @@ class HomeMapScreen extends HookConsumerWidget {
     final channelDividerLines = useState<Set<Polyline>>({});
     // 直射日光下で危険区域を浮き上がらせる地図スタイル(端末内設定)。
     final highContrastMap = useState(false);
+    // ホームで機能の紹介を流すか(メニューの「表示」で切り替える。既定ON)。
+    final featureReel = useFeatureReelSetting();
+    final featureReelAvoidKey = useMemoized(GlobalKey.new); // 右下の現在地ボタン
     // 航行中の「夜の配色」。航行中かつ通常地図のときだけ暗い地図にし、
     // 予測線・危険区域もそれに合わせた色にする(NavPalette・HazardPalette)。
     // 高コントラスト・航空写真を選んだときはその選択を優先する(原則2)。
@@ -496,6 +500,8 @@ class HomeMapScreen extends HookConsumerWidget {
             highContrastMap.value = next;
             unawaited(mapDisplaySettings.saveHighContrast(next));
           },
+          showFeatureReel: featureReel,
+          onShowFeatureReelChanged: featureReel.set,
         ),
       ));
     }
@@ -514,13 +520,15 @@ class HomeMapScreen extends HookConsumerWidget {
     // (`MapMenuAction.section`)。塊の順番は固定なので覚えた位置はずれない。
     final pendingLogs = usePendingLogCount(phase);
 
-    void openMapMenu() {
+    // メニューの項目の中身。ホームの機能の紹介の枠を押したときも、同じ
+    // 項目を開く(行き先を2か所で作らない)。
+    Map<MapMenuItemId, MapMenuAction> menuActions() {
       final isObserver = navigator.mode.value == NavMode.observer;
       // 何をどの順・どの見出しで出すかは `mapMenuLayout` が決める。
       // ここは id ごとに中身(名前・副題・押したときの処理)を作るだけ。
       final layout = mapMenuLayout(phase, showDeveloper: !kReleaseMode);
       final sectionOf = {for (final s in layout) s.id: s.section};
-      final items = <MapMenuItemId, MapMenuAction>{
+      return <MapMenuItemId, MapMenuAction>{
         // 先頭は無害な表示切替にする。艇上で誤って押しても地図の見え方が
         // 変わるだけで、危険区域の登録画面が開いたりはしない。
         // 塊には入れず、見出し無しで一番上に置く。
@@ -727,6 +735,11 @@ class HomeMapScreen extends HookConsumerWidget {
           },
         ),
       };
+    }
+
+    void openMapMenu() {
+      final layout = mapMenuLayout(phase, showDeveloper: !kReleaseMode);
+      final items = menuActions();
       final actions = [for (final s in layout) items[s.id]!];
       showModalBottomSheet<void>(
         context: context,
@@ -1773,6 +1786,7 @@ class HomeMapScreen extends HookConsumerWidget {
                                           if (navigator.mode.value ==
                                               NavMode.observer)
                                             Container(
+                                              key: featureReelAvoidKey,
                                               margin: const EdgeInsets.only(
                                                   top: 12),
                                               child: MapControlButton(
@@ -1908,6 +1922,16 @@ class HomeMapScreen extends HookConsumerWidget {
                                                 ),
                                               ],
                                             ),
+                                          ),
+                                        if (!navigator.isTransitioning.value &&
+                                            navigator.mode.value ==
+                                                NavMode.observer &&
+                                            !navigator.isWatching.value &&
+                                            featureReel.value)
+                                          FeatureReel(
+                                            avoidKey: featureReelAvoidKey,
+                                            onOpenMenuItem: (id) =>
+                                                menuActions()[id]?.onTap(),
                                           ),
                                         if (!navigator.isTransitioning.value &&
                                             navigator.mode.value ==

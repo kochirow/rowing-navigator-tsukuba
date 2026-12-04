@@ -9,6 +9,7 @@ class MapDisplaySettingsService {
   static const _developerSafetyShapeOverlayKey =
       'map_developer_safety_shape_overlay_v1';
   static const _showChannelLanesKey = 'map_show_channel_lanes_v1';
+  static const _showFeatureReelKey = 'home_show_feature_reel_v1';
 
   Future<bool> loadHighContrast() async {
     try {
@@ -72,6 +73,27 @@ class MapDisplaySettingsService {
       await prefs.setBool(_developerSafetyShapeOverlayKey, enabled);
     } catch (_) {
       // 開発用の表示設定だけなので、失敗を航行画面へ波及させない。
+    }
+  }
+
+  /// ホームで機能の紹介(短いアニメーション)を流すか。**既定はON。**
+  ///
+  /// 表示だけの設定で、航行・警告には関わらない。読めなければ既定へ戻す。
+  Future<bool> loadShowFeatureReel() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getBool(_showFeatureReelKey) ?? true;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  Future<void> saveShowFeatureReel(bool enabled) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_showFeatureReelKey, enabled);
+    } catch (_) {
+      // 保存できなくても今回の表示は切り替わっている。次回の起動で既定へ戻るだけ。
     }
   }
 }
