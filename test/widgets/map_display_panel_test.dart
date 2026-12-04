@@ -8,17 +8,20 @@ void main() {
   late ValueNotifier<MapType> mapType;
   late ValueNotifier<bool> centerline;
   late ValueNotifier<bool> highContrast;
+  late ValueNotifier<bool> featureReel;
 
   setUp(() {
     mapType = ValueNotifier(MapType.normal);
     centerline = ValueNotifier(true);
     highContrast = ValueNotifier(false);
+    featureReel = ValueNotifier(true);
   });
 
   tearDown(() {
     mapType.dispose();
     centerline.dispose();
     highContrast.dispose();
+    featureReel.dispose();
   });
 
   Widget wrap() => MaterialApp(
@@ -31,6 +34,8 @@ void main() {
             onShowChannelCenterlineChanged: (value) => centerline.value = value,
             highContrast: highContrast,
             onHighContrastChanged: (value) => highContrast.value = value,
+            showFeatureReel: featureReel,
+            onShowFeatureReelChanged: (value) => featureReel.value = value,
           ),
         ),
       );
@@ -48,6 +53,16 @@ void main() {
     await tester.tap(find.text('高コントラスト'));
     await tester.pump();
     expect(highContrast.value, isTrue);
+    expect(find.text('表示'), findsOneWidget);
+  });
+
+  testWidgets('ホームの機能の紹介を切り替えられる', (tester) async {
+    await tester.pumpWidget(wrap());
+    await tester.scrollUntilVisible(find.text('機能の紹介'), 100);
+    await tester.tap(find.text('機能の紹介'));
+    await tester.pump();
+    expect(featureReel.value, isFalse);
+    // パネルは開いたまま。
     expect(find.text('表示'), findsOneWidget);
   });
 
