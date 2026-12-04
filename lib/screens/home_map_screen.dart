@@ -233,7 +233,6 @@ class HomeMapScreen extends HookConsumerWidget {
     final highContrastMap = useState(false);
     // ホームで機能の紹介を流すか(メニューの「表示」で切り替える。既定ON)。
     final featureReel = useFeatureReelSetting();
-    final featureReelAvoidKey = useMemoized(GlobalKey.new); // 右下の現在地ボタン
     // 航行中の「夜の配色」。航行中かつ通常地図のときだけ暗い地図にし、
     // 予測線・危険区域もそれに合わせた色にする(NavPalette・HazardPalette)。
     // 高コントラスト・航空写真を選んだときはその選択を優先する(原則2)。
@@ -1549,6 +1548,16 @@ class HomeMapScreen extends HookConsumerWidget {
                                     // `noticesBelowInstruments`)。上に積むと、
                                     // 出たり消えたりするたびに計器が上下する。
                                     if (!noticesBelowInstruments) ...notices,
+                                    // 機能の紹介は上部に置く。下半分は航行
+                                    // スタート・前回の設定・右下のボタンで
+                                    // 混み合うため(2026-12-04 利用者)。
+                                    if (!navigator.isTransitioning.value &&
+                                        phase == HomePhase.ashore &&
+                                        featureReel.value)
+                                      FeatureReel(
+                                        onOpenMenuItem: (id) =>
+                                            menuActions()[id]?.onTap(),
+                                      ),
                                     // 縦向きは上部40%以内、横向きは左上の小型カードにする。
                                     // 警告バナーはカードに含めず、独立した細い表示を保つ。
                                     if (navigator.mode.value ==
@@ -1786,7 +1795,6 @@ class HomeMapScreen extends HookConsumerWidget {
                                           if (navigator.mode.value ==
                                               NavMode.observer)
                                             Container(
-                                              key: featureReelAvoidKey,
                                               margin: const EdgeInsets.only(
                                                   top: 12),
                                               child: MapControlButton(
@@ -1922,16 +1930,6 @@ class HomeMapScreen extends HookConsumerWidget {
                                                 ),
                                               ],
                                             ),
-                                          ),
-                                        if (!navigator.isTransitioning.value &&
-                                            navigator.mode.value ==
-                                                NavMode.observer &&
-                                            !navigator.isWatching.value &&
-                                            featureReel.value)
-                                          FeatureReel(
-                                            avoidKey: featureReelAvoidKey,
-                                            onOpenMenuItem: (id) =>
-                                                menuActions()[id]?.onTap(),
                                           ),
                                         if (!navigator.isTransitioning.value &&
                                             navigator.mode.value ==

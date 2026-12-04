@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 
@@ -19,7 +18,7 @@ import 'scenes/workout_scene.dart';
 
 // # ホームの機能の紹介(紹介の枠)
 //
-// 出艇前のホーム画面で、航行スタートの上に小さな枠を浮かべ、アプリでできる
+// 出艇前のホーム画面で、地図の上部に小さな枠を浮かべ、アプリでできる
 // ことを短いアニメーションで順に流す(2026-12-03 利用者決定。設計は
 // docs/design_notes/2026-12-04_ホームの機能紹介.md)。
 //
@@ -38,8 +37,9 @@ import 'scenes/workout_scene.dart';
 //   必要なときだけ描画を頼む
 // - 止まっているとき(下記)はタイマーを止め、何も描かない
 //
-// 止めるとき: 画面のどこかを指で触っている間と離して3秒、ほかの画面やシートが
-// 上に開いている間、アプリが裏に回っている間。端末の「動きを減らす」設定の
+// 止めるとき: ほかの画面やシートが上に開いている間、アプリが裏に回っている間。
+// 画面を触っている間も止めない(2026-12-04 利用者決定。止めると、再開しない
+// ことがあった)。端末の「動きを減らす」設定の
 // ときは動かさず、場面ごとの代表の1枚を6秒ごとに切り替える。
 
 /// 流す場面と順番。
@@ -54,12 +54,6 @@ const List<ReelScene> featureReelScenes = [
 
 /// 描き直しの間隔(1秒に30回)。
 const Duration featureReelFrameInterval = Duration(milliseconds: 33);
-
-/// 指を離してから、また流し始めるまで。
-const Duration featureReelTouchResumeDelay = Duration(seconds: 3);
-
-/// 指を離した知らせが来ないまま、これだけたったら触っていないとみなす。
-const Duration _stuckPointerReset = Duration(seconds: 20);
 
 /// 「動きを減らす」設定のとき、1枚を見せる長さ(秒)。
 const double featureReelStillSeconds = 6;
@@ -102,8 +96,9 @@ class FeatureReelSetting extends ValueNotifier<bool> {
 
 /// [FeatureReelSetting] を作って読み込み、変わったら組み立て直す。
 FeatureReelSetting useFeatureReelSetting() {
-  final setting =
-      useMemoized(() => FeatureReelSetting(MapDisplaySettingsService()));
+  final setting = useMemoized(
+    () => FeatureReelSetting(MapDisplaySettingsService()),
+  );
   useEffect(() {
     unawaited(setting.load());
     return setting.dispose;
@@ -117,16 +112,11 @@ class FeatureReel extends StatefulWidget {
   const FeatureReel({
     super.key,
     required this.onOpenMenuItem,
-    this.avoidKey,
     this.scenes = featureReelScenes,
   });
 
   /// 押した場面の行き先がメニューの項目のとき、それを開く。
   final ValueChanged<MapMenuItemId> onOpenMenuItem;
-
-  /// 重ならないように避ける部品(地図の右下のボタン)。枠がそれと横に重なる
-  /// ときは、枠をそのボタンの上まで持ち上げる。
-  final GlobalKey? avoidKey;
 
   final List<ReelScene> scenes;
 
@@ -143,24 +133,12 @@ class FeatureReelState extends State<FeatureReel> {
 
   Timer? _timer;
   Duration _lastTick = Duration.zero;
-  Duration _resumeAt = Duration.zero;
-  int _pointers = 0;
-  Duration _lastPointerAt = Duration.zero;
   bool _appActive = true;
   bool _routeCurrent = true;
   bool _tickerOn = true;
   bool _reduceMotion = false;
   bool _tallEnough = true;
   bool _timerForStill = false;
-
-  final _frameKey = GlobalKey();
-
-  /// [FeatureReel.avoidKey] を避けるために枠を持ち上げる量。
-  double _lift = 0;
-
-  /// 持ち上げる量を一度測り終えたか。測る前の1フレームは見せない
-  /// (重なった位置で一瞬見えてから動くのを避ける)。
-  bool _placed = false;
 
   /// 経過時間の出どころをテストで差し替える(テストの時計は止まった時計の
   /// ため、ストップウォッチが進まない)。
@@ -186,11 +164,12 @@ class FeatureReelState extends State<FeatureReel> {
     super.initState();
     final state = WidgetsBinding.instance.lifecycleState;
     _appActive = state == null || state == AppLifecycleState.resumed;
-    _life = AppLifecycleListener(onStateChange: (s) {
-      _appActive = s == AppLifecycleState.resumed;
-      _sync();
-    });
-    GestureBinding.instance.pointerRouter.addGlobalRoute(_onPointer);
+    _life = AppLifecycleListener(
+      onStateChange: (s) {
+        _appActive = s == AppLifecycleState.resumed;
+        _sync();
+      },
+    );
   }
 
   @override
@@ -212,35 +191,11 @@ class FeatureReelState extends State<FeatureReel> {
 
   @override
   void dispose() {
-    GestureBinding.instance.pointerRouter.removeGlobalRoute(_onPointer);
     _life.dispose();
     _timer?.cancel();
     _clock.dispose();
     _texts.dispose();
     super.dispose();
-  }
-
-  // 画面のどこを触っても(地図も)止める。地図はネイティブの部品だが、指の
-  // イベントは Flutter を通るので、ここで受け取れる。
-  void _onPointer(PointerEvent e) {
-    if (e is PointerDownEvent) {
-      _pointers++;
-      _lastPointerAt = _now;
-    } else if (e is PointerUpEvent || e is PointerCancelEvent) {
-      _pointers = math.max(0, _pointers - 1);
-      _lastPointerAt = _now;
-      _resumeAt = _now + featureReelTouchResumeDelay;
-    }
-  }
-
-  bool get _touchPaused {
-    final now = _now;
-    // 指を離した知らせを取りこぼしても、止まったままにならないようにする
-    // (20秒あれば、地図を動かす操作はふつう終わっている)。
-    if (_pointers > 0 && now - _lastPointerAt > _stuckPointerReset) {
-      _pointers = 0;
-    }
-    return _pointers > 0 || now < _resumeAt;
   }
 
   void _sync() {
@@ -269,9 +224,11 @@ class FeatureReelState extends State<FeatureReel> {
     // 間が大きく空いたとき(端末が一時的に重かったなど)に、絵が飛ばないよう
     // 1回に進める量を抑える。「動きを減らす」ときは間隔が 0.25 秒なので広めに取る。
     final dt = math.min(
-        _reduceMotion ? 0.5 : 0.1, (now - _lastTick).inMicroseconds / 1e6);
+      _reduceMotion ? 0.5 : 0.1,
+      (now - _lastTick).inMicroseconds / 1e6,
+    );
     _lastTick = now;
-    if (_touchPaused || widget.scenes.isEmpty) return;
+    if (widget.scenes.isEmpty) return;
     final scene = widget.scenes[_clock.index];
     final length = _reduceMotion ? featureReelStillSeconds : scene.duration;
     var t = _clock.t + dt;
@@ -286,38 +243,12 @@ class FeatureReelState extends State<FeatureReel> {
     if (changed) setState(() {});
   }
 
-  /// 避ける部品と枠の位置を比べ、横に重なっていれば、その上端より
-  /// 8 だけ上に枠の下端が来るように持ち上げる。
-  void _place() {
-    if (!mounted) return;
-    var lift = 0.0;
-    final frame = _frameKey.currentContext?.findRenderObject();
-    final avoid = widget.avoidKey?.currentContext?.findRenderObject();
-    if (frame is RenderBox &&
-        avoid is RenderBox &&
-        frame.hasSize &&
-        avoid.hasSize &&
-        frame.attached &&
-        avoid.attached) {
-      final f = frame.localToGlobal(Offset.zero) & frame.size;
-      final a = avoid.localToGlobal(Offset.zero) & avoid.size;
-      if (f.right > a.left && f.left < a.right) {
-        lift = math.max(0.0, _lift + f.bottom - (a.top - 8));
-      }
-    }
-    if (!_placed || (lift - _lift).abs() > 0.5) {
-      setState(() {
-        _placed = true;
-        _lift = lift;
-      });
-    }
-  }
-
   void _open(ReelScene scene) {
     final page = scene.destinationPage;
     if (page != null) {
       unawaited(
-          Navigator.of(context).push(MaterialPageRoute<void>(builder: page)));
+        Navigator.of(context).push(MaterialPageRoute<void>(builder: page)),
+      );
       return;
     }
     final item = scene.destinationMenuItem;
@@ -334,9 +265,6 @@ class FeatureReelState extends State<FeatureReel> {
     final palette = dark ? ReelPalette.dark : ReelPalette.light;
     final scene = widget.scenes[_clock.index];
     final dotOff = dark ? const Color(0x3DFFFFFF) : const Color(0x2E000000);
-    // 組み立てのたびに、避ける部品との位置を測り直す(地図のボタンの数や
-    // 文字の大きさが変わっても重ならないように)。
-    WidgetsBinding.instance.addPostFrameCallback((_) => _place());
 
     return Semantics(
       container: true,
@@ -344,85 +272,81 @@ class FeatureReelState extends State<FeatureReel> {
       label: '機能の紹介。${scene.title}。${scene.description}',
       onTapHint: '${scene.destinationLabel}を開く',
       excludeSemantics: true,
-      child: Opacity(
-        opacity: _placed ? 1 : 0,
-        child: Padding(
-          padding: EdgeInsets.only(bottom: 12 + _lift),
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => _open(scene),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: _maxFrameWidth),
-              child: Container(
-                key: _frameKey,
-                padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(
-                  color: palette.frame,
-                  borderRadius: BorderRadius.circular(18),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x2E000000),
-                      blurRadius: 10,
-                      offset: Offset(0, 2),
-                    ),
-                  ],
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 24),
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(6, 1, 6, 5),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                scene.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                textScaler: MediaQuery.textScalerOf(context)
-                                    .clamp(maxScaleFactor: 1.3),
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w800,
-                                  color: palette.pri,
-                                ),
+      child: Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => _open(scene),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: _maxFrameWidth),
+            child: Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: palette.frame,
+                borderRadius: BorderRadius.circular(18),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x2E000000),
+                    blurRadius: 10,
+                    offset: Offset(0, 2),
+                  ),
+                ],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 24),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(6, 1, 6, 5),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              scene.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textScaler: MediaQuery.textScalerOf(
+                                context,
+                              ).clamp(maxScaleFactor: 1.3),
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w800,
+                                color: palette.pri,
                               ),
                             ),
-                            const SizedBox(width: 8),
-                            for (var i = 0; i < widget.scenes.length; i++)
-                              Container(
-                                margin: EdgeInsets.only(left: i == 0 ? 0 : 5),
-                                width: i == _clock.index ? 14 : 5,
-                                height: 5,
-                                decoration: BoxDecoration(
-                                  color:
-                                      i == _clock.index ? palette.pri : dotOff,
-                                  borderRadius: BorderRadius.circular(3),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    AspectRatio(
-                      aspectRatio: reelWidth / reelHeight,
-                      child: RepaintBoundary(
-                        child: CustomPaint(
-                          painter: _ReelPainter(
-                            clock: _clock,
-                            scenes: widget.scenes,
-                            palette: palette,
-                            texts: _texts,
-                            still: _reduceMotion,
                           ),
+                          const SizedBox(width: 8),
+                          for (var i = 0; i < widget.scenes.length; i++)
+                            Container(
+                              margin: EdgeInsets.only(left: i == 0 ? 0 : 5),
+                              width: i == _clock.index ? 14 : 5,
+                              height: 5,
+                              decoration: BoxDecoration(
+                                color: i == _clock.index ? palette.pri : dotOff,
+                                borderRadius: BorderRadius.circular(3),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  AspectRatio(
+                    aspectRatio: reelWidth / reelHeight,
+                    child: RepaintBoundary(
+                      child: CustomPaint(
+                        painter: _ReelPainter(
+                          clock: _clock,
+                          scenes: widget.scenes,
+                          palette: palette,
+                          texts: _texts,
+                          still: _reduceMotion,
                         ),
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -466,8 +390,13 @@ class _ReelPainter extends CustomPainter {
     final k = size.width / reelWidth;
     canvas.save();
     canvas.scale(k, k);
-    final frame =
-        RRect.fromLTRBR(0, 0, reelWidth, reelHeight, const Radius.circular(10));
+    final frame = RRect.fromLTRBR(
+      0,
+      0,
+      reelWidth,
+      reelHeight,
+      const Radius.circular(10),
+    );
     canvas.clipRRect(frame);
     final kit = ReelKit(canvas, palette, texts);
     if (still) {
@@ -476,8 +405,10 @@ class _ReelPainter extends CustomPainter {
       final t = clock.t;
       scene.paint(kit, t);
       // 場面の始めと終わりは、枠の面の色を重ねてふわっと出し入れする。
-      final a = math.min(seg(t, 0, _fadeSeconds),
-          1 - seg(t, scene.duration - _fadeSeconds, scene.duration));
+      final a = math.min(
+        seg(t, 0, _fadeSeconds),
+        1 - seg(t, scene.duration - _fadeSeconds, scene.duration),
+      );
       if (a < 1) {
         canvas.drawRect(
           const Rect.fromLTWH(0, 0, reelWidth, reelHeight),

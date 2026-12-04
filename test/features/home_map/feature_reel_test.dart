@@ -110,19 +110,18 @@ void main() {
       expect(find.text('艇同士の警告'), findsOneWidget);
     });
 
-    testWidgets('画面を触っている間と、離して3秒は止まる', (tester) async {
+    testWidgets('画面を触っている間も止めずに流し続ける', (tester) async {
       useTestClock(tester);
       await tester.pumpWidget(app());
       await tester.pump(const Duration(seconds: 1));
       final gesture = await tester.startGesture(const Offset(20, 20));
       final before = state(tester).sceneTime;
-      await tester.pump(const Duration(seconds: 2));
-      expect(state(tester).sceneTime, before);
-      await gesture.up();
-      await tester.pump(const Duration(milliseconds: 2900));
-      expect(state(tester).sceneTime, before);
       await tester.pump(const Duration(seconds: 1));
       expect(state(tester).sceneTime, greaterThan(before));
+      await gesture.up();
+      final afterUp = state(tester).sceneTime;
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(state(tester).sceneTime, greaterThan(afterUp));
     });
 
     testWidgets('ほかの画面が上に開いている間はタイマーを止める', (tester) async {
@@ -162,47 +161,6 @@ void main() {
         findsOneWidget,
       );
       handle.dispose();
-    });
-
-    testWidgets('地図の右下のボタンと重なるときは、その上へ持ち上げる', (tester) async {
-      useTestClock(tester);
-      tester.view.physicalSize = const Size(375, 667);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      final avoid = GlobalKey();
-      await tester.pumpWidget(MaterialApp(
-        theme: buildAppTheme(),
-        home: MediaQuery(
-          data: const MediaQueryData(size: Size(375, 667)),
-          child: Scaffold(
-            body: Stack(children: [
-              Positioned(
-                right: 17,
-                bottom: 60,
-                child: SizedBox(key: avoid, width: 56, height: 160),
-              ),
-              Align(
-                alignment: Alignment.bottomCenter,
-                child: Padding(
-                  padding: const EdgeInsets.only(bottom: 24),
-                  child:
-                      FeatureReel(avoidKey: avoid, onOpenMenuItem: opened.add),
-                ),
-              ),
-            ]),
-          ),
-        ),
-      ));
-      await tester.pump();
-      await tester.pump();
-      final frame = tester.getRect(find
-          .descendant(
-              of: find.byType(FeatureReel),
-              matching: find.byType(GestureDetector))
-          .first);
-      final button = tester.getRect(find.byKey(avoid));
-      expect(frame.bottom, lessThanOrEqualTo(button.top - 8 + 0.5));
-      expect(frame.bottom, greaterThan(button.top - 8 - 1));
     });
 
     testWidgets('低い画面(横向きなど)では出さない', (tester) async {
