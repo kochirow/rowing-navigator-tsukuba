@@ -37,6 +37,10 @@ class ReelPalette {
     required this.mute,
     required this.muteStrong,
     required this.person,
+    required this.bridgeDeck,
+    required this.bridgeSeam,
+    required this.bridgeRail,
+    required this.bridgeShadow,
     required this.restTint,
     required this.restInk,
     required this.pier,
@@ -91,7 +95,15 @@ class ReelPalette {
   final Color track;
   final Color mute;
   final Color muteStrong;
+
+  /// 監視の場面の、橋の上に立つ人。
   final Color person;
+
+  /// 監視の場面の橋(上から見た路面・継ぎ目・手すり・水面に落ちる影)。
+  final Color bridgeDeck;
+  final Color bridgeSeam;
+  final Color bridgeRail;
+  final Color bridgeShadow;
 
   /// レスト中に画面へ重ねる色(不透明度は場面が決める)。
   final Color restTint;
@@ -139,7 +151,11 @@ class ReelPalette {
     track: Color(0xFFDDE7E7),
     mute: Color(0xFFC5D2D2),
     muteStrong: Color(0xFFB7C7C7),
-    person: Color(0xFF7C8F8F),
+    person: Color(0xFF455A64),
+    bridgeDeck: Color(0xFFE6E1D6),
+    bridgeSeam: Color(0x0D000000),
+    bridgeRail: Color(0xFF8F9A9A),
+    bridgeShadow: Color(0x21284650),
     restTint: Color(0xFFFFE2BA),
     restInk: Color(0xFFA85A00),
     pier: Color(0xFFC9D2D2),
@@ -182,7 +198,11 @@ class ReelPalette {
     track: Color(0xFF2E3D47),
     mute: Color(0xFF4C5D66),
     muteStrong: Color(0xFF5E717A),
-    person: Color(0xFF9AABAB),
+    person: Color(0xFFB4C3C9),
+    bridgeDeck: Color(0xFF2F383E),
+    bridgeSeam: Color(0x0FFFFFFF),
+    bridgeRail: Color(0xFF6A7A80),
+    bridgeShadow: Color(0x40000000),
     restTint: Color(0xFF4A3216),
     restInk: Color(0xFFFFBE7A),
     pier: Color(0xFF3B484E),

@@ -342,10 +342,31 @@ class ReelKit {
     });
   }
 
-  /// 岸に立つ人。
-  void person(double x, double y, Color color) {
-    circle(x, y - 14, 5, color);
-    rrFill(x - 6, y - 8, 12, 18, 5, color);
+  /// 立っている人(監視の場面)。[x] は体の中心、[fy] は足もと。手前の腕を
+  /// 曲げて、手を ([hx], [hy]) に置く(持っているスマホの縁)。[lean] (0〜1)
+  /// だけ上半身を左へ乗り出す。
+  void watcher(
+      double x, double fy, double lean, double hx, double hy, Color color) {
+    final bx = x - lean * 3;
+    // 脚
+    line(x - 3, fy - 30, x - 6, fy - 1, color, 6, cap: StrokeCap.round);
+    line(x + 3, fy - 30, x + 6, fy - 1, color, 6, cap: StrokeCap.round);
+    // 胴
+    rrFill(bx - 10, fy - 64, 20, 38, 8, color);
+    // 奥の腕(体の横に下ろす)
+    line(bx + 6, fy - 58, bx + 9, fy - 36, color, 5, cap: StrokeCap.round);
+    // 手前の腕(ひじを曲げてスマホをつかむ)
+    final sx = bx - 5, sy = fy - 58;
+    final ex = lerpD(sx, hx, .45) + 3, ey = math.max(sy, hy) + 12;
+    canvas.drawPath(
+        Path()
+          ..moveTo(sx, sy)
+          ..lineTo(ex, ey)
+          ..lineTo(hx + 3, hy),
+        stroke(color, 5, cap: StrokeCap.round));
+    circle(hx + 2, hy, 4, color);
+    // 頭
+    circle(bx - lean * 1.5, fy - 75, 9, color);
   }
 }
 
