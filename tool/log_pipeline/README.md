@@ -5,7 +5,8 @@
 練習日ごとの速報を作る。古いビルドの航行記録は最新のコードで再生し、鳴り方を実機と並べる。設計は
 `~/dev/sakuragawa/ログ自動分析_設計_2026-12-05.md`(リポジトリの外。航跡を含むデータの置き場所の話があるため)。
 
-いまは段階3(取得・展開・台帳・再生・集計・速報)まで。予約タスクと報告書の下書きは段階4。
+段階4まで入っている。毎日 11:00 に Claude のデスクトップアプリの予約タスク(`rn-log-daily`)が
+`run_daily.sh` を回し、新しい記録があった練習日だけ報告書の下書きを書く。
 
 ## 初回の準備
 
@@ -42,6 +43,7 @@ bash tool/log_pipeline/run_daily.sh
   _pipeline/quarantine.csv         展開しなかった zip と理由
   _pipeline/runs.log               実行ごとの1行
   _pipeline/last_ingest.json       直近の実行で増えた記録
+  _pipeline/drafted.json           報告書の下書きに入れた記録(記録キーと zip の SHA)
   _pipeline/last_replay.json       直近の再生の結果と、再生しなかった理由
   _pipeline/replay.log             再生のときの git・flutter の出力
 ```
@@ -78,6 +80,19 @@ bash tool/log_pipeline/run_daily.sh
 - 再生には他艇が入らないので、他艇の音は再生では鳴らない。
 - 実機の数と並べるのは、警告の音を切り替えた回数(`warning_presentation_requested` と同じ数え方)と鳴り直し。
   再生ツールの `OUT` の `audioRequests` から数える。
+
+## 毎日の自動実行と報告書の下書き(段階4)
+
+予約タスク `rn-log-daily`(毎日 11:00。指示文は `~/.claude/scheduled-tasks/rn-log-daily/SKILL.md`)が次を行う。
+
+1. 再生用の作業ツリー `rn-wt-pipeline` を `origin/main` に合わせ、その中の `run_daily.sh` を実行する。
+2. `drafts.py pending` で、まだ下書きに入っていない記録がある練習日を調べる。無ければ終わる。
+3. ある日ごとに、速報・集計・再生・前回の報告書を読み、`実機テストログデータ/<YYYY_MM>/<日付>_実機ログ分析と示唆_下書き.md`
+   を書き、`drafts.py mark --day <日付>` で印を付ける。
+
+予約タスクは、アプリが開いていて Mac が起きているときに動く。11:00 にアプリが閉じていたら、次に開いたときに動く。
+印は記録と zip の SHA の組なので、11:00 より後に届いた記録や送り直しは、次の回で「追加」の下書きになる。
+手で分析した分を下書きの対象から外すときは `drafts.py mark --day <日付>`(全部なら `drafts.py init`)。
 
 ## テスト
 
