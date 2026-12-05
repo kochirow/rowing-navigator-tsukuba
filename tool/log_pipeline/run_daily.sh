@@ -1,5 +1,5 @@
 #!/bin/bash
-# 毎日の取り込み(段階1: ①取得 → ②展開と台帳)。集計・再生・速報は段階2以降で足す。
+# 毎日の取り込みと集計(①取得 → ②展開と台帳 → ③集計 → ⑤速報)。④再生は段階3で足す。
 #
 #   bash tool/log_pipeline/run_daily.sh
 #
@@ -19,3 +19,6 @@ fi
 
 cd "$DATA_ROOT" || exit 1
 python3 -I "$HERE/ingest.py" --data-root "$DATA_ROOT"
+ingest_status=$?
+python3 -I "$HERE/summarize.py" --data-root "$DATA_ROOT" || exit $?
+exit $ingest_status
