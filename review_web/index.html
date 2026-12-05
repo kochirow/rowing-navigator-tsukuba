@@ -1,0 +1,1304 @@
+<!doctype html>
+<html lang="ja" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<title>練習の振り返り</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+JP:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{
+--bg:#07090c;--s1:#10141a;--s2:#171c24;--s3:#232a36;--line:#262e3a;
+--tx:#f3f6f9;--sub:#98a3b1;--mute:#65707e;
+--acc:#35d6c8;--acc-ink:#04221f;--hot:#ff6b4a;
+--m-pace:#35d6c8;--m-spm:#ffb547;--m-dps:#a78bfa;--rest:#5b6572;
+--z-ut:#35d6c8;--z-at:#ffb547;--z-hr:#ff6b4a;--z-pd:#65707e;--z-st:#232a36;
+--ev-boat:#ff6b4a;--ev-obs:#ffb547;--ev-dec:#a78bfa;--ev-shore:#6ea8ff;
+--glass:rgba(12,15,20,.72);--shade:rgba(7,9,12,.6);
+}
+[data-theme=light]{
+--bg:#eef1f5;--s1:#ffffff;--s2:#f2f4f7;--s3:#e3e8ee;--line:#dde2e9;
+--tx:#0f1720;--sub:#5d6978;--mute:#8a95a3;
+--acc:#0a8f86;--acc-ink:#ffffff;--hot:#e5482a;
+--m-pace:#0a8f86;--m-spm:#d08300;--m-dps:#7c5cf0;--rest:#9aa4af;
+--z-ut:#0a8f86;--z-at:#d08300;--z-hr:#e5482a;--z-pd:#8a95a3;--z-st:#e3e8ee;
+--ev-boat:#e5482a;--ev-obs:#d08300;--ev-dec:#7c5cf0;--ev-shore:#2f6fe0;
+--glass:rgba(255,255,255,.82);--shade:rgba(238,241,245,.6);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg)}
+body{font-family:Inter,"Noto Sans JP",-apple-system,"Hiragino Sans",sans-serif;color:var(--tx);-webkit-font-smoothing:antialiased}
+.app{max-width:430px;margin:0 auto;min-height:100vh;background:var(--bg);position:relative}
+.num{font-family:Inter,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+button{font-family:inherit;color:inherit}
+a{color:inherit;text-decoration:none}
+
+/* 2列（PC）と1列（携帯） */
+.pm{position:sticky;top:0;z-index:600;background:var(--bg)}
+.ps{min-width:0}
+@media (min-width:1000px){
+  .app{max-width:none}
+  .split{display:grid;grid-template-columns:minmax(0,1fr) 470px}
+  .pm{height:100vh;display:flex;flex-direction:column;border-right:1px solid var(--line)}
+  .pm .hero{flex:1;height:auto!important;min-height:0}
+  .pm .tlw{padding-bottom:14px}
+  .ps{padding:4px 0 0}
+  .list{max-width:1180px;margin:0 auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:0 4px;padding:0 10px}
+  .list .month,.list .foot{grid-column:1/-1}
+  .listbar{max-width:1180px;margin:0 auto}
+}
+
+/* 上部 */
+.bar{position:sticky;top:0;z-index:800;display:flex;align-items:center;gap:8px;padding:12px 14px 10px;background:var(--bg)}
+.bar .t{flex:1;min-width:0}
+.bar .t b{display:block;font-size:19px;font-weight:800;line-height:1.2}
+.bar .t span{display:block;font-size:12px;color:var(--sub);font-weight:600;margin-top:2px}
+.ibtn{width:38px;height:38px;border-radius:19px;border:1px solid var(--line);background:var(--glass);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);display:grid;place-items:center;cursor:pointer;font-size:16px;flex:none}
+
+.hero{position:relative;height:36vh;min-height:250px}
+.hero.rec{height:clamp(300px,46vh,440px)}
+.hero .map{position:absolute;inset:0;background:var(--s1)}
+.hero .top{position:absolute;left:0;right:0;top:0;z-index:700;padding:12px 14px 30px;display:flex;align-items:flex-start;gap:8px;background:linear-gradient(180deg,rgba(7,9,12,.85),rgba(7,9,12,0));pointer-events:none}
+[data-theme=light] .hero .top{background:linear-gradient(180deg,rgba(255,255,255,.92),rgba(255,255,255,0))}
+.hero .top>*{pointer-events:auto}
+.ttl{flex:1;min-width:0}
+.ttl .d{font-size:12px;color:var(--sub);font-weight:600}
+.ttl .t{font-size:19px;font-weight:800;line-height:1.25;margin-top:1px}
+.ttl .m{font-size:12px;color:var(--sub);margin-top:2px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+[data-theme=dark] .hero .top .ttl{text-shadow:0 1px 3px rgba(0,0,0,.6)}
+.mapbtns{position:absolute;right:12px;bottom:12px;z-index:700;display:flex;gap:6px}
+.mapbtns.side{top:78px;bottom:auto;flex-direction:column;align-items:flex-end}
+.mapbtns button{height:30px;border-radius:15px;padding:0 11px;font-size:11px;font-weight:700;border:1px solid var(--line);background:var(--glass);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);cursor:pointer}
+.mapbtns button.on{background:var(--acc);color:var(--acc-ink);border-color:var(--acc)}
+.legend{position:absolute;left:12px;bottom:12px;z-index:700;background:var(--glass);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:12px;padding:5px 9px;font-size:11px;font-weight:700;color:var(--sub);display:flex;flex-wrap:wrap;gap:4px 10px;max-width:62%}
+.legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px;vertical-align:0}
+
+/* 地図の下端の「答え」（アプリの記録画面と同じ） */
+.ans{position:absolute;left:0;right:0;bottom:0;z-index:650;padding:40px 16px 12px;pointer-events:none;background:linear-gradient(0deg,rgba(7,9,12,.96) 20%,rgba(7,9,12,.6) 62%,rgba(7,9,12,0))}
+[data-theme=light] .ans{background:linear-gradient(0deg,rgba(238,241,245,.96) 20%,rgba(238,241,245,.6) 62%,rgba(238,241,245,0))}
+.ans .crumb{font-size:13px;font-weight:800;color:var(--sub)}
+.ans .crumb.set{color:var(--acc)}
+.ans .row{display:flex;align-items:flex-end;gap:18px;margin-top:2px}
+.ans .bigp{font-size:56px;font-weight:800;line-height:1}
+.ans .sm b{display:block;font-size:28px;font-weight:800;line-height:1}
+.ans .lb{font-size:13px;font-weight:700;color:var(--sub);margin-top:2px}
+.ans .dd{font-size:14px;font-weight:700;color:var(--sub);margin-top:6px}
+.nowpill{display:inline-block;margin-bottom:8px;padding:6px 10px;border-radius:14px;background:var(--glass);border:1px solid var(--line);font-size:13px;font-weight:700;color:var(--sub)}
+.nowpill b{font-size:16px;color:var(--tx);font-weight:800;margin-right:10px}
+
+.card{background:var(--s1);border:1px solid var(--line);border-radius:22px;padding:16px;margin:12px 14px}
+.eyebrow{font-size:12px;font-weight:800;letter-spacing:1px;color:var(--sub)}
+.h{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.pill{min-height:40px;border-radius:20px;padding:0 13px;border:1px solid var(--line);background:var(--s2);font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:5px}
+.pill.acc{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
+.pill.sm{min-height:32px;font-size:12px}
+.pill:active,.dcard:active,.bcard:active,.ev:active,.sc:active{transform:scale(.985)}
+.big{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.big.three{grid-template-columns:repeat(3,1fr)}
+.tile{background:var(--s2);border-radius:16px;padding:11px 12px 10px;position:relative;overflow:hidden;min-width:0}
+.tile:before{content:"";position:absolute;left:0;top:13px;bottom:13px;width:3px;border-radius:0 2px 2px 0;background:var(--c,var(--sub))}
+.tile .k{font-size:11px;color:var(--sub);font-weight:700;padding-left:5px;white-space:nowrap}
+.tile .v{font-size:24px;font-weight:800;line-height:1.1;margin-top:5px;padding-left:5px;white-space:nowrap}
+.tile .v small{font-size:12px;font-weight:600;color:var(--sub);margin-left:2px}
+.note{font-size:12px;color:var(--sub);margin-top:10px;line-height:1.55}
+.seg{display:flex;background:var(--s2);border-radius:14px;padding:3px;gap:2px}
+.seg button{flex:1;border:0;background:transparent;height:34px;border-radius:11px;font-size:13px;font-weight:800;color:var(--sub);cursor:pointer}
+.seg button.on{background:var(--s3);color:var(--mc,var(--tx))}
+.seg button .cnt{display:inline-block;min-width:18px;height:18px;line-height:18px;border-radius:9px;background:var(--hot);color:#fff;font-size:10.5px;margin-left:5px;padding:0 5px}
+.seg.sm button{height:28px;font-size:12px}
+.segwrap{padding:12px 14px 2px}
+
+/* 一覧 */
+.dcard{display:block;background:var(--s1);border:1px solid var(--line);border-radius:20px;padding:14px 16px;margin:10px 14px;cursor:pointer}
+.dcard.off{opacity:.55;cursor:default}
+.dcard .top{display:flex;align-items:baseline;gap:8px}
+.dcard .date{font-size:17px;font-weight:800}
+.dcard .wd{font-size:12px;color:var(--sub);font-weight:700}
+.dcard .flag{margin-left:auto;font-size:11px;font-weight:800;color:var(--hot);white-space:nowrap}
+.dcard .flag.ok{color:var(--mute)}
+.dcard .stats{display:flex;gap:16px;margin-top:8px;font-size:12px;color:var(--sub);font-weight:600}
+.dcard .stats b{color:var(--tx);font-size:16px;font-weight:800;margin-right:2px}
+.chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:9px}
+.chip{font-size:11px;font-weight:700;padding:3px 8px;border-radius:10px;background:var(--s2);color:var(--sub);white-space:nowrap}
+.month{font-size:12px;font-weight:800;color:var(--mute);letter-spacing:.08em;padding:16px 18px 2px}
+
+/* 艇カード */
+.bcard{display:block;background:var(--s1);border:1px solid var(--line);border-radius:20px;padding:14px 16px;margin:10px 14px;cursor:pointer}
+.bcard .hd{display:flex;align-items:center;gap:8px}
+.bcard .nm{font-size:17px;font-weight:800}
+.bcard .bt{font-size:11px;font-weight:800;color:var(--sub);background:var(--s2);border-radius:8px;padding:2px 7px;white-space:nowrap}
+.bcard .go{margin-left:auto;color:var(--mute);font-size:18px}
+.bcard .nums{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:10px}
+.bcard .nums b{display:block;font-size:20px;font-weight:800;line-height:1.1;white-space:nowrap}
+.bcard .nums span{font-size:11px;color:var(--sub);font-weight:700}
+.bcard .nums2{display:flex;gap:16px;margin-top:8px;font-size:12px;color:var(--sub);font-weight:700}
+.bcard .nums2 b{color:var(--tx);font-size:15px;font-weight:800;margin-right:3px}
+.setchips{display:flex;gap:5px;flex-wrap:wrap;margin-top:10px}
+.setchip{font-size:11px;font-weight:700;color:var(--sub);background:var(--s2);border-radius:9px;padding:3px 8px;white-space:nowrap}
+.setchip b{color:var(--c);margin-right:4px}
+.dbar{display:flex;align-items:center;gap:10px;margin-top:12px}
+.dbar .k{font-size:11px;font-weight:700;color:var(--sub);width:28px;flex:none}
+.dbar .tr{flex:1;height:14px;border-radius:7px;background:var(--s2);overflow:hidden}
+.dbar .tr span{display:block;height:100%;border-radius:7px}
+.dbar b{font-size:18px;font-weight:800;white-space:nowrap;min-width:78px;text-align:right}
+.dbar b small{font-size:12px;color:var(--sub);font-weight:600}
+.mix{display:flex;align-items:center;gap:14px;margin-top:12px}
+.mix svg{flex:none}
+.mix .lg{flex:1;min-width:0}
+.mix .lr{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:700;padding:2px 0}
+.mix .lr i{width:9px;height:9px;border-radius:2px;flex:none}
+.mix .lr span:nth-child(2){flex:1;color:var(--sub)}
+.mix .lr2{font-size:11px;font-weight:700;color:var(--tx);padding:0 0 3px 16px;white-space:nowrap}
+.mix .lr2 small{color:var(--sub);font-weight:600;font-size:10px;margin:0 1px}
+.mix .lr .pc{width:34px;text-align:right;color:var(--mute);font-weight:600}
+.zbar{display:flex;height:10px;border-radius:5px;overflow:hidden;margin-top:12px;background:var(--s2)}
+.zbar span{display:block;height:100%}
+.zleg{display:flex;flex-wrap:wrap;gap:3px 10px;margin-top:6px;font-size:11px;color:var(--sub);font-weight:700}
+.zleg i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px;vertical-align:0}
+.facts{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
+.fact{background:var(--s2);border-radius:12px;padding:6px 9px;font-size:11px;color:var(--sub);font-weight:700}
+.fact b{color:var(--tx);font-size:13px;margin-left:3px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;flex:none}
+
+table{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:8px}
+th{font-weight:700;color:var(--mute);font-size:11px;text-align:right;padding:6px 4px;border-bottom:1px solid var(--line);white-space:nowrap}
+th[data-k]{cursor:pointer}
+th.on{color:var(--acc)}
+td{text-align:right;padding:9px 4px;border-bottom:1px solid var(--line);white-space:nowrap;color:var(--sub);font-weight:600}
+td b{color:var(--tx);font-weight:800}
+th:first-child,td:first-child{text-align:left}
+tr:last-child td{border-bottom:0}
+tr.click{cursor:pointer}
+tr.click.on td{background:var(--s2)}
+
+/* 記録画面の部品 */
+.player{display:flex;align-items:center;gap:10px;padding:10px 14px 2px}
+.play{width:46px;height:46px;border-radius:23px;border:0;background:var(--acc);color:var(--acc-ink);display:grid;place-items:center;cursor:pointer;flex:none}
+.play svg{width:18px;height:18px}
+.speeds{display:flex;background:var(--s2);border-radius:12px;padding:3px;gap:1px}
+.speeds button{border:0;background:transparent;height:34px;min-width:40px;padding:0 6px;border-radius:9px;font-size:12px;font-weight:800;color:var(--sub);cursor:pointer;font-family:Inter,sans-serif}
+.speeds button.on{background:var(--s3);color:var(--tx)}
+.spd{height:40px;min-width:56px;border-radius:20px;border:0;background:var(--s2);font-size:14px;font-weight:800;cursor:pointer;padding:0 12px;font-family:Inter,sans-serif}
+.tlreset{margin-left:auto;font-size:12px;font-weight:700;color:var(--acc);cursor:pointer}
+.clock{margin-left:auto;text-align:right;min-width:0}
+.clock b{font-size:25px;font-weight:800;line-height:1}
+.clock b{white-space:nowrap}
+.clock span{display:block;font-size:11px;color:var(--sub);margin-top:3px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:200px}
+@media (max-width:520px){.player .clock b{font-size:20px}.player .speeds button{min-width:34px;padding:0 4px}}
+.tlw{padding:6px 14px 4px;touch-action:none}
+.tl{display:block;width:100%;height:62px;touch-action:none;user-select:none;-webkit-user-select:none;cursor:pointer}
+.setcards{display:flex;gap:8px;overflow-x:auto;padding:8px 14px 2px;scrollbar-width:none}
+.setcards::-webkit-scrollbar{display:none}
+.sc{flex:none;width:124px;height:112px;border-radius:18px;background:var(--s1);border:1px solid var(--line);padding:10px 11px;cursor:pointer;display:flex;flex-direction:column;text-align:left}
+.sc.all{width:74px;align-items:center;justify-content:center;font-size:14px;font-weight:800}
+.sc.on{background:var(--s2);border:2px solid var(--acc);padding:9px 10px}
+.sc .n{display:flex;justify-content:space-between;gap:4px;font-size:12px;font-weight:800;color:var(--sub);white-space:nowrap}
+.sc .n span:first-child{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.sc .p{margin-top:4px;font-size:21px;font-weight:800;white-space:nowrap}
+.sc .p small{font-size:12px;font-weight:700;color:var(--mute);margin-right:4px}
+.sc .s{font-size:12px;font-weight:600;color:var(--sub);line-height:1.35;white-space:nowrap}
+.sc .sbar{margin-top:auto;height:4px;border-radius:2px;flex:none}
+.selname{font-size:21px;font-weight:800}
+.selname small{font-size:14px;margin-left:6px}
+.selrange{font-size:12px;font-weight:600;color:var(--sub);margin-top:2px}
+.btnrow{display:flex;justify-content:flex-end;gap:6px;margin-top:10px}
+.ovh{display:flex;justify-content:space-between;align-items:flex-end;margin-top:14px}
+.ovh b{display:block;font-size:26px;font-weight:800}
+.ovbar{display:flex;height:12px;border-radius:6px;overflow:hidden;margin-top:10px;background:var(--s2)}
+.ovbar span{display:block;height:100%}
+.ovr{display:flex;align-items:center;gap:8px;padding:6px 0;font-size:13px}
+.ovr.sep{border-top:1px solid var(--line)}
+.ovr i{width:10px;height:10px;border-radius:3px;flex:none}
+.ovr span:nth-child(2){flex:1}
+.ovr .pc{width:44px;text-align:right;font-size:12px;color:var(--mute)}
+.axisrow{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:6px;font-size:12px;color:var(--sub);font-weight:700}
+.axisrow .seg{width:140px}
+svg.chart{display:block;width:100%;height:206px;margin-top:10px;touch-action:pan-y;cursor:pointer}
+svg.chart.small{height:150px}
+.back{font-size:12px;font-weight:800;color:var(--acc);cursor:pointer;margin-top:8px;display:inline-block}
+.best{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.bx{background:var(--s2);border-radius:16px;padding:10px;cursor:pointer}
+.bx .k{font-size:12px;color:var(--sub);font-weight:700}
+.bx .v{font-size:20px;font-weight:800;margin-top:3px}
+.bx .s{font-size:12px;color:var(--sub);font-weight:600}
+.bx.off{opacity:.4;cursor:default}
+
+/* 安全 */
+.filters{display:flex;gap:6px;overflow-x:auto;padding:10px 14px 2px;scrollbar-width:none}
+.filters::-webkit-scrollbar{display:none}
+.fchip{flex:none;height:30px;border-radius:15px;padding:0 11px;font-size:12px;font-weight:700;border:1px solid var(--line);background:var(--s1);color:var(--sub);cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.fchip.on{color:var(--tx);border-color:var(--c);box-shadow:inset 0 0 0 1px var(--c)}
+.fchip i{width:8px;height:8px;border-radius:50%;background:var(--c)}
+.ev{display:flex;gap:12px;align-items:flex-start;background:var(--s1);border:1px solid var(--line);border-radius:18px;padding:12px 14px;margin:8px 14px;cursor:pointer}
+.ev .ic{width:34px;height:34px;border-radius:12px;display:grid;place-items:center;flex:none;font-size:15px;font-weight:800;color:#fff;background:var(--c)}
+.ev .bd{flex:1;min-width:0}
+.ev .t1{font-size:14px;font-weight:800;line-height:1.3}
+.ev .t2{font-size:12px;color:var(--sub);font-weight:600;margin-top:3px;line-height:1.4}
+.ev .tm{font-size:12px;font-weight:800;color:var(--sub);flex:none;text-align:right}
+.badge{display:inline-block;font-size:11px;font-weight:800;padding:2px 8px;border-radius:9px;margin-top:6px;background:var(--s2);color:var(--sub)}
+.badge.collision{background:var(--hot);color:#fff}
+.badge.nearmiss{background:#ffb547;color:#2a1a00}
+.badge.ok{background:var(--s3);color:var(--sub)}
+.addrow{display:flex;justify-content:center;margin:10px 14px 4px}
+.judge{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.judge button{height:46px;border-radius:14px;border:1px solid var(--line);background:var(--s2);font-size:14px;font-weight:800;cursor:pointer}
+.judge button.on[data-v=collision]{background:var(--hot);border-color:var(--hot);color:#fff}
+.judge button.on[data-v=nearmiss]{background:#ffb547;border-color:#ffb547;color:#2a1a00}
+.judge button.on[data-v=ok]{background:var(--s3);border-color:var(--sub)}
+textarea,input.txt{width:100%;margin-top:10px;border-radius:14px;border:1px solid var(--line);background:var(--s2);color:var(--tx);font:500 14px Inter,"Noto Sans JP",sans-serif;padding:10px 12px}
+textarea{min-height:70px;resize:vertical}
+.hist{margin-top:12px;border-top:1px solid var(--line);padding-top:8px}
+.hist div{font-size:12px;color:var(--sub);padding:4px 0;font-weight:600}
+
+.rows .rw{display:grid;grid-template-columns:14px 1fr 86px 48px;gap:8px;align-items:center;padding:8px 2px;border-bottom:1px solid var(--line);font-size:13px;font-weight:700}
+.rows .rw:last-child{border-bottom:0}
+.rows .rw .s{color:var(--sub);font-size:11px;font-weight:600}
+.rows .rw .r{text-align:right;font-weight:800}
+.warn{color:var(--hot)}
+
+/* 携帯：地図と下の内容の境目を、上下のスワイプで動かす */
+.grab{display:none;justify-content:center;padding:0 0 6px;cursor:ns-resize;touch-action:none}
+.grab i{width:40px;height:5px;border-radius:3px;background:var(--s3)}
+@media (max-width:999px){
+  body.fitmode{overflow:hidden;overscroll-behavior:none}
+  .split{display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidden}
+  .split .pm{position:relative;flex:none}
+  .split .hero{min-height:0}
+  .split .ps{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+  .grab{display:flex}
+}
+.hero.compact .ans,.hero.compact .legend,.hero.compact .mapbtns,.hero.compact .ttl .m{display:none}
+.foot{font-size:11px;color:var(--mute);padding:6px 18px 40px;line-height:1.6}
+.leaflet-container{background:var(--s1);font-family:inherit}
+.leaflet-control-attribution{background:transparent!important;color:var(--mute)!important;font-size:8px!important}
+.leaflet-control-attribution a{color:var(--mute)!important}
+.rec .leaflet-control-attribution{margin-bottom:150px!important}
+.leaflet-tooltip.lb{background:var(--glass);border:1px solid var(--line);color:var(--tx);font-size:11px;font-weight:800;border-radius:8px;padding:1px 6px;box-shadow:none}
+.leaflet-tooltip.lb:before{display:none}
+.bi{background:none;border:0}
+.halo{position:absolute;inset:0;border-radius:50%;background:rgba(255,107,74,.3);animation:pulse 2s infinite}
+@keyframes pulse{0%{transform:scale(.6);opacity:.9}100%{transform:scale(1.6);opacity:0}}
+.toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,10px);background:var(--s3);color:var(--tx);border:1px solid var(--line);padding:12px 16px;border-radius:14px;font-size:13px;opacity:0;transition:all .22s;z-index:1000;max-width:88%;pointer-events:none;white-space:pre-wrap}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.state{min-height:60vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:var(--sub);font-size:13px;font-weight:600;text-align:center;padding:24px}
+.state .spin{width:28px;height:28px;border-radius:50%;border:3px solid var(--s3);border-top-color:var(--acc);animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.state button{border:1px solid var(--line);background:var(--s2);color:var(--tx);border-radius:16px;font-size:13px;font-weight:700;padding:8px 16px;cursor:pointer}
+</style>
+</head>
+<body>
+<div class="app" id="app"></div>
+<div class="toast" id="toast"></div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+'use strict';
+// ───────── 共通 ─────────
+const $ = id => document.getElementById(id);
+const app = $('app');
+const pad = n => String(n).padStart(2, '0');
+const JST = 9 * 3600;
+const clock = s => { const d = new Date((s + JST) * 1000); return `${d.getUTCHours()}:${pad(d.getUTCMinutes())}`; };
+const clockS = s => { const d = new Date((s + JST) * 1000); return `${d.getUTCHours()}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`; };
+const dur = s => { if (s == null || !isFinite(s)) return '--'; s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return h ? `${h}:${pad(m)}:${pad(x)}` : `${m}:${pad(x)}`; };
+const durJ = s => { const m = Math.round(s / 60); return m >= 60 ? `${Math.floor(m / 60)}時間${m % 60 ? m % 60 + '分' : ''}` : `${m}分`; };
+const km = m => (m / 1000).toFixed(m >= 10000 ? 1 : 2);
+const fDist = m => m >= 1000 ? `${(m / 1000).toFixed(2)} km` : `${Math.round(m)} m`;
+const pace = v => v > 0.5 ? dur(500 / v) : '--';
+const WD = ['日', '月', '火', '水', '木', '金', '土'];
+const dateJ = d => { const [y, m, dd] = d.split('-').map(Number); const w = new Date(Date.UTC(y, m - 1, dd)).getUTCDay(); return { y, md: `${m}月${dd}日`, wd: WD[w], m }; };
+const BOAT = { r_1x: '1x', r_2x: '2x', r_2m: '2-', r_2p: '2+', r_4x: '4x', r_4m: '4-', r_4p: '4+', r_8p: '8+' };
+const BOATJ = { r_1x: 'シングル 1x', r_2x: 'ダブルスカル 2x', r_2m: 'ペア 2-', r_2p: '舵手付きペア 2+', r_4x: 'クォドルプル 4x', r_4m: 'フォア 4-', r_4p: '舵手付きフォア 4+', r_8p: 'エイト 8+' };
+const COLORS = ['#35d6c8', '#ff6b4a', '#ffb547', '#a78bfa', '#6ea8ff', '#7ee07e', '#ff8fc7', '#f0e36b'];
+const hav = (a, b, c, d) => { const R = 6371000, r = Math.PI / 180, x = Math.sin((c - a) * r / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin((d - b) * r / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(x)); };
+const bearing = (p, q) => Math.atan2((q.lng - p.lng) * Math.cos(p.lat * Math.PI / 180), q.lat - p.lat) * 180 / Math.PI;
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const toast = m => { const t = $('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2600); };
+const store = { get: k => JSON.parse(localStorage.getItem('rv_' + k) || 'null'), set: (k, v) => localStorage.setItem('rv_' + k, JSON.stringify(v)) };
+const STOPS = [[79, 124, 255], [53, 214, 200], [182, 242, 90], [255, 216, 77], [255, 107, 74]];
+const ramp = r => { r = Math.max(0, Math.min(1, r)); const k = r * 4, i = Math.min(3, Math.floor(k)), f = k - i, a = STOPS[i], b = STOPS[i + 1]; return `rgb(${a.map((x, j) => Math.round(x + (b[j] - x) * f)).join(',')})`; };
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const atJ = iso => { const d = new Date(iso); return isNaN(d) ? esc(iso) : `${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${pad(d.getMinutes())}`; };
+const PLAY = '<path d="M7 4.5v15l13-7.5z" fill="currentColor"/>', PAUSE = '<path d="M6 4h4v16H6zM14 4h4v16h-4z" fill="currentColor"/>';
+
+// ───────── データ（ドライブのログを Apps Script から受け取る。tool/gas/log_upload/Replay.gs） ─────────
+// 受け口はログの自動回収と同じウェブアプリ（lib/config/log_upload_config.dart の autoLogUploadEndpoint）。
+// 手元で試すとき（localhost で開いたときだけ）は ?api= で別の受け口を指せる（tool/review_web/dev_server.mjs）。
+const API_OVERRIDE = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? new URLSearchParams(location.search).get('api') : null;
+const API = API_OVERRIDE || 'https://script.google.com/macros/s/AKfycbzKGzZuo9N9DwTYkx5wpHMMc-VXwybArrdZ1ap-dNFRL6H6MxwKs09tzZWfyZdMt-q5jA/exec';
+// 安全の出来事の検出の決まりを変えたら上げる（一覧の「安全の確認 N件」は同じ版で数えたものだけ使う）。
+const EVENT_ALGO = 1;
+const DATA = { days: [], hazard: null };
+const NOTES = {}; // 出来事のID → { v, memo, hist }
+const LABELS = {}; // 出来事のID → 判定（一覧用。その日を開く前から分かる分）
+async function api(params, body) {
+  const url = API + (params ? '?' + new URLSearchParams(params) : '');
+  // Content-Type を付けない（text/plain）ことで、Apps Script へ事前確認なしに送れる。
+  const r = await fetch(url, body ? { method: 'POST', body: JSON.stringify(body) } : {});
+  if (!r.ok) throw new Error('http ' + r.status);
+  const j = await r.json();
+  if (!j.ok) throw new Error(j.error || 'error');
+  return j;
+}
+// 名前は画面に HTML として差し込むので、記号を落としておく
+const cleanName = s => String(s == null ? '' : s).replace(/[<>&"'`]/g, '');
+async function loadIndex() {
+  const [hz, idx] = await Promise.all([fetch('hazard.json').then(r => { if (!r.ok) throw new Error('hazard'); return r.json(); }), api({ a: 'days' })]);
+  DATA.hazard = hz;
+  DATA.days = idx.days.map(d => {
+    Object.assign(LABELS, d.labels || {});
+    return { date: d.date, full: false, events: d.events,
+      navs: d.records.filter(r => r.kind === 'nav').map(r => ({ who: cleanName(r.who), boatType: r.boatType, dist: r.dist, sec: r.sec, start: r.start })),
+      watches: d.records.filter(r => r.kind === 'watch').map(r => ({ who: cleanName(r.who), start: r.start, sec: r.sec })) };
+  });
+}
+async function loadDay(date) {
+  const day = DATA.days.find(d => d.date === date);
+  if (!day) return null;
+  if (day.full) return day;
+  const j = await api({ a: 'day', d: date });
+  // 位置が短すぎる記録（桟橋での試し起動など）は解析できないので除く
+  day.navs = j.records.filter(r => r.kind === 'nav' && r.pts && r.pts.length >= 30);
+  day.watches = j.records.filter(r => r.kind === 'watch');
+  for (const r of [...day.navs, ...day.watches]) r.who = cleanName(r.who);
+  for (const w of day.watches) w.boats = Object.fromEntries(Object.entries(w.boats || {}).map(([k, v]) => [cleanName(k), v]));
+  for (const [id, n] of Object.entries(j.notes || {})) { NOTES[id] = n; LABELS[id] = n.v; }
+  day.full = true;
+  return day;
+}
+// その日の出来事のIDを受け口に覚えてもらう（一覧の「安全の確認 N件」用）。届かなくても表示は変わらない。
+function rememberEvents(D) {
+  const ids = D.events.filter(e => e.type !== 'shore').map(e => e.id);
+  const prev = D.day.events;
+  if (prev && prev.algo === EVENT_ALGO && prev.ids.join() === ids.join()) return;
+  D.day.events = { algo: EVENT_ALGO, ids };
+  api(null, { action: 'events', date: D.day.date, algo: EVENT_ALGO, ids }).catch(() => {});
+}
+
+// ───────── 解析（アプリの練習の記録と同じ手順を移植。値は lib/config/record_replay_config.dart） ─────────
+const MOVE = 0.5, MIN_WORK = 500 / 240;
+const SR_UT = 24, SR_HR = 28, SR_LEAD = 25, HR_LEAD_SEC = 6, HR_MIN_DUR = 15, HR_MIN_DIST = 60, HR_GAP = 6, HR_SET_REST = 300, HR_MASK = 5;
+const ST_MERGE = 25, ST_MIN_DUR = 60, ST_MIN_DIST = 250, ST_SET_GAP = 240, PIECE_MIN_DUR = 30, PIECE_MIN_DIST = 75, PIECE_GAP = 15, PIECE_SMOOTH = 15;
+const PROFILE = t => /8/.test(t) ? 165 : /4/.test(t) ? 180 : /2/.test(t) ? 195 : 225;
+const KIND = { ut: { n: 'UT', c: '--z-ut', u: '区間' }, at: { n: 'AT', c: '--z-at', u: '区間' }, hr: { n: 'ハイレート', c: '--z-hr', u: '本' }, pc: { n: '区間', c: '--sub', u: '区間' } };
+const GAPJ = { turn: 'ターン', stop: '停止', paddle: '徐行' };
+
+function idxAt(P, t) { let lo = 0, hi = P.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (P[m].t <= t) lo = m; else hi = m - 1; } return lo; }
+function analyze(raw, own, boatType) {
+  const P = [];
+  for (const r of raw) { if (P.length && r[0] <= P[P.length - 1].t) continue; P.push({ t: r[0], lat: r[1], lng: r[2], vr: Math.max(0, r[3] || 0), hd: r[4] || 0, s0: own && r[5] > 0 ? r[5] : null, hb: own ? r[6] : 0 }); }
+  const n = P.length;
+  // 艇速：10秒の中心平均（振り返りなので遅れの出ない中心窓）
+  for (let i = 0, a = 0, b = 0; i < n; i++) { while (P[i].t - P[a].t > 5) a++; while (b + 1 < n && P[b + 1].t - P[i].t <= 5) b++; let s = 0; for (let k = a; k <= b; k++) s += P[k].vr; P[i].v = s / (b - a + 1); }
+  // SR：6秒まで直前の値で埋め、前後4秒の中央値でならす（10〜50、動いている点だけ）
+  let lr = null; for (const p of P) { if (p.s0 != null) { lr = p; p.sc = p.s0; } else if (lr && p.t - lr.t <= 6 && p.v >= MIN_WORK) p.sc = lr.s0; else p.sc = null; }
+  for (let i = 0, a = 0, b = 0; i < n; i++) {
+    while (P[i].t - P[a].t > 4) a++; while (b + 1 < n && P[b + 1].t - P[i].t <= 4) b++;
+    const v = []; for (let k = a; k <= b; k++) { const s = P[k].sc; if (s != null && s >= 10 && s <= 50 && P[k].v >= MOVE) v.push(s); }
+    v.sort((x, y) => x - y); P[i].spm = v.length ? (v.length % 2 ? v[(v.length - 1) / 2] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2) : null;
+  }
+  // 距離の積算
+  P[0].cd = 0; for (let i = 1; i < n; i++) { const dt = Math.min(10, P[i].t - P[i - 1].t), vm = (P[i].v + P[i - 1].v) / 2; P[i].cd = P[i - 1].cd + (vm >= MOVE ? vm * dt : 0); }
+  const an = { P, own, T0: P[0].t, T1: P[n - 1].t, dist: P[n - 1].cd };
+  an.cdAt = t => { const i = idxAt(P, t); if (i >= n - 1) return P[n - 1].cd; const a = P[i], b = P[i + 1]; return a.cd + (b.cd - a.cd) * Math.max(0, Math.min(1, (t - a.t) / (b.t - a.t || 1))); };
+  an.sets = detectSets(an, boatType);
+  an.bouts = an.sets.flatMap(s => s.bouts).sort((x, y) => x.a - y.a);
+  an.inBout = new Array(n).fill(false);
+  const paces = [];
+  for (const b of an.bouts) for (let i = idxAt(P, b.a); i <= idxAt(P, b.b); i++) { an.inBout[i] = true; if (P[i].v > 0.5) paces.push(500 / P[i].v); }
+  paces.sort((x, y) => x - y); const q = p => paces[Math.max(0, Math.min(paces.length - 1, Math.floor(paces.length * p)))];
+  an.pFast = paces.length ? q(.05) : 100; an.pSlow = paces.length ? Math.max(q(.95), q(.05) + 1) : 160;
+  an.ratio = sec => 1 - (sec - an.pFast) / (an.pSlow - an.pFast);
+  // 時間の内訳（ワーク時間＝本・区間の合計、練習時間＝動いていた時間）
+  // 水の上にいた時間：最初の本・区間の前に桟橋（または記録を始めた場所）を離れた時刻から、
+  // 最後の本・区間の後に桟橋（または記録を終えた場所）へ戻った時刻まで。その前後は陸上として内訳に入れない
+  an.water = waterSpan(an);
+  let moving = 0, stopped = 0; for (let i = 1; i < n; i++) { if (P[i].t <= an.water.a || P[i - 1].t >= an.water.b) continue; const dt = Math.min(10, P[i].t - P[i - 1].t); if (P[i].v >= MOVE) moving += dt; else stopped += dt; }
+  const by = { ut: 0, at: 0, hr: 0, pc: 0 }; for (const s of an.sets) by[s.k] += s.rowing;
+  an.ov = { by, rowing: by.ut + by.at + by.hr + by.pc, practice: moving, stopped, record: an.T1 - an.T0, water: an.water.b - an.water.a, land: (an.T1 - an.T0) - (an.water.b - an.water.a) };
+  an.ov.easy = Math.max(0, moving - an.ov.rowing);
+  // 強度ごとの距離・平均速度・平均SR
+  // 速度とSRは、その強度の本・区間の中の点を、遅い側と速い側それぞれ15%ずつ除いて平均する
+  // （漕ぎ出しの加速、止まりかけ、GPSの飛びを外すため）。ペースは平均速度から出す
+  const trim = (xs, w) => { const o = xs.map((x, i) => [x, w[i]]).sort((a, b) => a[0] - b[0]); const W = o.reduce((s, x) => s + x[1], 0); let acc = 0, sx = 0, sw = 0; for (const [x, ww] of o) { const lo = Math.max(acc, W * TRIM), hi = Math.min(acc + ww, W * (1 - TRIM)); if (hi > lo) { sx += x * (hi - lo); sw += hi - lo; } acc += ww; } return sw ? sx / sw : null; };
+  an.kind = {};
+  for (const k of ['ut', 'at', 'hr', 'pc']) {
+    const bs = an.sets.filter(s => s.k === k).flatMap(s => s.bouts); if (!bs.length) continue;
+    const vs = [], vw = [], ss = [], sw = []; let dist = 0;
+    for (const b of bs) { dist += an.cdAt(b.b) - an.cdAt(b.a); for (let i = idxAt(P, b.a) + 1; i < n && P[i - 1].t < b.b; i++) { const dt = Math.min(10, P[i].t - P[i - 1].t); if (P[i].v < MOVE) continue; vs.push(P[i].v); vw.push(dt); if (P[i].spm) { ss.push(P[i].spm); sw.push(dt); } } }
+    const v = trim(vs, vw); an.kind[k] = { dist, v, pace: v ? 500 / v : null, spm: ss.length ? trim(ss, sw) : null };
+  }
+  // 本と本のすき間（ターン・停止・徐行）
+  an.gaps = [];
+  for (let k = 1; k < an.bouts.length; k++) {
+    const a = an.bouts[k - 1].b, b = an.bouts[k].a; if (b - a < 3) continue;
+    an.gaps.push({ a, b, d: b - a, k: gapKind(an, a, b), p: posAt(P, (a + b) / 2) });
+  }
+  an.stats = (a, b) => fin(rstats(an, a, b));
+  an.whole = an.stats(an.T0, an.T1);
+  an.allWork = an.bouts.length ? fin(an.bouts.map(b => b.st.raw).reduce(addS)) : an.whole;
+  return an;
+}
+const DOCK_R = 100;
+const TRIM = 0.15;
+function waterSpan(an) {
+  const P = an.P, s = P[0], e = P[P.length - 1];
+  const moor = (DATA.hazard.mooringAreas || []);
+  const dock = p => moor.some(m => inPoly(p.lat, p.lng, m.points)) || hav(p.lat, p.lng, s.lat, s.lng) < DOCK_R || hav(p.lat, p.lng, e.lat, e.lng) < DOCK_R;
+  // 本・区間が無い記録は、動いていた最初と最後で区切る
+  const fa = an.bouts.length ? an.bouts[0].a : (P.find(p => p.v >= MIN_WORK) || s).t;
+  const lb = an.bouts.length ? an.bouts[an.bouts.length - 1].b : ([...P].reverse().find(p => p.v >= MIN_WORK) || e).t;
+  let a = s.t, b = e.t;
+  for (let i = idxAt(P, fa); i >= 0; i--) if (dock(P[i])) { a = P[Math.min(P.length - 1, i + 1)].t; break; }
+  for (let i = idxAt(P, lb); i < P.length; i++) if (dock(P[i])) { b = P[Math.max(0, i - 1)].t; break; }
+  return { a, b };
+}
+function rstats(an, a, b) {
+  const P = an.P, s = { dur: b - a, dist: an.cdAt(b) - an.cdAt(a), wt: 0, wd: 0, st: 0, srt: 0, srs: 0, str: 0, wds: 0 };
+  for (let k = idxAt(P, a) + 1; k < P.length && P[k - 1].t < b; k++) {
+    let dt = Math.min(P[k].t, b) - Math.max(P[k - 1].t, a); if (dt <= 0) continue; dt = Math.min(dt, 10);
+    const v = P[k].v; if (v < MOVE) s.st += dt;
+    if (v >= MIN_WORK) { s.wt += dt; s.wd += v * dt; if (P[k].spm) { s.srt += dt; s.srs += P[k].spm * dt; s.str += P[k].spm * dt / 60; s.wds += v * dt; } }
+  }
+  return s;
+}
+const addS = (x, y) => { const o = {}; for (const k in x) o[k] = x[k] + y[k]; return o; };
+const fin = s => ({ ...s, raw: s, pace: s.wd > 0 ? s.wt / s.wd * 500 : null, spm: s.srt ? s.srs / s.srt : null, dps: s.str ? s.wds / s.str : null });
+function gapKind(an, a, b) {
+  const P = an.P, p0 = posAt(P, a - 20), p1 = posAt(P, a), q0 = posAt(P, b), q1 = posAt(P, b + 20);
+  if (p0 && p1 && q0 && q1 && hav(p0.lat, p0.lng, p1.lat, p1.lng) > 20 && hav(q0.lat, q0.lng, q1.lat, q1.lng) > 20) { let d = Math.abs(bearing(p0, p1) - bearing(q0, q1)) % 360; if (d > 180) d = 360 - d; if (d >= 120) return 'turn'; }
+  const s = rstats(an, a, b); return s.st / (b - a) >= 0.6 ? 'stop' : 'paddle';
+}
+function detectSets(an, boatType) {
+  const P = an.P, n = P.length;
+  // 1) ハイレートの本
+  const isHigh = i => P[i].spm != null && P[i].spm >= SR_HR && P[i].v >= MIN_WORK;
+  const high = []; let s0 = null, last = null;
+  const close = () => { if (s0 == null) return; let a = s0; while (a > 0 && P[s0].t - P[a - 1].t <= HR_LEAD_SEC && P[a - 1].spm >= SR_LEAD && P[a - 1].v >= MIN_WORK) a--; if (P[last].t - P[a].t >= HR_MIN_DUR && P[last].cd - P[a].cd >= HR_MIN_DIST) high.push({ a: P[a].t, b: P[last].t }); s0 = last = null; };
+  for (let i = 0; i < n; i++) { if (isHigh(i)) { if (s0 == null) s0 = i; last = i; } else if (s0 != null && P[i].t - P[last].t > HR_GAP) close(); }
+  close();
+  const groups = [];
+  for (const b of high) { const g = groups[groups.length - 1]; if (g && b.a - g.bouts[g.bouts.length - 1].b <= HR_SET_REST) g.bouts.push(b); else groups.push({ k: 'hr', bouts: [b] }); }
+  // 2) 残りの時間から、一定のペースで漕いだ区間（UT・AT）
+  const mask = new Array(n).fill(false);
+  for (const g of groups) for (let i = idxAt(P, g.bouts[0].a - HR_MASK); i <= idxAt(P, g.bouts[g.bouts.length - 1].b + HR_MASK); i++) mask[i] = true;
+  const minV = 500 / PROFILE(boatType || '');
+  const sm = new Array(n); for (let i = 0, a = 0, ws = 0, el = 0; i < n; i++) { ws = 0; el = 0; for (let k = i; k > 0; k--) { const dt = P[k].t - P[k - 1].t; if (dt <= 0) continue; if (P[i].t - P[k - 1].t > PIECE_SMOOTH) break; ws += P[k].v * dt; el += dt; } sm[i] = el ? ws / el : P[i].v; }
+  const raw = []; s0 = null; last = null;
+  const close2 = e => { if (s0 == null) return; if (P[e].t - P[s0].t >= PIECE_MIN_DUR && P[e].cd - P[s0].cd >= PIECE_MIN_DIST) raw.push({ a: P[s0].t, b: P[e].t }); s0 = last = null; };
+  for (let i = 0; i < n; i++) { const fast = !mask[i] && (P[i].v > minV || sm[i] > minV); if (fast) { if (s0 == null) s0 = i; last = i; } else if (s0 != null && P[i].t - P[last].t > PIECE_GAP) close2(last); }
+  if (s0 != null) close2(last);
+  const merged = []; for (const r of raw) { const m = merged[merged.length - 1]; if (m && r.a - m.b <= ST_MERGE) m.b = r.b; else merged.push({ ...r }); }
+  const steady = [];
+  for (const r of merged) {
+    if (r.b - r.a < ST_MIN_DUR || an.cdAt(r.b) - an.cdAt(r.a) < ST_MIN_DIST) continue;
+    const sp = fin(rstats(an, r.a, r.b)).spm;
+    const k = sp == null ? (an.own ? 'ut' : 'pc') : sp < SR_UT ? 'ut' : sp < SR_HR ? 'at' : 'hr';
+    const g = steady[steady.length - 1];
+    if (g && g.k === k && r.a - g.bouts[g.bouts.length - 1].b <= ST_SET_GAP) g.bouts.push(r); else steady.push({ k, bouts: [r] });
+  }
+  return [...groups, ...steady].sort((x, y) => x.bouts[0].a - y.bouts[0].a).map((g, si) => {
+    const bouts = g.bouts.map((r, j) => ({ ...r, set: si, j, st: fin(rstats(an, r.a, r.b)) }));
+    const rowing = bouts.reduce((s, b) => s + (b.b - b.a), 0);
+    return { i: si, k: g.k, bouts, a: bouts[0].a, b: bouts[bouts.length - 1].b, rowing, rest: bouts[bouts.length - 1].b - bouts[0].a - rowing, st: fin(bouts.map(b => b.st.raw).reduce(addS)) };
+  });
+}
+// 区間の中の最速（本・区間の中だけで探す）
+function fastest(an, meters) {
+  const P = an.P; let best = null;
+  for (const b of an.bouts) {
+    const i0 = idxAt(P, b.a), i1 = idxAt(P, b.b); let j = i0;
+    for (let i = i0; i <= i1; i++) {
+      while (j <= i1 && P[j].cd - P[i].cd < meters) j++;
+      if (j > i1) break;
+      const r = (P[i].cd + meters - P[j - 1].cd) / ((P[j].cd - P[j - 1].cd) || 1), te = P[j - 1].t + (P[j].t - P[j - 1].t) * r, d = te - P[i].t;
+      if (!best || d < best.d) best = { a: P[i].t, b: te, d };
+    }
+  }
+  return best;
+}
+
+// ───────── その日の組み立て ─────────
+const DAYS = {};
+function buildDay(day) {
+  if (DAYS[day.date]) return DAYS[day.date];
+  const boats = [];
+  const colorOf = {}; let ci = 0;
+  const col = name => colorOf[name] || (colorOf[name] = COLORS[ci++ % COLORS.length]);
+  day.navs.forEach((n, i) => boats.push({ id: 'n' + i, name: n.who, bt: n.boatType, type: BOAT[n.boatType] || '', color: col(n.who), own: true, nav: n, an: analyze(n.pts, true, n.boatType) }));
+  for (const w of day.watches) for (const [alias, pts] of Object.entries(w.boats)) {
+    if (boats.some(b => b.name === alias)) continue;
+    if (pts.length < 120) continue;
+    boats.push({ id: 'r' + alias, name: alias, bt: '', type: '', color: col(alias), own: false, an: analyze(pts, false, '') });
+  }
+  const watchers = day.watches.map(w => ({ name: w.who, obs: w.observer.map(r => ({ t: r[0], lat: r[1], lng: r[2], v: 0 })), bands: w.bands }));
+  if (!boats.length) return DAYS[day.date] = { day, boats, watchers, events: [], empty: true };
+  const t0 = Math.min(...boats.map(b => b.an.T0)), t1 = Math.max(...boats.map(b => b.an.T1));
+  const D = { day, boats, watchers, t0, t1 };
+  D.events = detectEvents(D);
+  rememberEvents(D);
+  return DAYS[day.date] = D;
+}
+
+const posAt = (P, t, gap = 15) => {
+  if (!P.length || t < P[0].t) return null;
+  const lo = idxAt(P, t), a = P[lo], b = P[lo + 1];
+  if (!b) return t - a.t <= gap ? a : null;
+  if (b.t - a.t > gap) return t - a.t <= gap ? a : null;
+  const f = (t - a.t) / (b.t - a.t || 1);
+  return { ...a, lat: a.lat + (b.lat - a.lat) * f, lng: a.lng + (b.lng - a.lng) * f, v: a.v + (b.v - a.v) * f };
+};
+const inPoly = (lat, lng, pts) => { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const a = pts[i], b = pts[j]; if ((a.lng > lng) !== (b.lng > lng) && lat < (b.lat - a.lat) * (lng - a.lng) / (b.lng - a.lng) + a.lat) c = !c; } return c; };
+// 桟橋エリアと港の中（出艇直後・帰艇前後）
+const inPier = (lat, lng) => [...(DATA.hazard.harborAreas || []), ...(DATA.hazard.mooringAreas || [])].some(a => inPoly(lat, lng, a.points));
+// 出艇直後・帰艇前後：その艇が記録を始めた／終えた場所から200m以内で、最初か最後の15分
+const nearLaunch = (b, t, lat, lng) => { const P = b.an.P, a = P[0], z = P[P.length - 1]; return (t - a.t < 900 && hav(lat, lng, a.lat, a.lng) < 200) || (z.t - t < 900 && hav(lat, lng, z.lat, z.lng) < 200); };
+const offWater = (boats, t, lat, lng) => inPier(lat, lng) || boats.some(b => nearLaunch(b, t, lat, lng));
+const placeName = (lat, lng) => {
+  for (const a of DATA.hazard.turningAreas || []) if (inPoly(lat, lng, a.points)) return a.name.replace(/（.*）/, '');
+  for (const a of DATA.hazard.mooringAreas || []) if (inPoly(lat, lng, a.points)) return a.name;
+  if (inPier(lat, lng)) return '港';
+  let best = null, bd = 1e9;
+  for (const o of [...DATA.hazard.obstacles, ...DATA.hazard.dangerZoneBaselines]) for (const p of o.points) { const d = hav(lat, lng, p.lat, p.lng); if (d < bd) { bd = d; best = o.name; } }
+  return bd < 250 ? best + 'の近く' : (lng > 140.212 ? '霞ヶ浦' : '桜川');
+};
+function distToShape(lat, lng, pts, closed) {
+  const k = Math.cos(lat * Math.PI / 180) * 111320, K = 110540;
+  const X = q => (q.lng - lng) * k, Y = q => (q.lat - lat) * K;
+  if (closed && inPoly(lat, lng, pts)) return 0;
+  let best = 1e9; const n = closed ? pts.length : pts.length - 1;
+  for (let i = 0; i < n; i++) { const a = pts[i], c = pts[(i + 1) % pts.length]; const ax = X(a), ay = Y(a), dx = X(c) - ax, dy = Y(c) - ay; const t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / (dx * dx + dy * dy || 1))); best = Math.min(best, Math.hypot(ax + t * dx, ay + t * dy)); }
+  return best;
+}
+function closestToHazard(P, t0, t1, ref) {
+  const shapes = [...DATA.hazard.obstacles.filter(o => o.id === ref || o.bridgeId === ref).map(o => [o.points, true]),
+    ...DATA.hazard.dangerZoneBaselines.filter(o => o.id === ref).map(o => [o.points, o.kind !== 'shore' && o.points.length > 2 && o.kind !== 'bridge'])];
+  if (!shapes.length) return null;
+  let best = null;
+  for (const p of P) { if (p.t < t0 || p.t > t1) continue; for (const [pts, closed] of shapes) { const d = distToShape(p.lat, p.lng, pts, closed); if (!best || d < best.d) best = { d, t: p.t, lat: p.lat, lng: p.lng }; } }
+  return best;
+}
+const CAT_J = { bridgePier: '橋脚', pile: '杭', driftwood: '流木', island: '中州', bridge: '橋', generic: '障害物', shore: '岸' };
+
+function detectEvents(D) {
+  const ev = [];
+  // 1. 艇同士：航跡から計算して10m未満（どちらかが1m/s以上）。桟橋エリア・港の中は数えない
+  const tracks = D.boats.map(b => ({ b, P: b.an.P }));
+  for (let i = 0; i < tracks.length; i++) for (let j = i + 1; j < tracks.length; j++) {
+    let cur = null;
+    for (let t = D.t0; t <= D.t1; t += 1) {
+      const p = posAt(tracks[i].P, t), q = posAt(tracks[j].P, t);
+      if (!p || !q) continue;
+      const d = hav(p.lat, p.lng, q.lat, q.lng);
+      if (d < 10 && Math.max(p.v, q.v) >= 1 && !offWater([tracks[i].b], t, p.lat, p.lng) && !offWater([tracks[j].b], t, q.lat, q.lng)) {
+        if (!cur || t - cur.last > 20) { cur = { type: 'boat', boats: [tracks[i].b, tracks[j].b], min: d, tm: t, p, q, last: t }; ev.push(cur); }
+        else { cur.last = t; if (d < cur.min) { cur.min = d; cur.tm = t; cur.p = p; cur.q = q; } }
+      }
+    }
+  }
+  for (const e of ev) { let dh = Math.abs(e.p.hd - e.q.hd) % 360; if (dh > 180) dh = 360 - dh; e.rel = dh > 120 ? '対向' : dh < 60 ? '同じ向き' : '横切り'; e.t = e.tm; e.lat = (e.p.lat + e.q.lat) / 2; e.lng = (e.p.lng + e.q.lng) / 2; }
+  // アプリが他艇の警告を出した場面
+  for (const b of D.boats) if (b.own) for (const a of b.nav.alerts) if (a[1] === 'other_boat') {
+    const near = ev.find(e => e.type === 'boat' && e.boats.includes(b) && Math.abs(e.t - a[0]) < 60);
+    if (near) { near.appAlert = true; continue; }
+    const p = posAt(b.an.P, a[0]); if (!p || offWater([b], a[0], p.lat, p.lng)) continue;
+    let other = null, od = 1e9; for (const o of D.boats) if (o !== b) { const q = posAt(o.an.P, a[0]); if (q) { const d = hav(p.lat, p.lng, q.lat, q.lng); if (d < od) { od = d; other = o; } } }
+    const dup = ev.find(e => e.type === 'boat' && e.appOnly && e.boats.includes(b) && Math.abs(e.t - a[0]) < 60);
+    if (dup) { dup.min = Math.min(dup.min, od); continue; }
+    if (other && offWater([other], a[0], p.lat, p.lng)) continue;
+    ev.push({ type: 'boat', appOnly: true, appAlert: true, t: a[0], boats: other ? [b, other] : [b], min: od, lat: p.lat, lng: p.lng, rel: '' });
+  }
+  // 2. 障害物（橋は通る場所なので数えない。航跡が区域から3m以内まで近づいた場面だけ）。岸は別の種類
+  for (const b of D.boats) if (b.own) {
+    const seen = {};
+    for (const a of b.nav.alerts) {
+      if (!CAT_J[a[1]] || a[1] === 'bridge') continue;
+      const key = a[1] + (a[4] || ''); if (seen[key] && a[0] - seen[key] < 120) continue; seen[key] = a[0];
+      const p = posAt(b.an.P, a[0]); if (!p) continue;
+      const near = closestToHazard(b.an.P, a[0] - 30, a[0] + 30, a[4]);
+      if (a[1] !== 'shore' && (!near || near.d > 3)) continue;
+      const lat = near ? near.lat : p.lat, lng = near ? near.lng : p.lng; if (offWater([b], a[0], lat, lng)) continue;
+      ev.push({ type: a[1] === 'shore' ? 'shore' : 'obs', t: near ? near.t : a[0], boats: [b], cat: a[1], ref: a[4], dist: near ? near.d : a[3], lat, lng });
+    }
+  }
+  // 3. 急な減速：2m/s以上から5秒以内に0.5m/s以下（記録された速さで見る）
+  for (const b of D.boats) if (b.own) {
+    const P = b.an.P; let lastE = -1e9;
+    for (let i = 0; i < P.length; i++) { if (P[i].vr < 2) continue; for (let j = i + 1; j < P.length && P[j].t - P[i].t <= 5; j++) if (P[j].vr <= 0.5 && P[j].t - lastE > 60 && !offWater([b], P[j].t, P[j].lat, P[j].lng)) { ev.push({ type: 'dec', t: P[j].t, boats: [b], from: P[i].vr, sec: P[j].t - P[i].t, lat: P[j].lat, lng: P[j].lng }); lastE = P[j].t; break; } }
+  }
+  ev.sort((x, y) => x.t - y.t);
+  ev.forEach((e, i) => { e.id = `${D.day.date}_${e.type}_${Math.round(e.t)}`; e.idx = i; e.place = placeName(e.lat, e.lng); });
+  return ev;
+}
+const EV_STYLE = { boat: { c: '--ev-boat', n: '艇同士', ic: '⇄' }, obs: { c: '--ev-obs', n: '障害物', ic: '!' }, dec: { c: '--ev-dec', n: '急な減速', ic: '↓' }, shore: { c: '--ev-shore', n: '岸', ic: '岸' } };
+function evTitle(e) {
+  if (e.type === 'boat' && e.appOnly) return `${e.boats[0].name}　他艇の警告${e.boats[1] ? `（${e.boats[1].name}・${e.min.toFixed(0)}m）` : ''}`;
+  if (e.type === 'boat') return `${e.boats[0].name} ↔ ${e.boats[1].name}　最接近 ${e.min.toFixed(0)}m`;
+  if (e.type === 'obs' || e.type === 'shore') return `${e.boats[0].name}　${CAT_J[e.cat]}に接近`;
+  return `${e.boats[0].name}　急な減速`;
+}
+function evSub(e) {
+  const s = [e.place];
+  if (e.type === 'boat') { if (e.rel) s.push(e.rel); s.push(e.appAlert ? 'アプリの警告あり' : 'アプリの警告なし'); }
+  if (e.type === 'obs' || e.type === 'shore') { if (isFinite(e.dist)) s.push(e.dist <= 0.5 ? '航跡が区域に入っている' : `区域まで ${e.dist.toFixed(1)}m`); }
+  if (e.type === 'dec') s.push(`${e.from.toFixed(1)}m/s → 止まるまで ${e.sec.toFixed(0)}秒`);
+  return s.join(' ・ ');
+}
+const LABEL_J = { collision: '衝突', nearmiss: 'ニアミス', ok: '問題なし' };
+const labelOf = e => LABELS[e.id] || null;
+
+// ───────── 地図（航空写真が既定、危険区域は既定で隠す） ─────────
+let MAP = null, RAF = 0;
+function makeMap(el, opts = {}) {
+  if (MAP) { MAP.remove(); MAP = null; }
+  const m = L.map(el, { zoomControl: false, attributionControl: true, preferCanvas: true });
+  const dark = document.documentElement.dataset.theme === 'dark';
+  const base = L.tileLayer(dark ? 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}' : 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: 16, attribution: 'Esri' });
+  const photo = L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg', { maxZoom: 19, maxNativeZoom: 18, attribution: '国土地理院' });
+  photo.addTo(m);
+  m._base = base; m._photo = photo;
+  const ll = pts => pts.map(p => [p.lat, p.lng]);
+  const hz = L.layerGroup();
+  for (const z of DATA.hazard.dangerZoneBaselines || []) if (z.kind !== 'testZone') L.polyline(ll(z.points), { color: z.kind === 'shore' ? '#cfd6de' : '#ffb547', weight: 1.4, opacity: .7, interactive: false }).addTo(hz);
+  for (const o of DATA.hazard.obstacles || []) if (o.kind !== 'curve') L.polygon(ll(o.points), { color: '#ffb547', weight: 1, opacity: .8, fillOpacity: .25, interactive: false }).addTo(hz);
+  m._hz = hz;
+  return MAP = m;
+}
+const mapButtons = cls => `<div class="mapbtns ${cls || ''}"><button data-mb="hz">危険区域</button><button data-mb="photo" class="on">写真</button><button data-mb="fit">全体</button></div>`;
+function wireMapButtons(root, m, fit) {
+  root.querySelectorAll('[data-mb]').forEach(b => b.onclick = () => {
+    const k = b.dataset.mb;
+    if (k === 'hz') { b.classList.toggle('on'); b.classList.contains('on') ? m._hz.addTo(m) : m._hz.remove(); }
+    if (k === 'photo') { b.classList.toggle('on'); if (b.classList.contains('on')) { m._base.remove(); m._photo.addTo(m); } else { m._photo.remove(); m._base.addTo(m); } }
+    if (k === 'fit') fit();
+  });
+}
+const boatIcon = (color, hd) => L.divIcon({ className: 'bi', iconSize: [26, 26], iconAnchor: [13, 13], html: `<svg width="26" height="26" viewBox="0 0 26 26" style="transform:rotate(${hd || 0}deg)"><path d="M13 2 L20 22 L13 18 L6 22 Z" fill="${color}" stroke="#07090c" stroke-width="1.5" stroke-linejoin="round"/></svg>` });
+const curIcon = hd => L.divIcon({ className: 'bi', iconSize: [30, 30], iconAnchor: [15, 15], html: `<div style="width:30px;height:30px;position:relative"><div class="halo"></div><svg viewBox="-15 -15 30 30" style="position:absolute;inset:0"><g transform="rotate(${hd || 0})"><path d="M0,-13 L6,-3 L-6,-3 Z" fill="#ff6b4a"/><circle r="7" fill="#ff6b4a" stroke="#fff" stroke-width="2.5"/></g></svg></div>` });
+const obsIcon = () => L.divIcon({ className: 'bi', iconSize: [20, 20], iconAnchor: [10, 10], html: `<svg width="20" height="20" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7" fill="#10141a" stroke="#fff" stroke-width="2.5"/><circle cx="10" cy="10" r="2.5" fill="#fff"/></svg>` });
+const pinIcon = (e, sel) => { const c = css(EV_STYLE[e.type].c); const lb = labelOf(e); return L.divIcon({ className: 'bi', iconSize: [30, 30], iconAnchor: [15, 28], html: `<svg width="30" height="30" viewBox="0 0 30 30"><path d="M15 28 C15 28 4 17 4 11 A11 11 0 0 1 26 11 C26 17 15 28 15 28Z" fill="${c}" stroke="${sel ? '#fff' : '#07090c'}" stroke-width="${sel ? 2.5 : 1.5}"/><text x="15" y="15" text-anchor="middle" font-size="11" font-weight="800" fill="#fff" font-family="Inter">${lb === 'collision' ? '✕' : EV_STYLE[e.type].ic}</text></svg>` }); };
+function segs(P, gap = 15) { const out = []; let c = []; for (let i = 0; i < P.length; i++) { if (i && P[i].t - P[i - 1].t > gap) { if (c.length > 1) out.push(c); c = []; } c.push([P[i].lat, P[i].lng]); } if (c.length > 1) out.push(c); return out; }
+const speedSeg = (list, def) => `<div class="speeds num" id="speeds">${list.map(v => `<button data-s="${v}" class="${v === def ? 'on' : ''}">×${v}</button>`).join('')}</div>`;
+const wireSpeeds = set => document.querySelectorAll('#speeds button').forEach(b => b.onclick = () => { set(+b.dataset.s); document.querySelectorAll('#speeds button').forEach(x => x.classList.toggle('on', x === b)); });
+const playBtn = () => `<button class="play" id="play" aria-label="再生"><svg viewBox="0 0 24 24" id="playIco">${PLAY}</svg></button>`;
+
+// ───────── 画面：練習一覧 ─────────
+function viewList() {
+  document.title = '練習の振り返り';
+  const days = [...DATA.days].reverse();
+  let h = `<div class="bar listbar"><div class="t"><b>練習の振り返り</b><span>桜川・霞ヶ浦 ・ 全員の記録</span></div><button class="ibtn" id="theme">◐</button></div><div class="list">`;
+  let lastM = null;
+  for (const d of days) {
+    const j = dateJ(d.date);
+    if (j.m !== lastM) { h += `<div class="month">${j.y}年${j.m}月</div>`; lastM = j.m; }
+    const dist = d.navs.reduce((s, n) => s + (n.dist || 0), 0);
+    const names = [...d.navs.map(n => ({ n: n.who, t: BOAT[n.boatType] || '' })), ...d.watches.map(w => ({ n: w.who, t: '監視' }))];
+    let flag = '';
+    const ev = d.full ? { algo: EVENT_ALGO, ids: buildDay(d).events.filter(e => e.type !== 'shore').map(e => e.id) } : d.events;
+    if (ev && ev.algo === EVENT_ALGO) { const open = ev.ids.filter(id => !LABELS[id]).length; flag = open ? `<span class="flag">安全の確認 ${open}件</span>` : `<span class="flag ok">確認済み</span>`; }
+    const starts = [...d.navs.map(n => n.start), ...d.watches.map(w => w.start)];
+    h += `<a class="dcard" href="#/day/${d.date}">
+      <div class="top"><span class="date">${j.md}</span><span class="wd">（${j.wd}） ${clock(Math.min(...starts))}〜</span>${flag}</div>
+      <div class="stats num"><span><b>${d.navs.length}</b>艇</span><span><b>${km(dist)}</b>km</span><span><b>${d.watches.length}</b>人が監視</span></div>
+      <div class="chips">${names.map(x => `<span class="chip">${x.n}${x.t ? ' · ' + x.t : ''}</span>`).join('')}</div></a>`;
+  }
+  if (!days.length) h += `<div class="state">まだ記録がありません。</div>`;
+  h += `<div class="foot">航行・監視を5分以上した記録が、アプリから自動で届いたものを並べています。</div></div>`;
+  app.innerHTML = h;
+  wireTheme();
+}
+
+// ───────── 画面：その日のまとめ（全艇の動きの再生を最初から出す） ─────────
+function viewDay(date, tab) {
+  const day = DATA.days.find(d => d.date === date); const D = buildDay(day);
+  tab = tab || 'race';
+  const j = dateJ(date);
+  const totalDist = D.boats.reduce((s, b) => s + b.an.dist, 0);
+  const open = D.events.filter(e => e.type !== 'shore' && !labelOf(e)).length;
+  const watchers = D.watchers.map(w => w.name).join('・');
+  app.innerHTML = `<div class="split">
+  <div class="pm">
+    <div class="hero"><div class="map" id="map"></div>
+      <div class="top"><a class="ibtn" href="#/">‹</a><div class="ttl"><div class="d num">${j.y}年${j.md}（${j.wd}）</div><div class="t">全艇の動き</div>
+      <div class="m num">${clock(D.t0)}〜${clock(D.t1)} ・ ${D.boats.length}艇${watchers ? ' ・ 監視 ' + watchers : ''}</div></div>
+      <button class="ibtn" id="theme">◐</button></div>
+      <div class="legend" id="legend">${D.boats.map(b => `<span><i style="background:${b.color}"></i>${b.name}</span>`).join('')}<span><i style="background:#fff;border:2px solid #10141a"></i>監視</span></div>${mapButtons()}</div>
+    <div class="player">${playBtn()}${speedSeg([10, 30, 60, 100, 200], 30)}<div class="clock num"><b id="clk">--</b><span id="sub2"></span></div></div>
+    <div class="tlw"><svg class="tl" id="tl"></svg></div><div class="grab" aria-label="地図の大きさを変える"><i></i></div>
+  </div>
+  <div class="ps">
+    <div class="card"><div class="h"><div class="eyebrow">この時刻</div></div><div class="rows" id="rows"></div></div>
+    <div class="card">
+      <div class="big three" style="margin-top:0">
+        <div class="tile" style="--c:var(--acc)"><div class="k">合計距離</div><div class="v num">${km(totalDist)}<small>km</small></div></div>
+        <div class="tile" style="--c:var(--m-spm)"><div class="k">出た艇</div><div class="v num">${D.boats.length}<small>艇</small></div></div>
+        <div class="tile" style="--c:var(--hot)"><div class="k">安全の確認</div><div class="v num">${open}<small>件</small></div></div>
+      </div>
+    </div>
+    <div class="segwrap"><div class="seg" id="tabs"><button data-t="race" class="${tab === 'race' ? 'on' : ''}">競技</button><button data-t="safety" class="${tab === 'safety' ? 'on' : ''}">安全${open ? `<span class="cnt">${open}</span>` : ''}</button></div></div>
+    <div id="tabBody"></div>
+    <div class="foot">時間軸：艇ごとの細い帯は水の上で動いていた時間、上の色の点は安全の出来事（押すと開きます）、灰色の帯は監視端末の画面が裏にあった時間です。</div>
+  </div></div>`;
+  wireTheme(() => viewDay(date, tab));
+  const m = makeMap('map');
+  const fit = () => m.fitBounds(L.latLngBounds(D.boats.flatMap(b => b.an.P.map(p => [p.lat, p.lng]))), { paddingTopLeft: [20, 90], paddingBottomRight: [20, 50] });
+  fit(); wireMapButtons(app, m, fit);
+  for (const b of D.boats) for (const s of segs(b.an.P)) L.polyline(s, { color: b.color, weight: 2, opacity: .35, interactive: false }).addTo(m);
+  const pinLayer = L.layerGroup().addTo(m);
+  const R = dayReplay(D, m, date);
+  const setTab = t => {
+    tab = t; history.replaceState(null, '', `#/day/${date}/${t}`);
+    app.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+    pinLayer.clearLayers();
+    if (t === 'race') raceTab(D); else safetyTab(D, pinLayer);
+  };
+  app.querySelectorAll('#tabs button').forEach(b => b.onclick = () => setTab(b.dataset.t));
+  setTab(tab);
+}
+function dayReplay(D, m, date) {
+  const objs = D.boats.map(b => ({ b, trail: L.polyline([], { color: b.color, weight: 4 }).addTo(m), mk: L.marker([0, 0], { icon: boatIcon(b.color, 0), zIndexOffset: 500 }).bindTooltip(b.name, { permanent: true, direction: 'right', offset: [10, 0], className: 'lb' }).addTo(m) }));
+  const obs = D.watchers.map(w => ({ w, mk: L.marker([0, 0], { icon: obsIcon() }).bindTooltip('監視 ' + w.name, { permanent: true, direction: 'left', offset: [-10, 0], className: 'lb' }) }));
+  const T0 = D.t0, T1 = D.t1; let now = Math.min(...D.boats.map(b => (b.an.bouts[0] || { a: b.an.T0 }).a)) - 120, playing = false, last = 0, rate = 30;
+  now = Math.max(T0, now);
+  const tl = $('tl'); const evs = D.events.filter(e => e.type !== 'shore');
+  const drawTl = () => {
+    const W = tl.clientWidth || 380, H = 62, y0 = 12, hh = 30, x = t => (t - T0) / (T1 - T0) * W;
+    let g = `<rect x="0" y="${y0}" width="${W}" height="${hh}" rx="9" fill="${css('--s2')}"/>`;
+    for (const w of D.watchers) for (const [a, b] of w.bands) if (b > T0 && a < T1) g += `<rect x="${x(Math.max(a, T0))}" y="${y0}" width="${Math.max(1, x(Math.min(b, T1)) - x(Math.max(a, T0)))}" height="${hh}" fill="${css('--sub')}" opacity=".22"/>`;
+    const n = D.boats.length, lh = Math.min(5, (hh - 8) / n), top = y0 + (hh - lh * n - (n - 1)) / 2;
+    D.boats.forEach((b, k) => { const P = b.an.P; let s = null; const yy = top + k * (lh + 1); const flush = (a, e) => { g += `<rect x="${x(a)}" y="${yy}" width="${Math.max(1, x(e) - x(a))}" height="${lh}" fill="${b.color}" opacity=".9"/>`; };
+      for (let i = 1; i < P.length; i++) { const mv = P[i].v >= MOVE && P[i].t - P[i - 1].t < 30; if (mv && s == null) s = P[i - 1].t; if (!mv && s != null) { flush(s, P[i - 1].t); s = null; } } if (s != null) flush(s, P[P.length - 1].t); });
+    for (const e of evs) g += `<line x1="${x(e.t)}" x2="${x(e.t)}" y1="${y0 - 4}" y2="${y0 + hh}" stroke="${css(EV_STYLE[e.type].c)}" stroke-width="1.5" opacity=".8"/><circle data-e="${e.id}" cx="${x(e.t)}" cy="${y0 - 6}" r="5" fill="${css(EV_STYLE[e.type].c)}" stroke="${css('--bg')}" stroke-width="1.5" style="cursor:pointer"/>`;
+    const step = [900, 1800, 3600].find(s => W / ((T1 - T0) / s) >= 60) || 3600;
+    for (let t = Math.ceil(T0 / step) * step; t <= T1; t += step) g += `<text x="${Math.max(14, Math.min(W - 14, x(t)))}" y="${H - 1}" text-anchor="middle" font-size="11" font-weight="700" fill="${css('--mute')}" font-family="Inter">${clock(t)}</text>`;
+    const cx = x(now); g += `<line x1="${cx}" x2="${cx}" y1="${y0 - 3}" y2="${y0 + hh + 4}" stroke="${css('--hot')}" stroke-width="2.5" stroke-linecap="round"/><circle cx="${cx}" cy="${y0 + hh + 5}" r="4.5" fill="${css('--hot')}"/>`;
+    tl.setAttribute('viewBox', `0 0 ${W} ${H}`); tl.innerHTML = g;
+  };
+  const upd = () => {
+    let rows = '';
+    for (const o of objs) {
+      const p = posAt(o.b.an.P, now);
+      if (!p) { o.mk.setOpacity(0); o.mk.closeTooltip(); o.trail.setLatLngs([]); rows += `<div class="rw"><span class="dot" style="background:${o.b.color};opacity:.4"></span><span>${o.b.name}<div class="s">まだ出ていない／上がった</div></span><span></span><span></span></div>`; continue; }
+      o.mk.setOpacity(1); o.mk.openTooltip(); o.mk.setLatLng([p.lat, p.lng]); o.mk.setIcon(boatIcon(o.b.color, p.hd));
+      o.trail.setLatLngs(o.b.an.P.filter(q => q.t >= now - 180 && q.t <= now).map(q => [q.lat, q.lng]));
+      rows += `<div class="rw"><span class="dot" style="background:${o.b.color}"></span><span>${o.b.name}<div class="s">${placeName(p.lat, p.lng)}</div></span><span class="r num">${p.v >= MOVE ? pace(p.v) + '<span class="s"> /500m</span>' : '<span class="s">停止</span>'}</span><span class="r num" style="color:var(--m-spm)">${p.spm && p.v >= MIN_WORK ? 'SR ' + Math.round(p.spm) : ''}</span></div>`;
+    }
+    for (const o of obs) {
+      const P = o.w.obs; if (!P.length || now < P[0].t || now > P[P.length - 1].t + 600) { o.mk.remove(); continue; }
+      const i = idxAt(P, now), p = posAt(P, now, 3600); o.mk.setLatLng([p.lat, p.lng]); o.mk.addTo(m);
+      const still = now - P[i].t; // 位置は5m動くまで更新されない
+      rows += `<div class="rw"><span class="dot" style="background:var(--tx)"></span><span>監視 ${o.w.name}<div class="s">${placeName(p.lat, p.lng)}</div></span><span class="r" style="grid-column:span 2;color:var(--sub);font-size:11px;font-weight:600">${still > 60 ? `${durJ(still)}、5m以内に留まっている` : '移動中'}</span></div>`;
+    }
+    $('rows').innerHTML = rows;
+    $('clk').textContent = clockS(now);
+    const ne = evs.find(e => Math.abs(e.t - now) < 20);
+    $('sub2').innerHTML = ne ? `<span class="warn">${EV_STYLE[ne.type].n}：${evTitle(ne)}</span>` : '';
+    drawTl();
+  };
+  const seek = ev => { const r = tl.getBoundingClientRect(); now = T0 + Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width)) * (T1 - T0); upd(); };
+  tl.onpointerdown = ev => { if (ev.target.dataset.e) { location.hash = `#/event/${date}/${ev.target.dataset.e}`; return; } seek(ev); tl.setPointerCapture(ev.pointerId); tl.onpointermove = seek; };
+  tl.onpointerup = () => tl.onpointermove = null;
+  const loop = ts => { if (!playing || !app.contains(tl)) return; now += (ts - last) / 1000 * rate; last = ts; if (now >= T1) { now = T1; playing = false; $('playIco').innerHTML = PLAY; } upd(); RAF = requestAnimationFrame(loop); };
+  $('play').onclick = () => { playing = !playing; if (playing && now >= T1) now = T0; $('playIco').innerHTML = playing ? PAUSE : PLAY; last = performance.now(); if (playing) RAF = requestAnimationFrame(loop); };
+  wireSpeeds(v => rate = v);
+  window._redraw = drawTl;
+  setTimeout(upd, 50);
+}
+
+function raceTab(D) {
+  const Z = [['ut', 'UT', '--z-ut'], ['at', 'AT', '--z-at'], ['hr', 'ハイレート', '--z-hr'], ['easy', '徐行', '--z-pd'], ['stopped', '停止', '--z-st']];
+  const zval = (ov, k) => k === 'easy' ? ov.easy + ov.by.pc : k === 'stopped' ? ov.stopped : ov.by[k];
+  let KS = {};
+  const pie = ov => {
+    const tot = ov.practice + ov.stopped || 1, r = 34, C = 2 * Math.PI * r; let acc = 0, arcs = '';
+    for (const [k, , c] of Z) { const v = zval(ov, k); if (v <= 0) continue; const len = v / tot * C; arcs += `<circle r="${r}" cx="44" cy="44" fill="none" stroke="${css(c)}" stroke-width="14" stroke-dasharray="${len} ${C - len}" stroke-dashoffset="${-acc}" transform="rotate(-90 44 44)"/>`; acc += len; }
+    const lg = Z.map(([k, n, c]) => { const v = zval(ov, k), ks = KS[k]; return `<div class="lr num"><i style="background:var(${c})"></i><span>${n}</span><b>${dur(v)}</b><span class="pc">${Math.round(v / tot * 100)}%</span></div>${ks ? `<div class="lr2 num">${km(ks.dist)}<small>km</small> ・ ${dur(ks.pace)}<small>/500m</small> ・ <small>SR</small>${ks.spm ? Math.round(ks.spm) : '--'}</div>` : ''}`; }).join('');
+    return `<div class="mix"><svg width="88" height="88" viewBox="0 0 88 88"><circle r="${r}" cx="44" cy="44" fill="none" stroke="${css('--s2')}" stroke-width="14"/>${arcs}<text x="44" y="43" text-anchor="middle" font-size="17" font-weight="800" fill="${css('--tx')}" font-family="Inter">${Math.round(ov.rowing / tot * 100)}%</text><text x="44" y="58" text-anchor="middle" font-size="9" font-weight="700" fill="${css('--sub')}" font-family="Noto Sans JP">漕いだ時間</text></svg><div class="lg">${lg}<div class="lr num" style="border-top:1px solid var(--line);margin-top:3px;padding-top:4px"><i style="background:transparent;border:1px dashed var(--mute)"></i><span>陸上（含めない）</span><b style="color:var(--sub)">${dur(ov.land)}</b><span class="pc"></span></div></div></div>`;
+  };
+  const maxDist = Math.max(...D.boats.map(b => b.an.dist)) || 1;
+  const zb = ov => { const tot = ov.practice + ov.stopped || 1; return `<div class="zbar">${Z.map(([k, , c]) => zval(ov, k) > 0 ? `<span style="width:${zval(ov, k) / tot * 100}%;background:var(${c})"></span>` : '').join('')}</div>`; };
+  let h = '';
+  for (const b of D.boats) {
+    const an = b.an, ov = an.ov, w = an.allWork; KS = an.kind;
+    const turns = an.gaps.filter(g => g.k === 'turn'), stops = an.gaps.filter(g => g.k === 'stop');
+    h += `<a class="bcard" href="#/boat/${D.day.date}/${encodeURIComponent(b.id)}">
+      <div class="hd"><span class="dot" style="background:${b.color}"></span><span class="nm">${b.name}</span>${b.type ? `<span class="bt">${b.type}</span>` : ''}${b.own ? '' : '<span class="bt">監視端末の記録だけ</span>'}<span class="go">›</span></div>
+      <div class="dbar num"><span class="k">距離</span><div class="tr"><span style="width:${an.dist / maxDist * 100}%;background:${b.color}"></span></div><b>${km(an.dist)}<small> km</small></b></div>
+      ${pie(ov)}
+      <div class="nums num">
+        <div><b>${dur(ov.rowing)}</b><span>漕いだ時間</span></div>
+        <div><b>${dur(ov.practice)}</b><span>練習時間</span></div>
+        <div><b>${dur(w.pace)}</b><span>ave. /500m</span></div>
+      </div>
+      <div class="facts num">
+        <span class="fact">ターン<b>${turns.length}回</b>${turns.length ? ` ・ 平均 <b>${dur(turns.reduce((s, x) => s + x.d, 0) / turns.length)}</b>` : ''}</span>
+        <span class="fact">停止<b>${stops.length}回</b>${stops.length ? ` ・ 計 <b>${dur(stops.reduce((s, x) => s + x.d, 0))}</b>` : ''}</span>
+      </div></a>`;
+  }
+  const tAvg = an => { const t = an.gaps.filter(g => g.k === 'turn'); return t.length ? t.reduce((s, x) => s + x.d, 0) / t.length : null; };
+  const sTot = an => an.gaps.filter(g => g.k === 'stop').reduce((s, x) => s + x.d, 0);
+  const cols = [
+    { k: 'name', n: '艇', f: b => `<span class="dot" style="background:${b.color};width:8px;height:8px;margin-right:5px"></span><b>${b.name}</b>`, s: b => b.name },
+    { k: 'dist', n: '距離km', f: b => km(b.an.dist), s: b => b.an.dist },
+    { k: 'row', n: '漕いだ時間', f: b => `<b>${dur(b.an.ov.rowing)}</b>`, s: b => b.an.ov.rowing },
+    { k: 'ut', n: 'UT', f: b => dur(b.an.ov.by.ut), s: b => b.an.ov.by.ut },
+    { k: 'at', n: 'AT', f: b => dur(b.an.ov.by.at), s: b => b.an.ov.by.at },
+    { k: 'hr', n: 'ハイレート', f: b => dur(b.an.ov.by.hr), s: b => b.an.ov.by.hr },
+    { k: 'pace', n: 'ave./500m', f: b => dur(b.an.allWork.pace), s: b => -(b.an.allWork.pace || 999) },
+    { k: 'spm', n: 'SR', f: b => b.an.allWork.spm ? Math.round(b.an.allWork.spm) : '--', s: b => b.an.allWork.spm || 0 },
+    { k: 'turn', n: 'ターン平均', f: b => dur(tAvg(b.an)), s: b => tAvg(b.an) || 0 },
+    { k: 'stop', n: '停止 計', f: b => dur(sTot(b.an)), s: b => sTot(b.an) },
+  ];
+  let sortK = 'dist', dir = -1;
+  const tbl = () => {
+    const c = cols.find(x => x.k === sortK);
+    const rows = [...D.boats].sort((a, b) => (c.s(a) > c.s(b) ? 1 : -1) * dir);
+    return `<table class="num"><tr>${cols.map(x => `<th data-k="${x.k}" class="${x.k === sortK ? 'on' : ''}">${x.n}${x.k === sortK ? (dir < 0 ? '↓' : '↑') : ''}</th>`).join('')}</tr>
+      ${rows.map(b => `<tr>${cols.map(x => `<td>${x.f(b)}</td>`).join('')}</tr>`).join('')}</table>`;
+  };
+  h += `<div class="card"><div class="eyebrow">艇ごとに比べる</div><div id="cmp" style="overflow-x:auto">${tbl()}</div></div>`;
+  $('tabBody').innerHTML = h;
+  const wire = () => $('cmp').querySelectorAll('th').forEach(th => th.onclick = () => { if (sortK === th.dataset.k) dir = -dir; else { sortK = th.dataset.k; dir = -1; } $('cmp').innerHTML = tbl(); wire(); });
+  wire();
+}
+
+function safetyTab(D, layer) {
+  const f = store.get('filter') || { boat: true, obs: true, dec: true, shore: false };
+  const draw = () => {
+    const list = D.events.filter(e => f[e.type]);
+    layer.clearLayers();
+    for (const e of list) L.marker([e.lat, e.lng], { icon: pinIcon(e), zIndexOffset: 800 }).addTo(layer).on('click', () => location.hash = `#/event/${D.day.date}/${e.id}`);
+    $('evList').innerHTML = list.length ? list.map(e => {
+      const lb = labelOf(e);
+      return `<a class="ev" href="#/event/${D.day.date}/${e.id}" style="--c:var(${EV_STYLE[e.type].c})"><span class="ic">${EV_STYLE[e.type].ic}</span>
+        <span class="bd"><div class="t1">${evTitle(e)}</div><div class="t2">${evSub(e)}</div><span class="badge ${lb || ''}">${lb ? LABEL_J[lb] : '未確認'}</span></span>
+        <span class="tm num">${clock(e.t)}</span></a>`;
+    }).join('') : `<div class="card"><div class="note" style="margin:0">この条件の出来事はありません。</div></div>`;
+  };
+  const counts = k => D.events.filter(e => e.type === k).length;
+  $('tabBody').innerHTML = `<div class="filters">${Object.entries(EV_STYLE).map(([k, s]) => `<button class="fchip ${f[k] ? 'on' : ''}" data-f="${k}" style="--c:var(${s.c})"><i></i>${s.n} ${counts(k)}</button>`).join('')}</div>
+    <div id="evList"></div>
+    <div class="addrow"><button class="pill" id="addPin">＋ 警告が出ていない場所を追加</button></div>
+    <div class="card"><div class="note" style="margin:0">艇同士：航跡から計算して 10m 未満まで近づいた場面と、アプリが他艇の警告を出した場面。<br>障害物：アプリが橋脚・杭・流木・中州の警告を出し、航跡がその区域から 3m 以内まで近づいた場面。<br>急な減速：2m/s 以上から5秒以内にほぼ止まった場面（衝突の手がかり）。<br>岸：数が多いので、最初は隠しています。<br>出艇直後・帰艇前後（桟橋エリア・港の中と、発着した場所から200m以内の最初と最後の15分）の出来事は数えていません。</div></div>`;
+  app.querySelectorAll('.fchip').forEach(c => c.onclick = () => { f[c.dataset.f] = !f[c.dataset.f]; c.classList.toggle('on'); store.set('filter', f); draw(); });
+  $('addPin').onclick = () => toast('地図を長押しした場所と、再生中の時刻でピンを足します（本番）');
+  draw();
+}
+
+// ───────── 画面：艇の詳細（アプリの「練習の記録」と同じ構成） ─────────
+function viewBoat(date, id) {
+  const D = buildDay(DATA.days.find(d => d.date === date)); const b = D.boats.find(x => x.id === id); const an = b.an, P = an.P;
+  const T0 = an.T0, DUR = an.T1 - an.T0, j = dateJ(date);
+  const st0 = new Date((T0 + JST) * 1000);
+  const S = { cur: 0, sel: { a: 0, b: DUR }, set: null, bout: null, view: { a: 0, b: DUR }, rate: 30, playing: false, metric: 'pace', axis: 'time' };
+  const isAll = () => S.sel.a <= 0.5 && S.sel.b >= DUR - 0.5;
+  const abs = r => T0 + r;
+  app.innerHTML = `<div class="split">
+  <div class="pm">
+    <div class="hero rec"><div class="map" id="map"></div>
+      <div class="top"><a class="ibtn" href="#/day/${date}/race">‹</a><div class="ttl"><div class="d num">${j.y}年${j.md}(${j.wd}) ${pad(st0.getUTCHours())}:${pad(st0.getUTCMinutes())}</div><div class="t">${BOATJ[b.bt] || '艇種なし'} ・ ${b.name}</div>
+      <div class="m num">${fDist(an.dist)} ・ ${dur(DUR)} ・ ${an.sets.length}セット</div></div><button class="ibtn" id="theme">◐</button></div>
+      ${mapButtons('side')}
+      <div class="ans" id="ans"></div></div>
+    <div class="player">${playBtn()}${speedSeg([10, 30, 60, 100, 200], 30)}<a class="tlreset" id="tlreset" style="display:none">時間軸を全体に戻す</a></div>
+    <div class="tlw"><svg class="tl" id="tl"></svg></div><div class="grab" aria-label="地図の大きさを変える"><i></i></div>
+  </div>
+  <div class="ps">
+    ${b.own ? '' : `<div class="card" style="margin-bottom:0"><div class="note" style="margin:0">この艇は航行ログが届いていないので、監視端末に届いた位置だけで出しています。SR・DPS はありません。</div></div>`}
+    <div class="setcards" id="setcards"></div>
+    <div class="card" id="selcard"></div>
+    <div class="card"><div class="eyebrow">推移</div>
+      <div class="seg" style="margin-top:10px" id="mseg"><button data-m="pace" style="--mc:var(--m-pace)">/500m</button><button data-m="spm" style="--mc:var(--m-spm)">SR</button><button data-m="dps" style="--mc:var(--m-dps)">DPS</button></div>
+      <div id="chback"></div><svg class="chart" id="chart"></svg>
+      <div class="axisrow"><span>横軸</span><div class="seg sm" id="xseg"><button data-x="time">時間</button><button data-x="dist">距離</button></div></div></div>
+    <div class="card"><div class="eyebrow">各セット</div><div id="settbl"></div></div>
+    <div class="card"><div class="eyebrow">ターン・停止・徐行</div><div id="gaps"></div></div>
+    <div class="card"><div class="eyebrow">この日の最速</div><div class="best" id="best"></div></div>
+    <div class="foot">アプリの「練習の記録」と同じ画面です。時間軸：なぞる＝再生位置、押す＝セット（もう一度でその本）、両端のつまみ＝区間の端。</div>
+  </div></div>`;
+  wireTheme(() => viewBoat(date, id));
+  const m = makeMap('map');
+  const boundsOf = (a, b2) => L.latLngBounds(P.filter(p => p.t >= abs(a) && p.t <= abs(b2)).map(p => [p.lat, p.lng]));
+  const fitSel = () => { const bb = boundsOf(S.sel.a, S.sel.b); if (bb.isValid()) m.fitBounds(bb, { paddingTopLeft: [20, 90], paddingBottomRight: [60, 170], maxZoom: 17 }); };
+  wireMapButtons(app, m, () => { m.fitBounds(boundsOf(0, DUR), { paddingTopLeft: [20, 90], paddingBottomRight: [60, 170] }); });
+  // 航跡（ペースの色。本・区間の外は灰色）
+  const runs = (i0, i1) => { const out = []; let key = null; for (let i = Math.max(1, i0); i <= Math.min(P.length - 1, i1); i++) { if (P[i].t - P[i - 1].t > 15) { key = null; continue; } const v = P[i].v, rest = v < MIN_WORK || !an.inBout[i], q = rest ? -1 : Math.max(0, Math.min(6, Math.round(an.ratio(500 / v) * 6))); if (q !== key) { key = q; out.push({ c: rest ? css('--rest') : ramp(q / 6), pts: [[P[i - 1].lat, P[i - 1].lng]] }); } out[out.length - 1].pts.push([P[i].lat, P[i].lng]); } return out; };
+  for (const r of runs(0, P.length - 1)) L.polyline(r.pts, { color: r.c, weight: 3, opacity: .45, interactive: false }).addTo(m);
+  const selLayer = L.layerGroup().addTo(m);
+  const cur = L.marker([P[0].lat, P[0].lng], { icon: curIcon(0), interactive: false, zIndexOffset: 1000 }).addTo(m);
+  const drawSelMap = () => {
+    selLayer.clearLayers(); const rs = runs(idxAt(P, abs(S.sel.a)), idxAt(P, abs(S.sel.b)) + 1);
+    for (const r of rs) L.polyline(r.pts, { color: document.documentElement.dataset.theme === 'dark' ? '#000' : '#fff', weight: 9, opacity: .55, lineCap: 'round', interactive: false }).addTo(selLayer);
+    for (const r of rs) L.polyline(r.pts, { color: r.c, weight: 5, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(selLayer);
+  };
+  const selStats = () => S.set ? S.set.st : S.bout ? S.bout.st : an.stats(abs(S.sel.a), abs(S.sel.b));
+  // 地図の下端の答え
+  const drawAns = () => {
+    const st = selStats();
+    const crumb = S.set ? `${S.set.i + 1}セット目 ${KIND[S.set.k].n}` : S.bout ? `${S.bout.set + 1}セット目 ${S.bout.j + 1}${KIND[an.sets[S.bout.set].k].u}目` : isAll() ? 'この日の練習' : `選んだ区間 ${dur(S.sel.a)}〜${dur(S.sel.b)}`;
+    let now = '';
+    if (S.playing || S.cur > S.sel.a + 0.5) { const p = posAt(P, abs(S.cur), 30) || P[0]; now = `<div class="nowpill num"><b>${dur(S.cur)}</b>${p.v >= MOVE ? `${pace(p.v)}/500m${p.v >= MIN_WORK && p.spm ? '  SR ' + Math.round(p.spm) : ''}` : '停止中'}</div>`; }
+    $('ans').innerHTML = `${now}<div class="crumb ${S.set || S.bout ? 'set' : ''}">${crumb}</div>
+      <div class="row num"><div><div class="bigp">${dur(st.pace)}</div><div class="lb">ave. /500m</div></div>
+      <div class="sm"><b>${st.spm ? Math.round(st.spm) : '--'}</b><div class="lb">SR</div></div><div class="sm"><b>${st.dps ? st.dps.toFixed(1) : '--'}</b><div class="lb">DPS m</div></div></div>
+      <div class="dd num">${fDist(st.dist)} ・ ${dur(S.set ? S.set.rowing : S.sel.b - S.sel.a)}</div>`;
+  };
+  const drawCur = () => { const p = posAt(P, abs(S.cur), 30); if (p) { cur.setLatLng([p.lat, p.lng]); cur.setIcon(curIcon(p.hd)); } };
+  // 時間軸（アプリの記録画面と同じ描き方）
+  const tl = $('tl');
+  const drawTl = () => {
+    const W = tl.clientWidth || 380, H = 62, y0 = 10, hh = 30, V = S.view, x = r => (r - V.a) / (V.b - V.a) * W;
+    let g = `<defs><clipPath id="tlc"><rect x="0" y="${y0}" width="${W}" height="${hh}" rx="9"/></clipPath></defs><rect x="0" y="${y0}" width="${W}" height="${hh}" rx="9" fill="${css('--s2')}"/><g clip-path="url(#tlc)">`;
+    const i0 = idxAt(P, abs(V.a)), i1 = Math.min(P.length - 1, idxAt(P, abs(V.b)) + 1);
+    const pxStep = Math.max(1, Math.floor((i1 - i0) / (W * 1.5)));
+    for (let i = Math.max(1, i0); i <= i1; i += pxStep) {
+      const x0 = x(P[i - 1].t - T0), x1 = x(P[Math.min(i1, i + pxStep - 1)].t - T0), v = P[i].v; if (v < MOVE) continue; const ww = Math.max(.6, x1 - x0 + .4);
+      if (v < MIN_WORK) g += `<rect x="${x0}" y="${y0 + hh / 2 - 3}" width="${ww}" height="6" fill="${css('--s3')}"/>`;
+      else if (!an.inBout[i]) g += `<rect x="${x0}" y="${y0 + hh / 2 - 5}" width="${ww}" height="10" fill="${css('--s3')}"/>`;
+      else g += `<rect x="${x0}" y="${y0 + 4}" width="${ww}" height="${hh - 8}" fill="${ramp(an.ratio(500 / v))}"/>`;
+    }
+    g += '</g>';
+    for (const s of an.sets) { const a = x(s.a - T0), e = x(s.b - T0); if (e < 0 || a > W) continue; g += `<rect x="${Math.max(0, a)}" y="${y0 + hh + 1}" width="${Math.max(1, Math.min(W, e) - Math.max(0, a))}" height="3" rx="1.5" fill="${css(KIND[s.k].c)}" opacity=".85"/>`; }
+    const sa = x(S.sel.a), sb = x(S.sel.b);
+    g += `<rect x="0" y="${y0}" width="${Math.max(0, sa)}" height="${hh}" fill="${css('--shade')}"/><rect x="${sb}" y="${y0}" width="${Math.max(0, W - sb)}" height="${hh}" fill="${css('--shade')}"/>`;
+    g += `<rect x="${sa}" y="${y0 - 2}" width="${Math.max(2, sb - sa)}" height="${hh + 4}" rx="8" fill="none" stroke="${css('--acc')}" stroke-width="2.5"/>`;
+    for (const [hx, off] of [[sa, -9], [sb, -1]]) g += `<rect x="${hx + off}" y="${y0 - 2}" width="10" height="${hh + 4}" rx="5" fill="${css('--acc')}"/><rect x="${hx + off + 4}" y="${y0 + hh / 2 - 6}" width="2" height="12" rx="1" fill="${css('--acc-ink')}"/>`;
+    const span = V.b - V.a; let step = span > 5400 ? 900 : span > 2400 ? 600 : span > 1200 ? 300 : span > 480 ? 60 : span > 150 ? 30 : 10; while (W / (span / step) < 44) step *= 2;
+    for (let s = Math.ceil(V.a / step) * step; s <= V.b + .1; s += step) g += `<text x="${Math.max(12, Math.min(W - 12, x(s)))}" y="${H - 2}" text-anchor="middle" font-size="11" font-weight="700" fill="${css('--mute')}" font-family="Inter">${step >= 60 ? Math.round(s / 60) + '分' : dur(s)}</text>`;
+    const cx = x(S.cur); if (cx >= -2 && cx <= W + 2) g += `<line x1="${cx}" x2="${cx}" y1="${y0 - 5}" y2="${y0 + hh + 4}" stroke="${css('--hot')}" stroke-width="2.5" stroke-linecap="round"/><circle cx="${cx}" cy="${y0 - 6}" r="4.5" fill="${css('--hot')}"/>`;
+    tl.setAttribute('viewBox', `0 0 ${W} ${H}`); tl.innerHTML = g;
+    $('tlreset').style.display = (S.view.a > 0.5 || S.view.b < DUR - 0.5) ? '' : 'none';
+  };
+  const tAt = ev => { const r = tl.getBoundingClientRect(); return S.view.a + Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width)) * (S.view.b - S.view.a); };
+  const snap = t => { const tol = Math.max(1, 6 * (S.view.b - S.view.a) / (tl.clientWidth || 380)); for (const bt of an.bouts) { if (Math.abs(t - (bt.a - T0)) < tol) return bt.a - T0; if (Math.abs(t - (bt.b - T0)) < tol) return bt.b - T0; } return t; };
+  let drag = null;
+  tl.onpointerdown = ev => {
+    pause(); const r = tl.getBoundingClientRect(), W = r.width, xx = ev.clientX - r.left, xs = (S.sel.a - S.view.a) / (S.view.b - S.view.a) * W, xe = (S.sel.b - S.view.a) / (S.view.b - S.view.a) * W;
+    drag = Math.abs(xx - xs) < 16 && Math.abs(xx - xs) <= Math.abs(xx - xe) ? 'hs' : Math.abs(xx - xe) < 16 ? 'he' : 'pending';
+    drag = { mode: drag, x0: ev.clientX }; tl.setPointerCapture(ev.pointerId);
+  };
+  tl.onpointermove = ev => {
+    if (!drag) return; const t = tAt(ev);
+    if (drag.mode === 'pending' && Math.abs(ev.clientX - drag.x0) > 4) drag.mode = 'scrub';
+    if (drag.mode === 'scrub') { S.cur = t; refresh(false); }
+    if (drag.mode === 'hs') { S.sel = { a: Math.min(snap(t), S.sel.b - 2), b: S.sel.b }; S.set = S.bout = null; S.cur = t; refresh(true, false); }
+    if (drag.mode === 'he') { S.sel = { a: S.sel.a, b: Math.max(snap(t), S.sel.a + 2) }; S.set = S.bout = null; S.cur = t; refresh(true, false); }
+  };
+  tl.onpointerup = ev => {
+    if (!drag) return; const mode = drag.mode; drag = null;
+    if (mode === 'pending') tapTimeline(tAt(ev));
+    if (mode === 'hs' || mode === 'he') select(S.sel);
+  };
+  const setAt = r => an.sets.find(s => abs(r) >= s.a && abs(r) <= s.b), boutAt = r => an.bouts.find(x => abs(r) >= x.a && abs(r) <= x.b);
+  const tapTimeline = r => { const s = setAt(r); S.cur = r; if (!s) return refresh(false); const bt = boutAt(r); if (S.set === s && bt && s.bouts.length > 1) selectBout(bt, r); else selectSet(s, r); };
+  function select(rg, cursorAt) {
+    S.sel = { a: rg.a, b: rg.b };
+    S.set = an.sets.find(s => Math.abs(s.a - T0 - rg.a) < .5 && Math.abs(s.b - T0 - rg.b) < .5) || null;
+    S.bout = S.set ? null : an.bouts.find(x => Math.abs(x.a - T0 - rg.a) < .5 && Math.abs(x.b - T0 - rg.b) < .5) || null;
+    S.cur = cursorAt ?? rg.a; refresh(true, true);
+  }
+  const selectSet = (s, c) => select({ a: s.a - T0, b: s.b - T0 }, c);
+  const selectBout = (x, c) => select({ a: x.a - T0, b: x.b - T0 }, c);
+  const selectAll = () => select({ a: 0, b: DUR });
+  // セットのカード
+  const drawSetCards = () => {
+    const owner = S.set || (S.bout ? an.sets[S.bout.set] : null);
+    $('setcards').innerHTML = `<div class="sc all ${isAll() ? 'on' : ''}" data-s="all">全体</div>` + an.sets.map(s => `<div class="sc ${owner === s ? 'on' : ''}" data-s="${s.i}">
+      <div class="n"><span>${s.i + 1}セット目</span><span style="color:var(${KIND[s.k].c})">${KIND[s.k].n}</span></div>
+      <div class="p num"><small>ave.</small>${dur(s.st.pace)}</div>
+      <div class="s num">${s.k === 'hr' ? `${s.bouts.length}本 ・ ${fDist(s.st.dist)}` : `${dur(s.rowing)} ・ ${fDist(s.st.dist)}`}<br>SR${s.st.spm ? Math.round(s.st.spm) : '--'}</div>
+      <div class="sbar" style="background:${s.st.pace ? ramp(an.ratio(s.st.pace)) : css('--mute')}"></div></div>`).join('');
+    $('setcards').querySelectorAll('.sc').forEach(c => c.onclick = () => c.dataset.s === 'all' ? selectAll() : selectSet(an.sets[+c.dataset.s]));
+  };
+  // 選んだ区間のカード（全体のときは時間の内訳）
+  const drawSelCard = () => {
+    const st = selStats(); let kind = '', name, tag = '', range, note = null;
+    if (S.set) { name = `${S.set.i + 1}セット目`; tag = `<small style="color:var(${KIND[S.set.k].c})">${KIND[S.set.k].n}</small>`; range = `${dur(S.sel.a)} – ${dur(S.sel.b)}${S.set.k === 'hr' ? ` ・ ${S.set.bouts.length}本` : ''}`; }
+    else if (S.bout) { const ps = an.sets[S.bout.set]; kind = `${ps.i + 1}セット目 ・ ${KIND[ps.k].n}`; name = `${S.bout.j + 1}${KIND[ps.k].u}目`; range = `${dur(S.sel.a)} – ${dur(S.sel.b)}`; }
+    else if (isAll()) { name = 'この日の練習'; range = `${dur(0)} – ${dur(DUR)}`; }
+    else { kind = '選択区間'; name = `${dur(S.sel.a)} – ${dur(S.sel.b)}`; range = `長さ ${dur(S.sel.b - S.sel.a)}`; }
+    if (S.set && S.set.rest >= 3) note = S.set.k === 'hr' ? `レスト ${dur(S.set.rest)} を除いた、${S.set.bouts.length}本の平均です` : `ターン・停止 ${dur(S.set.rest)} を除いた平均です`;
+    else if (st.dur - st.wt >= 3) note = `徐行・停止 ${dur(st.dur - st.wt)} を除いた平均です`;
+    let ov = '';
+    if (isAll()) {
+      const o = an.ov, tot = o.practice + o.stopped || 1;
+      const parts = [['UT', o.by.ut, '--z-ut'], ['AT', o.by.at, '--z-at'], ['ハイレート', o.by.hr, '--z-hr'], ...(o.by.pc ? [['区間（SRなし）', o.by.pc, '--sub']] : []), ['徐行', o.easy, '--z-pd'], ['停止', o.stopped, '--z-st']];
+      const sepAt = parts.findIndex(p => p[0] === '徐行');
+      ov = `<div class="ovh num"><div><div class="eyebrow">ワーク時間</div><b>${dur(o.rowing)}</b></div><div style="text-align:right"><div class="eyebrow">練習時間</div><b style="color:var(--sub)">${dur(o.practice)}</b></div></div>
+        <div class="ovbar">${parts.map(p => p[1] > 0 ? `<span style="width:${p[1] / tot * 100}%;background:var(${p[2]})"></span>` : '').join('')}</div>
+        <div style="margin-top:6px">${parts.map((p, k) => `<div class="ovr num ${k === sepAt ? 'sep' : ''}"><i style="background:var(${p[2]})"></i><span>${p[0]}</span><span>${dur(p[1])}</span><span class="pc">${Math.round(p[1] / tot * 100)}%</span></div>`).join('')}</div>
+        <div class="note" style="margin-top:4px">ワーク時間 = 各セットの本・区間の合計（練習の強度で漕いだ時間）。練習時間 = 艇が動いていた時間の合計（徐行を含む）。徐行 = 分速125m（500m 4:00）より遅く動いていた時間。内訳は水の上にいた ${dur(o.water)}（${clock(an.water.a)}〜${clock(an.water.b)}）だけで数え、出艇前・帰艇後の陸上 ${dur(o.land)} は入れていません。記録の長さ ${dur(o.record)}。</div>`;
+    }
+    $('selcard').innerHTML = `${kind ? `<div class="eyebrow">${kind}</div>` : ''}<div class="selname num" style="margin-top:${kind ? 3 : 0}px">${name}${tag}</div><div class="selrange num">${range}</div>
+      <div class="btnrow">${isAll() ? '' : '<button class="pill" id="zoomIn">🔍 時間軸を拡大</button>'}<button class="pill acc" id="share">↑ 結果を共有</button></div>
+      ${note ? `<div class="note">${note}</div>` : ''}${ov}`;
+    if ($('zoomIn')) $('zoomIn').onclick = () => { S.view = { ...S.sel }; drawTl(); };
+    $('share').onclick = () => toast(`共有する文章（例）\n${j.md} ${b.type} ${b.name} ${name}\n平均 ${dur(st.pace)}/500m SR${st.spm ? Math.round(st.spm) : '--'} DPS ${st.dps ? st.dps.toFixed(1) : '--'}m`);
+  };
+  // 推移
+  const chart = $('chart');
+  const chartRanges = () => S.set && S.set.bouts.length > 1 ? S.set.bouts.map(x => ({ a: x.a, b: x.b })) : [{ a: abs(S.sel.a), b: abs(S.sel.b) }];
+  const val = p => S.metric === 'pace' ? (p.v >= MIN_WORK ? 500 / p.v : null) : S.metric === 'spm' ? (p.v >= MIN_WORK ? p.spm : null) : (p.v >= MIN_WORK && p.spm ? p.v * 60 / p.spm : null);
+  const fmtV = v => S.metric === 'pace' ? dur(v) : S.metric === 'spm' ? v.toFixed(0) : v.toFixed(1);
+  let chartMap = null;
+  const drawChart = () => {
+    const W = chart.clientWidth || 380, H = 206, pl = 40, pr = 6, pt = 8, pb = 22, rs = chartRanges(), gapW = rs.length > 1 ? 14 : 0;
+    const len = r => S.axis === 'time' ? r.b - r.a : an.cdAt(r.b) - an.cdAt(r.a);
+    const total = rs.reduce((s, r) => s + len(r), 0) || 1, unit = (W - pl - pr - gapW * (rs.length - 1)) / total;
+    const pts = [], seg = []; let off = pl;
+    rs.forEach((r, k) => { const L0 = off; for (let i = idxAt(P, r.a); i < P.length && P[i].t <= r.b; i++) { if (P[i].t < r.a) continue; const u = S.axis === 'time' ? P[i].t - r.a : P[i].cd - an.cdAt(r.a); pts.push({ x: L0 + u * unit, y: isAll() && !an.inBout[i] ? null : val(P[i]), t: P[i].t, k, core: P[i].t - r.a > 8 && r.b - P[i].t > 8 }); } seg.push({ a: L0, b: L0 + len(r) * unit, r }); off = L0 + len(r) * unit + gapW; });
+    chartMap = { seg, unit };
+    let ys = pts.filter(p => p.y != null && p.core).map(p => p.y); if (ys.length < 10) ys = pts.filter(p => p.y != null).map(p => p.y);
+    if (!ys.length) { chart.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" font-size="12" fill="${css('--sub')}">この区間には漕いでいる時間がありません</text>`; chart.setAttribute('viewBox', `0 0 ${W} ${H}`); return; }
+    ys.sort((a, c) => a - c); const q = p => ys[Math.max(0, Math.min(ys.length - 1, Math.floor(ys.length * p)))];
+    let lo, hi; if (S.metric === 'pace') { lo = q(.02); hi = Math.min(q(.9), lo + 40); lo = Math.floor(lo / 5) * 5; hi = Math.max(lo + 10, Math.ceil(hi / 5) * 5); } else { lo = q(.05); hi = q(.95); const pd = Math.max(.5, (hi - lo) * .15); lo -= pd; hi += pd; }
+    const y = v => { const r = (v - lo) / (hi - lo || 1); return S.metric === 'pace' ? pt + r * (H - pt - pb) : H - pb - r * (H - pt - pb); };
+    const col = css(S.metric === 'pace' ? '--m-pace' : S.metric === 'spm' ? '--m-spm' : '--m-dps');
+    let g = '';
+    for (let i = 0; i <= 4; i++) { const v = lo + (hi - lo) * i / 4; g += `<line x1="${pl}" x2="${W - pr}" y1="${y(v)}" y2="${y(v)}" stroke="${css('--line')}"/><text x="${pl - 5}" y="${y(v) + 3}" text-anchor="end" font-size="10" fill="${css('--mute')}" font-family="Inter">${fmtV(v)}</text>`; }
+    seg.forEach((s, k) => { if (k) g += `<text x="${s.a - gapW / 2}" y="${pt + 12}" text-anchor="middle" font-size="9" fill="${css('--mute')}" writing-mode="tb">レスト</text>`; if (rs.length > 1 && s.b - s.a > 30) g += `<text x="${(s.a + s.b) / 2}" y="${H - 6}" text-anchor="middle" font-size="10" font-weight="700" fill="${css('--mute')}">${k + 1}${KIND[S.set.k].u}目</text>`; });
+    if (rs.length === 1) { const span = len(rs[0]); const step = S.axis === 'time' ? [60, 120, 300, 600, 900, 1800].find(s => span / s <= 6) || 1800 : [100, 250, 500, 1000, 2000].find(s => span / s <= 6) || 2000; for (let u = step; u < span; u += step) g += `<text x="${pl + u * unit}" y="${H - 6}" text-anchor="middle" font-size="10" fill="${css('--mute')}" font-family="Inter">${S.axis === 'time' ? dur(u) : u + 'm'}</text>`; }
+    let path = '', on = false, lk = -1; for (const p of pts) { if (p.y == null || p.k !== lk) on = false; lk = p.k; if (p.y == null) continue; const yy = Math.max(pt, Math.min(H - pb, y(p.y))); path += (on ? 'L' : 'M') + p.x.toFixed(1) + ' ' + yy.toFixed(1); on = true; }
+    const st = selStats(), avg = S.metric === 'pace' ? st.pace : S.metric === 'spm' ? st.spm : st.dps;
+    if (avg) g += `<line x1="${pl}" x2="${W - pr}" y1="${y(avg)}" y2="${y(avg)}" stroke="${col}" stroke-dasharray="4 4" opacity=".7"/><text x="${W - pr}" y="${y(avg) - 4}" text-anchor="end" font-size="11" font-weight="800" fill="${col}" font-family="Inter,Noto Sans JP">平均 ${fmtV(avg)}</text>`;
+    const cs = seg.find(s => abs(S.cur) >= s.r.a && abs(S.cur) <= s.r.b);
+    if (cs) { const cx = cs.a + (S.axis === 'time' ? abs(S.cur) - cs.r.a : an.cdAt(abs(S.cur)) - an.cdAt(cs.r.a)) * unit; g += `<line x1="${cx}" x2="${cx}" y1="${pt}" y2="${H - pb}" stroke="${css('--hot')}" stroke-width="2"/>`; }
+    chart.setAttribute('viewBox', `0 0 ${W} ${H}`); chart.innerHTML = g + `<path d="${path}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round"/>`;
+    $('chback').innerHTML = S.bout && an.sets[S.bout.set].bouts.length > 1 ? `<a class="back" id="backSet">‹ ${S.bout.set + 1}セット目の全体に戻る</a>` : '';
+    if ($('backSet')) $('backSet').onclick = () => selectSet(an.sets[S.bout.set]);
+    app.querySelectorAll('#mseg button').forEach(x => x.classList.toggle('on', x.dataset.m === S.metric));
+    app.querySelectorAll('#xseg button').forEach(x => x.classList.toggle('on', x.dataset.x === S.axis));
+  };
+  chart.onclick = ev => {
+    if (!chartMap) return; const r = chart.getBoundingClientRect(), xx = (ev.clientX - r.left) / r.width * (chart.clientWidth || 380);
+    const s = chartMap.seg.find(s => xx >= s.a - 3 && xx <= s.b + 3); if (!s) return;
+    if (S.set && S.set.bouts.length > 1) { const bt = an.bouts.find(x => x.a === s.r.a); if (bt) return selectBout(bt); }
+    const u = Math.max(0, (xx - s.a) / chartMap.unit); let t;
+    if (S.axis === 'time') t = s.r.a + u; else { const target = an.cdAt(s.r.a) + u; t = s.r.a; for (let i = idxAt(P, s.r.a); i < P.length && P[i].t <= s.r.b; i++) { t = P[i].t; if (P[i].cd >= target) break; } }
+    S.cur = t - T0; refresh(false);
+  };
+  app.querySelectorAll('#mseg button').forEach(x => x.onclick = () => { S.metric = x.dataset.m; drawChart(); });
+  app.querySelectorAll('#xseg button').forEach(x => x.onclick = () => { S.axis = x.dataset.x; drawChart(); });
+  // 各セットの表
+  const drawSetTable = () => {
+    $('settbl').innerHTML = an.sets.length ? `<table class="num"><tr><th></th><th>種類</th><th>平均 /500m</th><th>SR</th><th>DPS</th><th>距離</th><th>漕いだ時間</th></tr>
+      ${an.sets.map(s => `<tr class="click ${S.set === s ? 'on' : ''}" data-s="${s.i}"><td style="color:var(--mute)">${s.i + 1}</td><td style="text-align:left;color:var(${KIND[s.k].c});font-weight:800">${KIND[s.k].n}${s.k === 'hr' ? `<span style="color:var(--mute);font-weight:600"> ${s.bouts.length}本</span>` : ''}</td>
+      <td><span class="dot" style="width:7px;height:7px;margin-right:5px;background:${s.st.pace ? ramp(an.ratio(s.st.pace)) : css('--mute')}"></span><b>${dur(s.st.pace)}</b></td><td>${s.st.spm ? Math.round(s.st.spm) : '--'}</td><td>${s.st.dps ? s.st.dps.toFixed(1) : '--'}</td><td>${s.st.dist >= 1000 ? (s.st.dist / 1000).toFixed(1) + 'k' : Math.round(s.st.dist)}</td><td><b>${dur(s.rowing)}</b></td></tr>`).join('')}</table>`
+      : '<div class="note">一定のペースで漕いだ区間は見つかりませんでした。</div>';
+    $('settbl').querySelectorAll('tr.click').forEach(r => r.onclick = () => { selectSet(an.sets[+r.dataset.s]); toTop(); });
+  };
+  // ターン・停止・徐行（本と本のあいだ）
+  const drawGaps = () => {
+    const by = k => an.gaps.filter(g => g.k === k), sum = a => a.reduce((s, x) => s + x.d, 0);
+    const t = by('turn'), s = by('stop'), p = by('paddle');
+    $('gaps').innerHTML = `<div class="big three">
+      <div class="tile" style="--c:var(--m-dps)"><div class="k">ターン</div><div class="v num">${t.length}<small>回</small></div><div class="k" style="margin-top:3px">平均 ${dur(t.length ? sum(t) / t.length : null)}</div></div>
+      <div class="tile" style="--c:var(--rest)"><div class="k">停止</div><div class="v num">${s.length}<small>回</small></div><div class="k" style="margin-top:3px">計 ${dur(sum(s))}</div></div>
+      <div class="tile" style="--c:var(--z-pd)"><div class="k">徐行</div><div class="v num">${p.length}<small>回</small></div><div class="k" style="margin-top:3px">計 ${dur(sum(p))}</div></div></div>
+      ${an.gaps.length ? `<table class="num"><tr><th>時刻</th><th style="text-align:left">種類</th><th>長さ</th><th style="text-align:left">場所</th></tr>${an.gaps.map((g, k) => `<tr class="click" data-g="${k}"><td>${clock(g.a)}</td><td style="text-align:left"><b>${GAPJ[g.k]}</b></td><td><b>${dur(g.d)}</b></td><td style="text-align:left;font-size:11px">${g.p ? placeName(g.p.lat, g.p.lng) : ''}</td></tr>`).join('')}</table>` : ''}
+      <div class="note">本・区間と次の本・区間のあいだの時間です。向きが120°以上変わった＝ターン、6割以上止まっていた＝停止、それ以外＝徐行（アプリの記録と同じ分け方）。押すと地図と時間軸でその場面を選びます。</div>`;
+    $('gaps').querySelectorAll('tr.click').forEach(r => r.onclick = () => { const g = an.gaps[+r.dataset.g]; select({ a: g.a - T0, b: g.b - T0 }); toTop(); });
+  };
+  const drawBest = () => {
+    $('best').innerHTML = [500, 1000, 2000].map(mm => { const f = fastest(an, mm); return `<div class="bx ${f ? '' : 'off'}" data-a="${f ? f.a : ''}" data-b="${f ? f.b : ''}"><div class="k">最速 ${mm}m</div><div class="v num">${f ? dur(f.d) : '--'}</div><div class="s num">${f ? dur(f.d * 500 / mm) + ' /500m' : '対象なし'}</div></div>`; }).join('');
+    $('best').querySelectorAll('.bx:not(.off)').forEach(x => x.onclick = () => { select({ a: +x.dataset.a - T0, b: +x.dataset.b - T0 }); toTop(); });
+  };
+  function refresh(selChanged, fit) {
+    drawAns(); drawCur(); drawTl();
+    if (selChanged) { drawSelMap(); drawSetCards(); drawSelCard(); drawSetTable(); if (fit) fitSel(); }
+    drawChart();
+  }
+  // 再生
+  let last = 0;
+  function pause() { S.playing = false; $('playIco').innerHTML = PLAY; }
+  const loop = ts => { if (!S.playing || !app.contains(tl)) return; S.cur += (ts - last) / 1000 * S.rate; last = ts; if (S.cur >= S.sel.b) { S.cur = S.sel.b; pause(); } refresh(false); RAF = requestAnimationFrame(loop); };
+  $('play').onclick = () => { if (S.playing) return pause(); if (S.cur >= S.sel.b - .5) S.cur = S.sel.a; S.playing = true; $('playIco').innerHTML = PAUSE; last = performance.now(); RAF = requestAnimationFrame(loop); };
+  wireSpeeds(v => S.rate = v);
+  $('tlreset').onclick = () => { S.view = { a: 0, b: DUR }; drawTl(); };
+  drawGaps(); drawBest();
+  window._redraw = () => { drawTl(); drawChart(); };
+  setTimeout(() => { m.invalidateSize(); refresh(true, true); }, 30);
+}
+
+// ───────── 画面：出来事の詳細 ─────────
+function viewEvent(date, id) {
+  const D = buildDay(DATA.days.find(d => d.date === date)); const e = D.events.find(x => x.id === id) || D.events[+id];
+  if (!e) { viewState(`この出来事は見つかりませんでした。<br><a href="#/day/${date}/safety">その日の安全の確認へ</a>`); return; }
+  const idx = e.id;
+  const st = EV_STYLE[e.type];
+  const saved = NOTES[e.id] || {};
+  const me = store.get('me') || '';
+  const T0 = e.t - 60, T1 = e.t + 30;
+  app.innerHTML = `<div class="split">
+  <div class="pm">
+    <div class="hero"><div class="map" id="map"></div>
+      <div class="top"><a class="ibtn" href="#/day/${date}/safety">‹</a><div class="ttl"><div class="d num">${dateJ(date).md} ${clockS(e.t)} ・ ${st.n}</div><div class="t">${evTitle(e)}</div><div class="m">${evSub(e)}</div></div><button class="ibtn" id="theme">◐</button></div>
+      ${mapButtons()}</div>
+    <div class="player">${playBtn()}${speedSeg([1, 2, 5], 2)}<div class="clock num"><b id="clk">--</b><span id="rel">--</span></div></div>
+    <div class="tlw"><svg class="tl" id="tl"></svg></div><div class="grab" aria-label="地図の大きさを変える"><i></i></div>
+  </div>
+  <div class="ps">
+    <div class="card"><div class="eyebrow">${e.type === 'boat' && e.boats.length > 1 ? '2艇の距離' : '速さ'}</div><svg class="chart small" id="chart"></svg></div>
+    <div class="card"><div class="eyebrow">この出来事の判定</div>
+      <div class="judge">${Object.entries(LABEL_J).map(([k, v]) => `<button data-v="${k}" class="${saved.v === k ? 'on' : ''}">${v}</button>`).join('')}</div>
+      <input class="txt" id="me" placeholder="名前（判定と一緒に残ります）" value="${esc(me)}">
+      <textarea id="memo" placeholder="メモ（何があったか、気づいたこと）">${esc(saved.memo)}</textarea>
+      <div style="display:flex;justify-content:flex-end;margin-top:10px"><button class="pill acc" id="save">保存</button></div>
+      <div class="hist" id="hist">${(saved.hist || []).map(h => `<div>${atJ(h.at)} ${esc(h.who) || '名前なし'}：${LABEL_J[h.v] || '判定なし'}${h.memo ? '「' + esc(h.memo) + '」' : ''}</div>`).join('') || '<div>まだ誰も判定していません。</div>'}</div>
+    </div>
+    <div class="foot">判定は部員なら誰でも付けられ、あとから付け替えられます。履歴はすべて残ります。</div>
+  </div></div>`;
+  wireTheme(() => viewEvent(date, idx));
+  const m = makeMap('map');
+  m.setView([e.lat, e.lng], 18);
+  wireMapButtons(app, m, () => m.setView([e.lat, e.lng], 18));
+  L.marker([e.lat, e.lng], { icon: pinIcon(e, true), zIndexOffset: -100 }).addTo(m);
+  const boats = e.type === 'boat' ? e.boats : [e.boats[0], ...D.boats.filter(o => o !== e.boats[0] && (() => { const p = posAt(o.an.P, e.t), q = posAt(e.boats[0].an.P, e.t); return p && q && hav(p.lat, p.lng, q.lat, q.lng) < 150; })())];
+  const objs = boats.map(b => {
+    const P = b.an.P.filter(p => p.t >= T0 - 5 && p.t <= T1 + 5);
+    L.polyline(P.map(p => [p.lat, p.lng]), { color: b.color, weight: 2, opacity: .45 }).addTo(m);
+    return { b, P, trail: L.polyline([], { color: b.color, weight: 4 }).addTo(m), mk: L.marker([e.lat, e.lng], { icon: boatIcon(b.color, 0) }).bindTooltip(b.name, { permanent: true, direction: 'right', offset: [10, 0], className: 'lb' }).addTo(m) };
+  });
+  const w = D.watchers[0]; let om = null;
+  if (w && w.obs.length) om = L.marker([0, 0], { icon: obsIcon() }).bindTooltip('監視 ' + w.name, { direction: 'right', offset: [10, 0], className: 'lb' });
+  let now = e.t - 20, playing = false, last = 0, rate = 2;
+  const series = [];
+  for (let t = T0; t <= T1; t++) {
+    if (e.type === 'boat' && boats.length > 1) { const p = posAt(boats[0].an.P, t), q = posAt(boats[1].an.P, t); series.push({ t, y: p && q ? hav(p.lat, p.lng, q.lat, q.lng) : null }); }
+    else { const p = posAt(boats[0].an.P, t); series.push({ t, y: p ? p.vr : null }); }
+  }
+  const tl = $('tl'), sv = $('chart');
+  const drawTl = () => {
+    const W = tl.clientWidth || 380, H = 62, y0 = 12, hh = 30, x = t => (t - T0) / (T1 - T0) * W;
+    let g = `<rect x="0" y="${y0}" width="${W}" height="${hh}" rx="9" fill="${css('--s2')}"/><rect x="${x(e.t) - 2}" y="${y0}" width="4" height="${hh}" fill="${css(st.c)}"/>`;
+    for (let t = Math.ceil(T0 / 15) * 15; t <= T1; t += 15) { const d = t - e.t; g += `<text x="${Math.max(10, Math.min(W - 10, x(t)))}" y="${H - 2}" text-anchor="middle" font-size="11" font-weight="700" fill="${css('--mute')}" font-family="Inter">${d === 0 ? '0' : (d > 0 ? '+' : '') + d + '秒'}</text>`; }
+    const cx = x(now); g += `<line x1="${cx}" x2="${cx}" y1="${y0 - 5}" y2="${y0 + hh + 4}" stroke="${css('--hot')}" stroke-width="2.5" stroke-linecap="round"/><circle cx="${cx}" cy="${y0 - 6}" r="4.5" fill="${css('--hot')}"/>`;
+    tl.setAttribute('viewBox', `0 0 ${W} ${H}`); tl.innerHTML = g;
+  };
+  const drawSeries = () => {
+    const W = sv.clientWidth || 380, H = 150, pl = 34, pr = 6, pt = 8, pb = 18;
+    const ys = series.map(s => s.y).filter(v => v != null); if (!ys.length) return;
+    const hi = Math.max(...ys) * 1.1 || 1, x = t => pl + (t - T0) / (T1 - T0) * (W - pl - pr), y = v => H - pb - v / hi * (H - pt - pb);
+    let p = '', on = false; for (const s of series) { if (s.y == null) { on = false; continue; } p += (on ? 'L' : 'M') + x(s.t).toFixed(1) + ' ' + y(s.y).toFixed(1); on = true; }
+    let g = '';
+    for (let i = 0; i <= 3; i++) { const v = hi * i / 3; g += `<line x1="${pl}" x2="${W - pr}" y1="${y(v)}" y2="${y(v)}" stroke="${css('--line')}"/><text x="${pl - 4}" y="${y(v) + 3}" text-anchor="end" font-size="10" fill="${css('--mute')}" font-family="Inter">${v.toFixed(e.type === 'boat' ? 0 : 1)}${e.type === 'boat' ? 'm' : ''}</text>`; }
+    if (e.type === 'boat' && hi > 10) g += `<line x1="${pl}" x2="${W - pr}" y1="${y(10)}" y2="${y(10)}" stroke="${css('--hot')}" stroke-dasharray="4 4" opacity=".7"/><text x="${W - pr}" y="${y(10) - 3}" text-anchor="end" font-size="10" fill="${css('--hot')}">10m</text>`;
+    const cur = series.find(s => s.t >= now);
+    g += `<line x1="${x(now)}" x2="${x(now)}" y1="${pt}" y2="${H - pb}" stroke="${css('--hot')}" stroke-width="2"/>`;
+    if (cur && cur.y != null) g += `<circle cx="${x(now)}" cy="${y(cur.y)}" r="4" fill="${css('--tx')}"/><text x="${x(now) + 6}" y="${y(cur.y) - 6}" font-size="11" font-weight="800" fill="${css('--tx')}" font-family="Inter">${cur.y.toFixed(e.type === 'boat' ? 0 : 1)}${e.type === 'boat' ? 'm' : 'm/s'}</text>`;
+    sv.setAttribute('viewBox', `0 0 ${W} ${H}`); sv.innerHTML = g + `<path d="${p}" fill="none" stroke="${css(st.c)}" stroke-width="2"/>`;
+  };
+  const upd = () => {
+    for (const o of objs) { const p = posAt(o.b.an.P, now); if (!p) { o.mk.setOpacity(0); continue; } o.mk.setOpacity(1); o.mk.setLatLng([p.lat, p.lng]); o.mk.setIcon(boatIcon(o.b.color, p.hd)); o.trail.setLatLngs(o.P.filter(q => q.t >= now - 20 && q.t <= now).map(q => [q.lat, q.lng]).concat([[p.lat, p.lng]])); }
+    if (om) { const p = posAt(w.obs, now, 3600); if (p && hav(p.lat, p.lng, e.lat, e.lng) < 1500) { om.setLatLng([p.lat, p.lng]); om.addTo(m); } else om.remove(); }
+    $('clk').textContent = clockS(now);
+    const d = now - e.t; $('rel').textContent = Math.abs(d) < .5 ? 'この瞬間' : d < 0 ? `${Math.round(-d)}秒前` : `${Math.round(d)}秒後`;
+    drawTl(); drawSeries();
+  };
+  const seek = ev => { const r = tl.getBoundingClientRect(); now = T0 + Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width)) * (T1 - T0); upd(); };
+  tl.onpointerdown = ev => { seek(ev); tl.setPointerCapture(ev.pointerId); tl.onpointermove = seek; };
+  tl.onpointerup = () => tl.onpointermove = null;
+  const loop = ts => { if (!playing || !app.contains(tl)) return; now += (ts - last) / 1000 * rate; last = ts; if (now >= T1) { now = T1; playing = false; $('playIco').innerHTML = PLAY; } upd(); RAF = requestAnimationFrame(loop); };
+  $('play').onclick = () => { playing = !playing; if (playing && now >= T1) now = T0; $('playIco').innerHTML = playing ? PAUSE : PLAY; last = performance.now(); if (playing) RAF = requestAnimationFrame(loop); };
+  wireSpeeds(v => rate = v);
+  let pick = saved.v || null;
+  app.querySelectorAll('.judge button').forEach(b => b.onclick = () => { pick = pick === b.dataset.v ? null : b.dataset.v; app.querySelectorAll('.judge button').forEach(x => x.classList.toggle('on', x.dataset.v === pick)); });
+  $('save').onclick = async () => {
+    const who = $('me').value.trim(); store.set('me', who);
+    const btn = $('save'); btn.disabled = true; btn.textContent = '保存中…';
+    try {
+      const j = await api(null, { action: 'annotate', date, eventId: e.id, label: pick || '', memo: $('memo').value.trim(), who });
+      NOTES[e.id] = j.note; LABELS[e.id] = j.note.v || null;
+      toast('保存しました'); viewEvent(date, idx);
+    } catch (err) {
+      btn.disabled = false; btn.textContent = '保存';
+      toast('保存できませんでした。電波のよいところでもう一度押してください。');
+    }
+  };
+  window._redraw = () => { drawTl(); drawSeries(); };
+  setTimeout(upd, 50);
+}
+
+// ───────── 切り替え ─────────
+function wireTheme(redraw) {
+  const b = $('theme'); if (!b) return;
+  b.onclick = () => { const r = document.documentElement; r.dataset.theme = r.dataset.theme === 'dark' ? 'light' : 'dark'; store.set('theme', r.dataset.theme); if (redraw) { redraw(); setupResize(); } else route(); };
+}
+const toTop = () => { window.scrollTo({ top: 0, behavior: 'smooth' }); const ps = app.querySelector('.ps'); if (ps) ps.scrollTo({ top: 0, behavior: 'smooth' }); };
+// 携帯：上から下へのスワイプで地図（と倍率・時間軸）を全画面まで広げ、下から上へで小さくして下の内容を広げる
+let RS = null;
+function setupResize() {
+  const pm = app.querySelector('.split .pm'), ps = app.querySelector('.split .ps'), hero = pm && pm.querySelector('.hero');
+  const mobile = innerWidth < 1000;
+  document.body.classList.toggle('fitmode', !!pm && mobile);
+  if (!pm || !mobile) { if (hero) { hero.style.height = ''; hero.classList.remove('compact'); } RS = null; return; }
+  hero.style.height = ''; hero.classList.remove('compact');
+  const MIN = 96;
+  RS = { pm, ps, hero, h: hero.getBoundingClientRect().height, raf: 0 };
+  RS.max = () => innerHeight - (pm.getBoundingClientRect().height - hero.getBoundingClientRect().height);
+  RS.apply = () => {
+    RS.h = Math.max(MIN, Math.min(RS.max(), RS.h)); hero.style.height = RS.h + 'px'; hero.classList.toggle('compact', RS.h < 230);
+    if (!RS.raf) RS.raf = requestAnimationFrame(() => { RS.raf = 0; if (MAP) MAP.invalidateSize({ pan: false }); });
+  };
+  RS.min = MIN;
+  RS.move = dy => { // dy>0：指が下へ（地図を広げる）、dy<0：指が上へ（地図を小さく）
+    if (dy > 0) { if (RS.ps.scrollTop > 0 || RS.h >= RS.max()) return false; }
+    else if (dy < 0) { if (RS.h <= RS.min) return false; }
+    else return false;
+    RS.h += dy; RS.apply(); return true;
+  };
+}
+{
+  let ly = null, onGrab = false;
+  const skip = t => (t.closest('.hero .map') && !t.closest('.grab')) || t.closest('.tlw') || t.closest('.setcards') || t.closest('#cmp');
+  app.addEventListener('touchstart', e => { if (!RS || skip(e.target)) { ly = null; return; } ly = e.touches[0].clientY; onGrab = !!e.target.closest('.grab, .pm'); }, { passive: true });
+  app.addEventListener('touchmove', e => {
+    if (!RS || ly == null) return; const y = e.touches[0].clientY, dy = y - ly; ly = y;
+    if (RS.move(dy)) e.preventDefault(); else if (onGrab) e.preventDefault();
+  }, { passive: false });
+  app.addEventListener('touchend', () => { ly = null; });
+  app.addEventListener('wheel', e => { if (!RS || e.target.closest('.hero .map')) return; if (RS.move(-e.deltaY)) e.preventDefault(); }, { passive: false });
+  // マウスでつまみを引く
+  let gy = null;
+  app.addEventListener('pointerdown', e => { if (RS && e.pointerType === 'mouse' && e.target.closest('.grab')) { gy = e.clientY; e.target.setPointerCapture(e.pointerId); } });
+  app.addEventListener('pointermove', e => { if (gy == null || !RS) return; const dy = e.clientY - gy; gy = e.clientY; if (dy > 0 && RS.ps.scrollTop > 0) RS.ps.scrollTop = 0; RS.h += dy; RS.apply(); });
+  app.addEventListener('pointerup', () => { gy = null; });
+}
+function viewState(html, retry) {
+  if (MAP) { MAP.remove(); MAP = null; }
+  app.innerHTML = `<div class="bar listbar"><a class="ibtn" href="#/">‹</a><div class="t"><b>練習の振り返り</b></div></div><div class="state">${html}${retry ? '<button id="retry">もう一度読み込む</button>' : ''}</div>`;
+  if (retry) $('retry').onclick = retry;
+}
+let ROUTE = 0;
+async function route() {
+  cancelAnimationFrame(RAF); window._redraw = null;
+  const my = ++ROUTE;
+  const p = (location.hash || '#/').slice(2).split('/');
+  window.scrollTo(0, 0);
+  try {
+    if (!DATA.hazard) { viewState('<div class="spin"></div>記録の一覧を読み込んでいます'); await loadIndex(); }
+    if (p[0] === 'day' || p[0] === 'replay' || p[0] === 'boat' || p[0] === 'event') {
+      const day = DATA.days.find(d => d.date === p[1]);
+      if (!day) { viewState('この日の記録は見つかりませんでした。'); return; }
+      if (!day.full) { viewState(`<div class="spin"></div>${dateJ(p[1]).md}の記録を読み込んでいます<br><span style="font-size:11px;color:var(--mute)">数秒かかります</span>`); await loadDay(p[1]); }
+      if (my !== ROUTE) return;
+      if (buildDay(day).empty) { viewState('この日は、再生できる航跡がありません。'); return; }
+    }
+    if (my !== ROUTE) return;
+    if (p[0] === 'day' || p[0] === 'replay') viewDay(p[1], p[2]);
+    else if (p[0] === 'boat') { const D = buildDay(DATA.days.find(d => d.date === p[1])); const id = decodeURIComponent(p[2]); if (D.boats.some(x => x.id === id)) viewBoat(p[1], id); else viewState('この艇の記録は見つかりませんでした。'); }
+    else if (p[0] === 'event') viewEvent(p[1], decodeURIComponent(p[2]));
+    else { if (MAP) { MAP.remove(); MAP = null; } viewList(); }
+    setupResize();
+  } catch (err) {
+    console.error(err);
+    if (my === ROUTE) viewState('記録を読み込めませんでした。電波のよいところでもう一度試してください。', route);
+  }
+}
+let rsz = 0;
+window.addEventListener('resize', () => { clearTimeout(rsz); rsz = setTimeout(() => { const keep = RS && RS.h; setupResize(); if (RS && keep) { RS.h = keep; RS.apply(); } if (MAP) MAP.invalidateSize(); if (window._redraw) window._redraw(); }, 150); });
+document.documentElement.dataset.theme = store.get('theme') || 'dark';
+window.addEventListener('hashchange', route);
+route();
+</script>
+</body>
+</html>

@@ -5,6 +5,26 @@
   "database": {
     "rules": "database.rules.json"
   },
+  "hosting": {
+    "public": "review_web",
+    "predeploy": [
+      "node tool/review_web/build_hazard.mjs"
+    ],
+    "ignore": [
+      "**/.*"
+    ],
+    "headers": [
+      {
+        "source": "**/*.@(html|json)",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
+      }
+    ]
+  },
   "flutter": {
     "platforms": {
       "android": {
