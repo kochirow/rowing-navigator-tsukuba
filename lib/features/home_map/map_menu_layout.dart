@@ -16,6 +16,7 @@ import '../../types/home_phase.dart';
 enum MapMenuItemId {
   display,
   practiceRecords,
+  practiceReview,
   workout,
   practiceLog,
   addHazard,
@@ -56,6 +57,8 @@ List<MapMenuSlot> mapMenuLayout(HomePhase phase,
     // 過去の記録を読む場面がなく、ワークアウトは地図右のボタンが入口。
     if (onLand) ...[
       MapMenuSlot(MapMenuItemId.practiceRecords, s(mapMenuSectionPractice)),
+      // 自動回収したログで、全艇の動きと安全の出来事を見る(Webページ)。
+      MapMenuSlot(MapMenuItemId.practiceReview, s(mapMenuSectionPractice)),
       MapMenuSlot(MapMenuItemId.workout, s(mapMenuSectionPractice)),
       MapMenuSlot(MapMenuItemId.practiceLog, s(mapMenuSectionPractice)),
     ],
