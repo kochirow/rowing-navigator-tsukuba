@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../../../theme/app_theme.dart';
 
+// 項目の中身のうち、ホーム画面の外で作るもの(home_map_screen.dart の import を増やさないため)。
+export 'practice_review_menu_action.dart';
+
 /// マップの操作メニュー1項目。
 class MapMenuAction {
   final IconData icon;

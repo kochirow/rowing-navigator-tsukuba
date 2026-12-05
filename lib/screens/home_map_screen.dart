@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:geolocator/geolocator.dart';
 /* spellchecker: disable */
@@ -17,7 +16,6 @@ import 'package:rowing_navigator/features/home_map/widgets/navigation_safety_set
 import '../config/coach_config.dart';
 import '../config/map_style_config.dart';
 import '../config/navigator_config.dart';
-import '../config/practice_review_config.dart';
 import '../features/home_map/widgets/boat_list_panel.dart';
 import '../features/home_map/widgets/boat_status_card.dart';
 import '../features/home_map/widgets/practice_log_status.dart';
@@ -651,25 +649,9 @@ class HomeMapScreen extends HookConsumerWidget {
             await pendingLogs.refresh();
           },
         ),
-        // 自動回収したログを Web ページで見る。アプリ内のブラウザで開き、閉じれば地図へ戻る。
-        MapMenuItemId.practiceReview: MapMenuAction(
-          icon: Icons.slow_motion_video_outlined,
-          title: '練習の振り返り',
-          subtitle: '全員の動きの再生・競技の数字・安全の確認',
-          section: sectionOf[MapMenuItemId.practiceReview],
-          onTap: () async {
-            final messenger = ScaffoldMessenger.of(context);
-            final opened = await launchUrl(
-              Uri.parse(practiceReviewUrl),
-              mode: LaunchMode.inAppBrowserView,
-            );
-            if (!opened) {
-              messenger.showSnackBar(const SnackBar(
-                content: Text('練習の振り返りを開けませんでした。通信を確認してください。'),
-              ));
-            }
-          },
-        ),
+        // 自動回収したログを Web ページで見る(アプリ内のブラウザで開く)。
+        MapMenuItemId.practiceReview: practiceReviewMenuAction(context,
+            section: sectionOf[MapMenuItemId.practiceReview]),
         MapMenuItemId.practiceLog: MapMenuAction(
           icon: Icons.folder_zip_outlined,
           title: '監視ログ',
