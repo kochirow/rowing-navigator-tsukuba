@@ -25,6 +25,7 @@ void main() {
     expect(ids(HomePhase.ashore), [
       MapMenuItemId.display,
       MapMenuItemId.practiceRecords,
+      MapMenuItemId.practiceReview,
       MapMenuItemId.workout,
       MapMenuItemId.practiceLog,
       MapMenuItemId.addHazard,
