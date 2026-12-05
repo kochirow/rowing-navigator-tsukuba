@@ -1,5 +1,6 @@
 #!/bin/bash
-# 毎日の取り込みと集計(①取得 → ②展開と台帳 → ③集計 → ⑤速報)。④再生は段階3で足す。
+# 毎日の取り込みと集計(①取得 → ②展開と台帳 → ④最新コードでの再生 → ③集計と⑤速報)。
+# 再生を集計の前に回すのは、速報に再生の結果を載せるため。
 #
 #   bash tool/log_pipeline/run_daily.sh
 #
@@ -20,5 +21,7 @@ fi
 cd "$DATA_ROOT" || exit 1
 python3 -I "$HERE/ingest.py" --data-root "$DATA_ROOT"
 ingest_status=$?
+# 再生が失敗しても集計と速報は作る(理由は速報と runs.log に残る)。
+python3 -I "$HERE/replay.py" --data-root "$DATA_ROOT" || echo "再生でエラー(_pipeline/replay.log)" >&2
 python3 -I "$HERE/summarize.py" --data-root "$DATA_ROOT" || exit $?
 exit $ingest_status

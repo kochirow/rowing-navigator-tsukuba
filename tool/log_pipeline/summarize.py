@@ -428,6 +428,39 @@ def boat_label(row):
     return f"{BOAT_JA.get(row['boat_type'], row['boat_type'])}{seat}"
 
 
+def read_json(path):
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def replay_section(data_root, sessions):
+    """古いビルドの記録の、実機と最新コードでの再生の比べ(replay.py の結果)。"""
+    report = read_json(data_root / "_pipeline" / "last_replay.json") or {}
+    errors = {e["record_key"]: e["error"] for e in report.get("errors", [])}
+    rows = []
+    code = None
+    for r, s in sessions:
+        rp = read_json(data_root / r["record_dir"] / "replay.json")
+        if rp and rp.get("zip_sha256") == r["zip_sha256"] and not s.get("error"):
+            code = code or f"ビルド{rp['code_build']}（{(rp.get('code_sha') or '')[:7]}）"
+            rows.append(f"| {r['name']} | {r['build']} | {s['warnings_total']}（{category_text(s['warnings_by_category'])}） "
+                        f"| {rp['warnings_total']}（{category_text(rp['warnings_by_category'])}） "
+                        f"| {s['flips']['within_3s']}/{s['flips']['within_8s']} → {rp['flips']['within_3s']}/{rp['flips']['within_8s']} |")
+        elif r["record_key"] in errors:
+            rows.append(f"| {r['name']} | {r['build']} | 再生できない：{errors[r['record_key']]} | | |")
+    out = []
+    if rows:
+        out += [f"## 最新のコードでの再生（{code or '再生できなかった'}）", "",
+                "実機より古いビルドの記録だけ。他艇は再生に入らないため、他艇の音は再生では鳴らない。", "",
+                "| 名前 | 記録のビルド | 実機の鳴った回数 | 再生の鳴った回数 | 鳴り直し 3秒/8秒（実機 → 再生） |",
+                "| --- | --- | --- | --- | --- |"] + rows + [""]
+    if report.get("skipped_reason") and set(report.get("days", [])) & {r["practice_day"] for r, _ in sessions}:
+        out += ["## 最新のコードでの再生", "", f"- 再生しなかった：{report['skipped_reason']}", ""]
+    return out
+
+
 def write_brief(data_root, day, rows, summaries, ingest_info):
     lines = [f"# 速報 {day}", "",
              f"作成：{dt.datetime.now(JST).strftime('%Y-%m-%d %H:%M')}（自動集計。解釈は含まない）", ""]
@@ -455,6 +488,8 @@ def write_brief(data_root, day, rows, summaries, ingest_info):
                          f"| {category_text(s['warnings_by_category'])} | {s['warnings_in_harbor']} "
                          f"| {s['flips']['within_3s']}/{s['flips']['within_8s']} | {'' if hu is None else f'{hu:.0%}'} |")
         lines.append("")
+
+    lines += replay_section(data_root, sessions)
 
     notes = []
     for r, s in sessions:

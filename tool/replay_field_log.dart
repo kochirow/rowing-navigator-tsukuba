@@ -13,6 +13,7 @@
 //
 //   --dart-define=SCENARIO=/path/to/scenario.json   他艇を注入する(下記)
 //   --dart-define=OUT=/path/to/result.json          機械可読の結果を書き出す
+//                                                   (audioRequests に鳴り方が変わった時刻・理由・位置)
 //   --dart-define=REESTIMATE=true                   自艇の速度・方位を推定し直す(下記)
 //
 // LOG_DIR が無い場合はスキップする(CIでは走らない)。
@@ -269,6 +270,7 @@ void main() {
     final phaseByAlertId = <String, AlertPhase>{};
     final seenEventIds = <String>{};
     final audioStartTimeline = <String>[];
+    final audioRequests = <Map<String, Object?>>[];
     // 音が鳴っていた測位の数(≒秒)。開始回数だけでは「鳴り続けた長さ」が
     // 分からない。鳴り方(繰り返し/1回)とカテゴリで分ける。
     final audibleSamples = <String, int>{};
@@ -438,6 +440,27 @@ void main() {
           playsByCategory[category] = (playsByCategory[category] ?? 0) + 1;
           // どこで鳴ったかが分からないと、総量が減った理由を確かめられない。
           audioStartTimeline.add('${elapsedMs ~/ 1000}s $category');
+          // 実機の events.jsonl の warning_presentation_requested と同じ形で残す。
+          // 鳴り方(連続音/1回)が切り替わった時刻と理由を、実機と並べて比べるため。
+          final reasons = [
+            for (final alert in result.snapshot.activeAlerts)
+              if (alert.candidate.alertId == directive.alertId)
+                ...alert.candidate.reasonCodes,
+          ];
+          audioRequests.add({
+            't': at.millisecondsSinceEpoch,
+            'elapsedMs': elapsedMs,
+            'lat': boat.lat,
+            'lng': boat.lng,
+            'speedMps': boat.speed,
+            'details': {
+              'warningKey': directive.alertId,
+              'category': category,
+              'mode': directive.mode.name,
+              'eventId': directive.eventId,
+              'reasons': reasons,
+            },
+          });
         }
       } else {
         previousDirectiveKey = null;
@@ -496,6 +519,7 @@ void main() {
       'audibleSamples': audibleSamples,
       'lowConfidenceAudibleSamples': lowConfidenceAudibleSamples,
       'audioStartTimeline': audioStartTimeline,
+      'audioRequests': audioRequests,
       'audioEpisodes': audioEpisodesByCategory,
       'reArmByAlertId': reArmByAlertId,
       'presentationSamples': presentationSamples,

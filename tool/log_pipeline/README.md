@@ -1,11 +1,11 @@
-# 練習ログの差分取り込みと集計
+# 練習ログの差分取り込み・集計・再生
 
 ドライブの `rowing_navigator_logs` に届いた診断ログの zip を、手元に無い分だけ取ってきて、
 記録ごとのフォルダへ展開し、台帳に1行ずつ残す。そのうえで記録ごとに決まった集計を出し、
-練習日ごとの速報を作る。設計は
+練習日ごとの速報を作る。古いビルドの航行記録は最新のコードで再生し、鳴り方を実機と並べる。設計は
 `~/dev/sakuragawa/ログ自動分析_設計_2026-12-05.md`(リポジトリの外。航跡を含むデータの置き場所の話があるため)。
 
-いまは段階2(取得・展開・台帳・集計・速報)まで。最新コードでの再生と予約タスクは段階3以降。
+いまは段階3(取得・展開・台帳・再生・集計・速報)まで。予約タスクと報告書の下書きは段階4。
 
 ## 初回の準備
 
@@ -36,11 +36,14 @@ bash tool/log_pipeline/run_daily.sh
   records/<日付>/<zip名>/          展開した記録
   records/_versions/<日付>/        送り直し前の展開
   records/<日付>/<zip名>/summary.json  記録ごとの集計
+  records/<日付>/<zip名>/replay.json   最新のコードでの再生(古いビルドの航行だけ)
   速報/<日付>_速報.md              練習日ごとの速報(解釈は含まない)
   _pipeline/records.csv            台帳(1記録1行)
   _pipeline/quarantine.csv         展開しなかった zip と理由
   _pipeline/runs.log               実行ごとの1行
   _pipeline/last_ingest.json       直近の実行で増えた記録
+  _pipeline/last_replay.json       直近の再生の結果と、再生しなかった理由
+  _pipeline/replay.log             再生のときの git・flutter の出力
 ```
 
 - 同じ zip(SHA-256 が同じ)は二度展開しない。
@@ -62,6 +65,19 @@ bash tool/log_pipeline/run_daily.sh
 
 集計の数え方を変えたら `SUMMARY_VERSION` を上げる。次の実行で全記録を集計し直す。
 手で集計し直すときは `python3 -I tool/log_pipeline/summarize.py --all --brief-day 2026-12-05`。
+
+## 最新のコードでの再生(replay.py)
+
+再生専用の作業ツリー `~/dev/sakuragawa/rn-wt-pipeline`(`RN_REPLAY_WORKTREE` で変更)を、初回に自動で作る。
+毎回 `origin/main` の最新に合わせてから `tool/replay_field_log.dart` を1記録ずつ実行する(1件2分ほど)。
+この作業ツリーでは作業しないこと。変更があると、更新も再生もしない(速報に理由が出る)。
+
+- 対象は、作業ツリーの `pubspec.yaml` のビルド番号より古いビルドの航行記録。既定では直近の取り込みで
+  増えた・変わった練習日だけ。過去の分は `python3 -I tool/log_pipeline/replay.py --all` か `--day 2026-12-01`。
+- zip・コードのビルド番号が同じなら再生し直さない。新しいビルドが出たら、次に対象になった日から再生し直す。
+- 再生には他艇が入らないので、他艇の音は再生では鳴らない。
+- 実機の数と並べるのは、警告の音を切り替えた回数(`warning_presentation_requested` と同じ数え方)と鳴り直し。
+  再生ツールの `OUT` の `audioRequests` から数える。
 
 ## テスト
 
