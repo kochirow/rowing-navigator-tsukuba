@@ -8,6 +8,7 @@ import '../../services/preset_obstacle_service.dart';
 import '../../services/session_store_service.dart';
 import '../../theme/record_palette.dart';
 import '../../types/boat_type.dart';
+import '../../widgets/practice_review_launcher.dart';
 import '../../widgets/share_origin.dart';
 import 'bout_direction.dart';
 import 'replay_analysis.dart';
@@ -189,6 +190,19 @@ class RecordReplayScreen extends HookWidget {
                           fontWeight: FontWeight.w500,
                           color: p.textSub),
                     ),
+                    const SizedBox(height: 8),
+                    // 自分の記録はその日の練習の一部なので、同じ日の全艇の動きへ切り替えられる
+                    // (2026-12-08 利用者)。全員の記録は Web ページなので、アプリ内のブラウザで開く。
+                    // 幅の狭い端末(320pt)では、ログを送るボタンに場所を譲って縮める。
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: _ScopeSwitch(
+                        palette: p,
+                        onTeam: () =>
+                            openPracticeReview(context, day: s.startedAt),
+                      ),
+                    ),
                   ]),
             ),
           ),
@@ -289,6 +303,61 @@ class RecordReplayScreen extends HookWidget {
   }
 
   static String _boatLabel(String name) => boatTypeDisplayLabel(name);
+}
+
+/// 「自分」と「部内全員」の切り替え。自分の側がこの画面で、部内全員はその日の Web ページを開く。
+class _ScopeSwitch extends StatelessWidget {
+  final RecordPalette palette;
+  final VoidCallback onTeam;
+
+  const _ScopeSwitch({required this.palette, required this.onTeam});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = palette;
+    Widget seg(String label,
+        {required bool selected, VoidCallback? onTap, Key? key}) {
+      return Semantics(
+        selected: selected,
+        button: !selected,
+        child: InkWell(
+          key: key,
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(16),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 32),
+            alignment: Alignment.center,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            decoration: BoxDecoration(
+              color: selected ? p.text : Colors.transparent,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Text(label,
+                style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: selected ? p.background : p.text)),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(2),
+      decoration: BoxDecoration(
+        color: p.surface.withValues(alpha: 0.9),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: p.line),
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        seg('自分', selected: true),
+        seg('部内全員',
+            selected: false,
+            onTap: onTeam,
+            key: const Key('record-replay-team-view')),
+      ]),
+    );
+  }
 }
 
 class _Player extends StatelessWidget {

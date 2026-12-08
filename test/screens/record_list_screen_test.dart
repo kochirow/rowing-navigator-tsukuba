@@ -243,6 +243,36 @@ void main() {
     expect(find.text('1本目'), findsNothing, reason: '内訳は既定で畳む');
   });
 
+  testWidgets('見出しの「部内全員」から、同じ日の全艇の動きへ切り替えられる', (tester) async {
+    await pumpReplay(tester, intervalSession(DateTime(2026, 8, 6, 6)));
+    expect(find.text('自分'), findsOneWidget);
+    expect(find.byKey(const Key('record-replay-team-view')).hitTestable(),
+        findsOneWidget,
+        reason: 'スクロールしなくても地図の上で押せる');
+  });
+
+  testWidgets('幅の狭い端末でも見出しがはみ出さない', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    await tester.pumpWidget(ProviderScope(
+      child: MaterialApp(
+        home: RecordReplayScreen(
+          session: intervalSession(DateTime(2026, 8, 6, 6)),
+          mapBuilderForTest: (overlay) =>
+              Stack(children: [const ColoredBox(color: Colors.black), overlay]),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const Key('record-replay-team-view')).hitTestable(),
+        findsOneWidget);
+  });
+
   testWidgets('診断ログは見出しのボタンからスクロールせずに送れる', (tester) async {
     await pumpReplay(tester, intervalSession(DateTime(2026, 8, 6, 6)));
     // 見出しのボタンは地図の上にあり、最初から見えている。
