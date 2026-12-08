@@ -322,10 +322,16 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&a
 const atJ = iso => { const d = new Date(iso); return isNaN(d) ? esc(iso) : `${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${pad(d.getMinutes())}`; };
 const PLAY = '<path d="M7 4.5v15l13-7.5z" fill="currentColor"/>', PAUSE = '<path d="M6 4h4v16H6zM14 4h4v16h-4z" fill="currentColor"/>';
 
-// ───────── データ（ドライブのログを Apps Script から受け取る。tool/gas/log_upload/Replay.gs） ─────────
+// ───────── データ ─────────
+// 直近の日は、Apps Script が Firebase Hosting のデータ用サイトへ置いた静的ファイルから読む（速い。
+// tool/gas/log_upload/Publish.gs）。置いていない古い日と、データ用サイトが読めないときは、今までどおり
+// Apps Script がドライブから読む（1日分に数秒〜十数秒。tool/gas/log_upload/Replay.gs）。
 // 受け口はログの自動回収と同じウェブアプリ（lib/config/log_upload_config.dart の autoLogUploadEndpoint）。
-// 手元で試すとき（localhost で開いたときだけ）は ?api= で別の受け口を指せる（tool/review_web/dev_server.mjs）。
-const API_OVERRIDE = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? new URLSearchParams(location.search).get('api') : null;
+// 手元で試すとき（localhost で開いたときだけ）は ?api= で別の受け口、?data= で別のデータ用サイトを指せる
+// （tool/review_web/dev_server.mjs）。?data= を付けなければ、手元ではデータ用サイトを使わない。
+const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+const API_OVERRIDE = LOCAL ? new URLSearchParams(location.search).get('api') : null;
+const DATA_SITE = LOCAL ? new URLSearchParams(location.search).get('data') : 'https://rn-review-data.web.app/';
 const API = API_OVERRIDE || 'https://script.google.com/macros/s/AKfycbzKGzZuo9N9DwTYkx5wpHMMc-VXwybArrdZ1ap-dNFRL6H6MxwKs09tzZWfyZdMt-q5jA/exec';
 // 安全の出来事の検出の決まりを変えたら上げる（一覧の「安全の確認 N件」は同じ版で数えたものだけ使う）。
 const EVENT_ALGO = 1;
@@ -341,23 +347,71 @@ async function api(params, body) {
   if (!j.ok) throw new Error(j.error || 'error');
   return j;
 }
+// データ用サイトのファイル。届かない・遅いときは null（呼び出し側が Apps Script へ切り替える）。
+async function hosted(path, ms) {
+  if (!DATA_SITE) return null;
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), ms);
+  try {
+    const r = await fetch(DATA_SITE + path, { signal: ctl.signal, cache: 'no-cache' });
+    return r.ok ? await r.json() : null;
+  } catch (e) {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 // 名前は画面に HTML として差し込むので、記号を落としておく
 const cleanName = s => String(s == null ? '' : s).replace(/[<>&"'`]/g, '');
-async function loadIndex() {
-  const [hz, idx] = await Promise.all([fetch('hazard.json').then(r => { if (!r.ok) throw new Error('hazard'); return r.json(); }), api({ a: 'days' })]);
-  DATA.hazard = hz;
+const recordsSig = d => d.records.map(r => r.kind + r.id + r.start).join();
+function applyIndex(idx, hotFromHosting) {
+  const prev = Object.fromEntries(DATA.days.map(d => [d.date, d]));
   DATA.days = idx.days.map(d => {
     Object.assign(LABELS, d.labels || {});
-    return { date: d.date, full: false, events: d.events,
+    const sig = recordsSig(d), old = prev[d.date];
+    // 開いたことのある日は、記録が変わっていなければ読み込んだ中身をそのまま使う
+    if (old && old.sig === sig) { old.events = d.events; if (hotFromHosting) old.hot = !!d.hot; return old; }
+    return { date: d.date, full: false, sig, events: d.events, hot: hotFromHosting ? !!d.hot : !!(old && old.hot),
       navs: d.records.filter(r => r.kind === 'nav').map(r => ({ who: cleanName(r.who), boatType: r.boatType, dist: r.dist, sec: r.sec, start: r.start })),
       watches: d.records.filter(r => r.kind === 'watch').map(r => ({ who: cleanName(r.who), start: r.start, sec: r.sec })) };
   });
+}
+const onList = () => (location.hash || '#/').slice(2) === '';
+async function loadIndex() {
+  const hz = fetch('hazard.json').then(r => { if (!r.ok) throw new Error('hazard'); return r.json(); });
+  const idx = await hosted('index.json', 6000);
+  if (idx) {
+    DATA.hazard = await hz;
+    applyIndex(idx, true);
+    // データ用サイトは受け取りの1分ほど後に更新される。その間に届いた記録・判定を、裏で受け口から足す。
+    api({ a: 'days' }).then(fresh => {
+      applyIndex(fresh, false);
+      if (onList() && !MAP) viewList();
+    }).catch(() => {});
+    return;
+  }
+  const [h, j] = await Promise.all([hz, api({ a: 'days' })]);
+  DATA.hazard = h;
+  applyIndex(j, false);
+}
+// データ用サイトから読んだ日は、判定だけ受け口から最新に差し替える（判定の保存から公開まで1分ほどあるため）。
+function refreshNotes(date) {
+  api({ a: 'notes', d: date }).then(j => {
+    let changed = false;
+    for (const [id, n] of Object.entries(j.notes || {})) {
+      if (JSON.stringify(NOTES[id]) !== JSON.stringify(n)) { NOTES[id] = n; LABELS[id] = n.v; changed = true; }
+    }
+    const h = (location.hash || '').slice(2).split('/');
+    if (changed && h[1] === date && (h[0] === 'event' || h[2] === 'safety')) route();
+  }).catch(() => {});
 }
 async function loadDay(date) {
   const day = DATA.days.find(d => d.date === date);
   if (!day) return null;
   if (day.full) return day;
-  const j = await api({ a: 'day', d: date });
+  let j = day.hot ? await hosted('days/' + date + '.json', 10000) : null;
+  if (j) refreshNotes(date);
+  else j = await api({ a: 'day', d: date });
   // 位置が短すぎる記録（桟橋での試し起動など）は解析できないので除く
   day.navs = j.records.filter(r => r.kind === 'nav' && r.pts && r.pts.length >= 30);
   day.watches = j.records.filter(r => r.kind === 'watch');
@@ -1281,7 +1335,7 @@ async function route() {
     if (p[0] === 'day' || p[0] === 'replay' || p[0] === 'boat' || p[0] === 'event') {
       const day = DATA.days.find(d => d.date === p[1]);
       if (!day) { viewState('この日の記録は見つかりませんでした。'); return; }
-      if (!day.full) { viewState(`<div class="spin"></div>${dateJ(p[1]).md}の記録を読み込んでいます<br><span style="font-size:11px;color:var(--mute)">数秒かかります</span>`); await loadDay(p[1]); }
+      if (!day.full) { viewState(`<div class="spin"></div>${dateJ(p[1]).md}の記録を読み込んでいます${day.hot ? '' : '<br><span style="font-size:11px;color:var(--mute)">前の記録はドライブから読むため、数秒〜十数秒かかります</span>'}`); await loadDay(p[1]); }
       if (my !== ROUTE) return;
       if (buildDay(day).empty) { viewState('この日は、再生できる航跡がありません。'); return; }
     }
