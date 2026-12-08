@@ -1,0 +1,3 @@
+
+# 練習の振り返りに同梱した外部のライブラリ(元のまま置く。改行や空白を直さない)
+review_web/vendor/** -whitespace -text
