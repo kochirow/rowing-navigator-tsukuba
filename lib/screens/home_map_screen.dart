@@ -649,6 +649,9 @@ class HomeMapScreen extends HookConsumerWidget {
             await pendingLogs.refresh();
           },
         ),
+        // 自動回収したログを Web ページで見る(アプリ内のブラウザで開く)。
+        MapMenuItemId.practiceReview: practiceReviewMenuAction(context,
+            section: sectionOf[MapMenuItemId.practiceReview]),
         MapMenuItemId.practiceLog: MapMenuAction(
           icon: Icons.folder_zip_outlined,
           title: '監視ログ',

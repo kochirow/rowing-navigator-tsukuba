@@ -21,6 +21,8 @@
  *   FIREBASE_PROJECT_ID  既定は rowing-navigator-tsukuba
  *
  * 手順: docs/実装計画_2026-11-10_ログの自動回収.md の「受け口の用意」
+ *
+ * 同じウェブアプリが、練習の振り返り(review_web/)へのデータの受け渡しも受け持つ(Replay.gs)。
  */
 
 var DEFAULT_PROJECT_ID = 'rowing-navigator-tsukuba';
@@ -28,13 +30,26 @@ var DEFAULT_ROOT_FOLDER_NAME = 'rowing_navigator_logs';
 // 1練習のZIPは実測 0.1〜1.2MB。Apps Script の Blob の上限(50MB)より十分小さく区切る。
 var MAX_ZIP_BYTES = 30 * 1024 * 1024;
 
-function doGet() {
+function doGet(e) {
+  var action = e && e.parameter && e.parameter.a;
+  try {
+    // 練習の振り返り(Replay.gs)。読み出しに部員の確認はしない(2026-12-05 利用者決定)。
+    if (action === 'days') return json_(replayDays_());
+    if (action === 'day') return json_(replayDay_(e.parameter.d));
+  } catch (error) {
+    var code = error && error.code ? error.code : 'server_error';
+    console.warn(code + ': ' + (error && error.message ? error.message : error));
+    return json_({ ok: false, error: code });
+  }
   return json_({ ok: true, service: 'rowing-navigator-log-upload', version: 1 });
 }
 
 function doPost(e) {
   try {
     var body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    // 練習の振り返りからの書き込み(Replay.gs)。部員の確認はしない(2026-12-05 利用者決定)。
+    if (body.action === 'annotate') return json_(annotate_(body));
+    if (body.action === 'events') return json_(rememberEvents_(body));
     var request = validateRequest_(body);
     var member = verifyMember_(body.idToken, body.appCheckToken);
     var allowed = allowedTeamIds_();
@@ -50,6 +65,8 @@ function doPost(e) {
     }
     var saved = saveZip_(request, member);
     console.log('saved ' + saved.path + ' uid=' + member.uid + ' teamId=' + member.teamId);
+    // 振り返り用の replay.json を作る。失敗してもログの受け取りは成功として返す。
+    afterZipSaved_(saved);
     return json_({ ok: true, path: saved.path, replaced: saved.replaced });
   } catch (error) {
     var code = error && error.code ? error.code : 'server_error';
@@ -156,7 +173,9 @@ function saveZip_(request, member) {
     var files = folder.getFiles();
     while (files.hasNext()) {
       var candidate = files.next();
-      if (!candidate.isTrashed() && (candidate.getDescription() || '').split('\n')[0] === key) {
+      // 同じ説明の key を持つ replay.json(Replay.gs)は対象にしない。ZIP の置き換えの後に作り直す。
+      if (!candidate.isTrashed() && /\.zip$/.test(candidate.getName()) &&
+          (candidate.getDescription() || '').split('\n')[0] === key) {
         old.push(candidate);
       }
     }
@@ -166,7 +185,7 @@ function saveZip_(request, member) {
     file.setDescription(key + '\nuid=' + member.uid + ' teamId=' + member.teamId +
         ' kind=' + request.kind + ' recordId=' + request.recordId);
     for (var i = 0; i < old.length; i++) old[i].setTrashed(true);
-    return { path: day + '/' + name, replaced: old.length };
+    return { path: day + '/' + name, replaced: old.length, file: file, folder: folder, day: day };
   } finally {
     lock.releaseLock();
   }

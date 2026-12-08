@@ -67,3 +67,6 @@ assets/data/.backup/
 
 # FVM Version Cache
 .fvm/
+
+# 練習の振り返り: Hosting へ置く前に tool/review_web/build_hazard.mjs が作る
+review_web/hazard.json
