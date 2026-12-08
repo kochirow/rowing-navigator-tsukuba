@@ -232,6 +232,7 @@ function afterZipSaved_(saved) {
     } finally {
       lock.releaseLock();
     }
+    schedulePublish_();
   } catch (error) {
     console.warn('replay_failed ' + saved.day + ' ' + saved.file.getName() + ': ' + (error && error.message ? error.message : error));
   }
@@ -280,6 +281,14 @@ function replayDay_(date) {
   return { ok: true, date, records, notes };
 }
 
+/** その日の判定とメモだけを返す(Hosting から読んだページが、最新の判定に差し替えるのに使う)。 */
+function replayNotes_(date) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) throw fail_('bad_request', 'date');
+  const it = rootFolder_().getFoldersByName(date);
+  if (!it.hasNext()) return { ok: true, date, notes: {} };
+  return { ok: true, date, notes: (readJsonFile_(it.next(), ANNOTATIONS_NAME).data || { events: {} }).events };
+}
+
 // ───────── 書き込み(doPost から呼ぶ。部員の確認はしない) ─────────
 
 function cleanText_(s, max) {
@@ -303,7 +312,8 @@ function annotate_(body) {
     const prev = data.events[eventId] || { hist: [] };
     data.events[eventId] = { v: entry.v, memo: entry.memo, hist: [entry].concat(prev.hist || []).slice(0, 100) };
     writeJsonFile_(folder, ANNOTATIONS_NAME, data, cur.file);
-    updateIndex_(idx => { if (idx.days[date]) { idx.days[date].labels = idx.days[date].labels || {}; if (entry.v) idx.days[date].labels[eventId] = entry.v; else delete idx.days[date].labels[eventId]; } });
+    updateIndex_(idx => { if (idx.days[date]) { idx.days[date].notesAt = entry.at; idx.days[date].labels = idx.days[date].labels || {}; if (entry.v) idx.days[date].labels[eventId] = entry.v; else delete idx.days[date].labels[eventId]; } });
+    schedulePublish_();
     return { ok: true, note: data.events[eventId] };
   } finally {
     lock.releaseLock();
@@ -322,7 +332,14 @@ function rememberEvents_(body) {
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
-    updateIndex_(idx => { if (idx.days[date]) idx.days[date].events = { algo: body.algo, ids }; });
+    let changed = false;
+    updateIndex_(idx => {
+      const d = idx.days[date];
+      if (!d) return;
+      changed = JSON.stringify(d.events) !== JSON.stringify({ algo: body.algo, ids });
+      d.events = { algo: body.algo, ids };
+    });
+    if (changed) schedulePublish_();
     return { ok: true };
   } finally {
     lock.releaseLock();
@@ -383,7 +400,7 @@ function backfillReplays() {
     updateIndex_(idx => {
       for (const day of Object.keys(summaries)) {
         const keep = idx.days[day] || { labels: {}, events: null };
-        idx.days[day] = { records: [], labels: keep.labels || {}, events: keep.events || null };
+        idx.days[day] = { records: [], labels: keep.labels || {}, events: keep.events || null, notesAt: keep.notesAt || null };
         for (const s of summaries[day]) putSummary_(idx, day, s);
         if (!idx.days[day].records.length) delete idx.days[day];
       }
@@ -392,6 +409,7 @@ function backfillReplays() {
     lock.releaseLock();
   }
   console.log('完了: 変換 ' + made + ' 件・失敗 ' + failed + ' 件');
+  schedulePublish_();
 }
 
 if (typeof module !== 'undefined') module.exports = { buildReplayRecord_, parseCsvRows_, isoSec_, nameFromFile_, replaySummary_ };

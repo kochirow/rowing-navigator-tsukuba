@@ -36,6 +36,7 @@ function doGet(e) {
     // 練習の振り返り(Replay.gs)。読み出しに部員の確認はしない(2026-12-05 利用者決定)。
     if (action === 'days') return json_(replayDays_());
     if (action === 'day') return json_(replayDay_(e.parameter.d));
+    if (action === 'notes') return json_(replayNotes_(e.parameter.d));
   } catch (error) {
     var code = error && error.code ? error.code : 'server_error';
     console.warn(code + ': ' + (error && error.message ? error.message : error));

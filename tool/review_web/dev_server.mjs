@@ -5,6 +5,9 @@
 //   node tool/review_web/build_hazard.mjs
 //   node tool/review_web/dev_server.mjs <ZIPの日付フォルダが並ぶフォルダ> [ポート=8766]
 //   → http://localhost:8766/?api=http://localhost:8766/api
+//   データ用サイト(Publish.gs)の代わりも試すとき:
+//   → http://localhost:8766/?api=http://localhost:8766/api&data=http://localhost:8766/data/
+//   (/data/ は新しい HOT 日だけを置いたことにし、それより前の日は ?a=day から読ませる)
 //
 // 判定(annotations)はメモリにだけ持つ(止めると消える)。
 import { createServer } from 'node:http';
@@ -18,6 +21,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..', '..');
 const logs = process.argv[2];
 const port = Number(process.argv[3] || 8766);
+const HOT = 10;
 if (!logs) { console.error('使い方: node tool/review_web/dev_server.mjs <ZIPの日付フォルダが並ぶフォルダ> [ポート]'); process.exit(1); }
 
 const ctx = { module: { exports: {} }, console, Date, JSON, Math, Number, String, Object, Array, isFinite, isNaN, RegExp };
@@ -61,10 +65,23 @@ const types = { '.html': 'text/html; charset=utf-8', '.json': 'application/json'
 createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
   const send = (obj) => { res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }); res.end(JSON.stringify(obj)); };
+  const daysList = () => ({ ok: true, days: dates().map(date => ({ date, records: dayRecords(date).map(R.replaySummary_), labels: Object.fromEntries(Object.entries(notes[date] || {}).filter(([, n]) => n.v).map(([k, n]) => [k, n.v])), events: events[date] || null })).filter(d => d.records.length) });
+  if (url.pathname === '/data/index.json') {
+    const list = daysList();
+    list.days.forEach((d, i) => { d.hot = i >= list.days.length - HOT; });
+    return send(list);
+  }
+  const m = url.pathname.match(/^\/data\/days\/(\d{4}-\d{2}-\d{2})\.json$/);
+  if (m) {
+    const list = dates();
+    if (list.indexOf(m[1]) < list.length - HOT) { res.writeHead(404); return res.end('not found'); }
+    return send({ v: 1, date: m[1], records: dayRecords(m[1]), notes: notes[m[1]] || {} });
+  }
   if (url.pathname === '/api' && req.method === 'GET') {
     const a = url.searchParams.get('a');
-    if (a === 'days') return send({ ok: true, days: dates().map(date => ({ date, records: dayRecords(date).map(R.replaySummary_), labels: Object.fromEntries(Object.entries(notes[date] || {}).filter(([, n]) => n.v).map(([k, n]) => [k, n.v])), events: events[date] || null })).filter(d => d.records.length) });
+    if (a === 'days') return send(daysList());
     if (a === 'day') { const d = url.searchParams.get('d'); return send({ ok: true, date: d, records: dates().includes(d) ? dayRecords(d) : [], notes: notes[d] || {} }); }
+    if (a === 'notes') { const d = url.searchParams.get('d'); return send({ ok: true, date: d, notes: notes[d] || {} }); }
     return send({ ok: true });
   }
   if (url.pathname === '/api' && req.method === 'POST') {
