@@ -4,9 +4,18 @@ import 'package:rowing_navigator/services/warning_audio_volume_settings_service.
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  test('遅れて読み込まれた設定が消音を解除しない', () {
+    final volume = WarningAudioVolume()..value = 0;
+    volume.initialize(0.6);
+    expect(volume.value, 0);
+    expect(volume.toggled, 0.6);
+    volume.value = 0.1;
+    volume.value = 0;
+    expect(volume.toggled, 0.1);
+  });
   group('normalizeWarningAudioAppVolume', () {
-    test('0にはならない(警告を設定で消せない)', () {
-      expect(normalizeWarningAudioAppVolume(0), warningAudioAppVolumeMin);
+    test('0%まで下げられる', () {
+      expect(normalizeWarningAudioAppVolume(0), 0);
       expect(normalizeWarningAudioAppVolume(-1), warningAudioAppVolumeMin);
     });
 
@@ -41,14 +50,15 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       final service = WarningAudioVolumeSettingsService();
       await service.save(0.6);
+      await service.save(0);
       expect(await service.load(), 0.6);
     });
 
-    test('範囲外の保存値は範囲内へ収めて読む', () async {
+    test('保存済みの0は既定に戻す', () async {
       SharedPreferences.setMockInitialValues({
-        'warning_audio_app_volume_v1': 0.05,
+        'warning_audio_app_volume_v1': 0.0,
       });
-      expect(await WarningAudioVolumeSettingsService().load(), 0.3);
+      expect(await WarningAudioVolumeSettingsService().load(), 1);
     });
   });
 }

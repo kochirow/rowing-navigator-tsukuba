@@ -179,8 +179,8 @@ UseNavigator useNavigator() {
   /// 端末の出力音量が低く、読み上げが聞こえない恐れがある状態。表示のみ。
   final isAudioOutputVolumeLow = useState(false);
 
-  /// アプリ内の警告音量(端末の音量に掛け算)。端末内に保存する。
-  final warningAudioVolume = useState<double>(warningAudioAppVolumeDefault);
+  final warningAudioVolume = useListenable(useMemoized(WarningAudioVolume.new));
+  useEffect(() => warningAudioVolume.dispose, [warningAudioVolume]);
   final warningAudioVolumeSettings =
       useMemoized(WarningAudioVolumeSettingsService.new);
 
@@ -510,7 +510,8 @@ UseNavigator useNavigator() {
     final outputVolume = lastOutputVolume.value;
     if (outputVolume == null) return;
     final effectiveVolume = outputVolume * warningAudioVolume.value;
-    final low = effectiveVolume < audioLowOutputVolumeThreshold;
+    final low = warningAudioVolume.value > 0 &&
+        effectiveVolume < audioLowOutputVolumeThreshold;
     if (low == isAudioOutputVolumeLow.value) return;
     isAudioOutputVolumeLow.value = low;
     appendRuntimeDiagnostic('audio_output_volume_changed', {
@@ -762,11 +763,21 @@ UseNavigator useNavigator() {
   }
 
   Future<void> setWarningAudioVolume(double volume) async {
-    final next = normalizeWarningAudioAppVolume(volume);
-    warningAudioVolume.value = next;
+    warningAudioVolume.value = volume;
+    final next = warningAudioVolume.value;
     updateAudioOutputVolumeLow();
-    await alert.setAppVolume(next);
-    await warningAudioVolumeSettings.save(next);
+    if (next == 0) {
+      warningPresenter.value
+          .apply(audioDirective.value, ashore: isAshore.value, muted: true);
+    }
+    await Future.wait(
+        [alert.setAppVolume(next), warningAudioVolumeSettings.save(next)]);
+  }
+
+  void restoreAfterMute() {
+    if (warningAudioVolume.value == 0) {
+      unawaited(setWarningAudioVolume(warningAudioVolume.toggled));
+    }
   }
 
   Future<bool> checkAudio() async {
@@ -2250,6 +2261,7 @@ UseNavigator useNavigator() {
     receiveFaultDebouncer.value.reset();
     isTemporaryObstacleReceiveUnavailable.value = false;
     isWatching.value = false;
+    restoreAfterMute();
   }
 
   Future<void> startWatching({
@@ -2890,6 +2902,7 @@ UseNavigator useNavigator() {
     final playbackRequested = warningPresenter.value.apply(
       directive,
       ashore: isAshore.value,
+      muted: warningAudioVolume.value == 0,
       category: audioDirectiveCategory.value,
     );
     if (paused && directive != null && playbackRequested) {
@@ -5133,6 +5146,7 @@ UseNavigator useNavigator() {
         lastDiagnosticBatteryLevel.value = null;
         batteryReadFailureAnnounced.value = false;
         mode.value = NavMode.observer;
+        restoreAfterMute();
         navigationStopInProgress.value = false;
         isTransitioning.value = false;
       }
@@ -5216,12 +5230,16 @@ UseNavigator useNavigator() {
   useEffect(() {
     unawaited(reloadDefaultObstaclesForMap());
     loadWarningTime();
+    var disposed = false;
     unawaited(warningAudioVolumeSettings.load().then((volume) async {
-      warningAudioVolume.value = volume;
-      await alert.setAppVolume(volume);
+      if (disposed) return;
+      warningAudioVolume.initialize(volume);
+      updateAudioOutputVolumeLow();
+      await alert.setAppVolume(warningAudioVolume.value);
     }));
     unawaited(probeRecoverableSession());
     return () {
+      disposed = true;
       final boatId = config.value?.boatId;
       final drain = positionDrainFuture.value;
       if (sessionStartedAt.value != null) {
@@ -5332,6 +5350,7 @@ UseNavigator useNavigator() {
       warningPresenter.value.apply(
         audioDirective.value,
         ashore: isAshore.value,
+        muted: warningAudioVolume.value == 0,
         category: audioDirectiveCategory.value,
       );
     }
@@ -5477,8 +5496,8 @@ class UseNavigator {
   final Future<bool> Function() checkAudio;
   final Future<bool> Function() testAudio;
 
-  /// アプリ内の警告音量 [0.3〜1.0]。実際の音量は端末の音量との掛け算。
-  final ValueNotifier<double> warningAudioVolume;
+  /// アプリ内の警告音量 [0.0〜1.0]。実際の音量は端末の音量との掛け算。
+  final WarningAudioVolume warningAudioVolume;
   final Future<void> Function(double volume) setWarningAudioVolume;
 
   /// 監視モードで異常を検知したときに鳴らす通知音。

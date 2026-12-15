@@ -35,6 +35,8 @@ class _FakeGlobal extends GlobalAudioplayersPlatform {
 /// pause の後の音声設定で一過性の失敗を返せる。
 class _StalledPlatform extends AudioplayersPlatform {
   final events = <String, StreamController<AudioEvent>>{};
+  final volumes = <String, double>{};
+  int stopCount = 0;
   int pauseCount = 0;
   int resumeCount = 0;
   bool failNextRecoveryContext = false;
@@ -65,10 +67,14 @@ class _StalledPlatform extends AudioplayersPlatform {
   Future<void> setReleaseMode(String id, ReleaseMode mode) async {}
 
   @override
-  Future<void> setVolume(String id, double volume) async {}
+  Future<void> setVolume(String id, double volume) async {
+    volumes[id] = volume;
+  }
 
   @override
-  Future<void> stop(String id) async {}
+  Future<void> stop(String id) async {
+    stopCount++;
+  }
 
   @override
   Future<void> release(String id) async {}
@@ -105,6 +111,51 @@ class _StalledPlatform extends AudioplayersPlatform {
 }
 
 void main() {
+  testWidgets('消音で両チャンネルを止め、連打しても消音中の音を再生しない', (tester) async {
+    final platform = _StalledPlatform();
+    AudioplayersPlatformInterface.instance = platform;
+    GlobalAudioplayersPlatformInterface.instance = _FakeGlobal();
+    AudioCache.instance = _FakeCache();
+    late UseAlert api;
+    await tester.pumpWidget(HookBuilder(builder: (_) {
+      api = useAlert();
+      return const SizedBox();
+    }));
+    Future<void> flush() async {
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 1));
+      }
+    }
+
+    await flush();
+    unawaited(api.play('audio/test.mp3'));
+    unawaited(api.playCue('audio/cue.mp3', eventId: 'cue1'));
+    await flush();
+    expect(platform.resumeCount, 2);
+    final stops = platform.stopCount;
+    unawaited(api.setAppVolume(0));
+    await flush();
+    expect(platform.volumes.values, unorderedEquals([0.0, 0.0]));
+    expect(platform.stopCount, greaterThanOrEqualTo(stops + 2));
+    unawaited(api.playOnce('audio/test.mp3', eventId: 'old'));
+    unawaited(api.playCue('audio/cue.mp3', eventId: 'oldCue'));
+    unawaited(api.setAppVolume(0.5));
+    unawaited(api.setAppVolume(0));
+    unawaited(api.play('audio/old.mp3'));
+    unawaited(api.setAppVolume(0.7));
+    await flush();
+    expect(platform.resumeCount, 2);
+    expect(platform.volumes.values, unorderedEquals([0.7, 0.7]));
+    unawaited(api.play('audio/new.mp3'));
+    await flush();
+    expect(platform.resumeCount, 3);
+    unawaited(api.setAppVolume(0));
+    await flush();
+    expect(api.isPlaying, isFalse);
+    await tester.pumpWidget(const SizedBox());
+    await flush();
+  });
+
   // 2026-10-29 監査 F06: 復旧が pause の後で1回失敗すると paused のまま残り、
   // 監視が「playingなのに進まない」にしか反応しないため二度と復旧されなかった。
   testWidgets('ループ警告の復旧が1回失敗しても再試行し、続けば故障を表示する', (tester) async {

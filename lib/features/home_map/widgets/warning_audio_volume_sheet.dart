@@ -1,22 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../theme/app_theme.dart';
-import '../../../widgets/map_control_button.dart';
+import '../../../services/warning_audio_volume_settings_service.dart';
 import 'warning_audio_volume_control.dart';
 
-/// 警告音の音量(アプリ内)を合わせるシート。
-///
-/// 航行開始画面の小さなリンク、メニューの「警告音の音量」、監視中の地図の
-/// 「音量」ボタンから開く。
-/// どこから開いても同じ中身にする(覚える場所を1つにする)。
-///
-/// [onTest] は航行開始前だけ渡す。航行中・監視中に試し鳴らしをすると、
-/// 鳴っている本物の警告を止めてしまう(`UseAlert.test` は最後に stop する)。
+/// メニューから開く、端末音量との関係も説明する設定画面。
 Future<void> showWarningAudioVolumeSheet(
   BuildContext context, {
-  required ValueNotifier<double> volume,
+  required WarningAudioVolume volume,
   required Future<void> Function(double volume) onChanged,
-  Future<void> Function()? onTest,
 }) {
   return showModalBottomSheet<void>(
     context: context,
@@ -52,17 +46,6 @@ Future<void> showWarningAudioVolumeSheet(
             ),
             const SizedBox(height: 12),
             WarningAudioVolumeControl(volume: volume, onChanged: onChanged),
-            if (onTest != null) ...[
-              const SizedBox(height: 8),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  icon: const Icon(Icons.volume_up),
-                  label: const Text('この音量で鳴らす'),
-                  onPressed: onTest,
-                ),
-              ),
-            ],
           ],
         ),
       ),
@@ -70,72 +53,168 @@ Future<void> showWarningAudioVolumeSheet(
   );
 }
 
-/// 監視中の地図に置く「音量」ボタン。1回押すとスライダーが出る。
-/// 航行中は置かない(ボタンが多く見づらくなるため、メニューから開く)。
-class WarningAudioVolumeMapButton extends StatelessWidget {
+/// 上のスピーカーは消音切替、下の数値は音量調整。地図を操作しても閉じる。
+class WarningAudioVolumeMapButton extends StatefulWidget {
   const WarningAudioVolumeMapButton({
     super.key,
     required this.volume,
     required this.onChanged,
+    this.onLeft = true,
   });
 
-  final ValueNotifier<double> volume;
+  final WarningAudioVolume volume;
   final Future<void> Function(double volume) onChanged;
+  final bool onLeft;
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(top: 12),
-      child: MapControlButton(
-        icon: Icons.volume_up,
-        label: '音量',
-        onPressed: () => showWarningAudioVolumeSheet(
-          context,
-          volume: volume,
-          onChanged: onChanged,
-        ),
-      ),
-    );
-  }
+  State<WarningAudioVolumeMapButton> createState() => _MapVolumeState();
 }
 
-/// 航行開始画面の控えめな入口。いまの音量だけを小さく見せ、押すとシートを開く。
-class WarningAudioVolumeLink extends StatelessWidget {
-  const WarningAudioVolumeLink({
-    super.key,
-    required this.volume,
-    required this.onChanged,
-    this.onTest,
-  });
+class _MapVolumeState extends State<WarningAudioVolumeMapButton> {
+  final _portal = OverlayPortalController();
+  final _link = LayerLink();
+  Timer? _timer;
 
-  final ValueNotifier<double> volume;
-  final Future<void> Function(double volume) onChanged;
-  final Future<void> Function()? onTest;
+  void _close() {
+    _timer?.cancel();
+    _portal.hide();
+  }
+
+  void _scheduleClose() {
+    _timer?.cancel();
+    _timer = Timer(const Duration(seconds: 3), _close);
+  }
+
+  void _toggleSlider() {
+    if (_portal.isShowing) return _close();
+    _portal.show();
+    _scheduleClose();
+  }
 
   @override
-  Widget build(BuildContext context) {
-    return ValueListenableBuilder<double>(
-      valueListenable: volume,
-      builder: (context, value, _) => Align(
-        alignment: Alignment.centerLeft,
-        child: TextButton.icon(
-          style: TextButton.styleFrom(
-            foregroundColor: context.colors.textSecondary,
-            minimumSize: const Size(48, 48),
-          ),
-          icon: const Icon(Icons.volume_down, size: 20),
-          label: Text(
-            '警告音の音量 ${(value * 100).round()}%',
-            style: const TextStyle(fontSize: 14),
-          ),
-          onPressed: () => showWarningAudioVolumeSheet(
-            context,
-            volume: volume,
-            onChanged: onChanged,
-            onTest: onTest,
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  Widget _slider(BuildContext context) {
+    final left = widget.onLeft;
+    return Center(
+      child: CompositedTransformFollower(
+        link: _link,
+        showWhenUnlinked: false,
+        targetAnchor: left ? Alignment.topRight : Alignment.topLeft,
+        followerAnchor: left ? Alignment.topLeft : Alignment.topRight,
+        offset: Offset(left ? 8 : -8, 0),
+        child: TapRegion(
+          groupId: _link,
+          child: Material(
+            elevation: 6,
+            borderRadius: BorderRadius.circular(28),
+            color: context.colors.mapControlSurface,
+            child: SizedBox(
+              width: 56,
+              height: 208,
+              child: RotatedBox(
+                quarterTurns: 3,
+                child: ValueListenableBuilder<double>(
+                  valueListenable: widget.volume,
+                  builder: (_, value, __) => Slider(
+                    value: value,
+                    divisions: 10,
+                    semanticFormatterCallback: (v) =>
+                        '警告音の音量 ${(v * 100).round()}%',
+                    onChangeStart: (_) => _timer?.cancel(),
+                    onChanged: widget.onChanged,
+                    onChangeEnd: (_) => _scheduleClose(),
+                  ),
+                ),
+              ),
+            ),
           ),
         ),
       ),
     );
   }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: OverlayPortal(
+          controller: _portal,
+          overlayChildBuilder: _slider,
+          child: CompositedTransformTarget(
+            link: _link,
+            child: TapRegion(
+              groupId: _link,
+              onTapOutside: (_) {
+                if (_portal.isShowing) _close();
+              },
+              child: ValueListenableBuilder<double>(
+                valueListenable: widget.volume,
+                builder: (context, value, _) {
+                  final muted = value == 0;
+                  final foreground =
+                      muted ? Colors.black : context.colors.primary;
+                  return Material(
+                    elevation: context.dimens.elevationMd,
+                    color: muted
+                        ? Colors.orange.shade300
+                        : context.colors.mapControlSurface,
+                    borderRadius: BorderRadius.circular(28),
+                    clipBehavior: Clip.antiAlias,
+                    child: SizedBox(
+                      width: 60,
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [
+                        IconButton(
+                          tooltip: muted ? '消音を解除' : '警告音を消音',
+                          icon: Icon(muted ? Icons.volume_off : Icons.volume_up,
+                              size: 28),
+                          color: foreground,
+                          onPressed: () {
+                            widget.onChanged(widget.volume.toggled);
+                            if (_portal.isShowing) _scheduleClose();
+                          },
+                        ),
+                        Divider(
+                            height: 1,
+                            color: foreground.withValues(alpha: 0.25)),
+                        Semantics(
+                          button: true,
+                          label: '警告音の音量を調整',
+                          child: InkWell(
+                            onTap: _toggleSlider,
+                            child: SizedBox(
+                              height: 48,
+                              width: 60,
+                              child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Flexible(
+                                        child: FittedBox(
+                                            fit: BoxFit.scaleDown,
+                                            child: Text(
+                                                muted
+                                                    ? '消音中'
+                                                    : '${(value * 100).round()}%',
+                                                style: TextStyle(
+                                                    color: foreground,
+                                                    fontSize: 13,
+                                                    fontWeight:
+                                                        FontWeight.bold)))),
+                                    Icon(Icons.tune,
+                                        size: 16, color: foreground),
+                                  ]),
+                            ),
+                          ),
+                        ),
+                      ]),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      );
 }

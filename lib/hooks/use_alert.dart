@@ -321,6 +321,7 @@ UseAlert useAlert({AlertDiagnosticCallback? onDiagnosticEvent}) {
   /// アプリ内の警告音量。端末の音量に掛け算で効く。
   /// 再生の都度ここから `setVolume` するので、プレイヤーを作り直しても引き継がれる。
   final appVolume = useRef<double>(warningAudioAppVolumeDefault);
+  final muteStop = useRef<Future<void>?>(null);
   final cueQueue = useMemoized(AlertCueQueue.new);
   final cueInitialization = useRef<Future<void>?>(null);
   final cueDraining = useRef(false);
@@ -595,6 +596,7 @@ UseAlert useAlert({AlertDiagnosticCallback? onDiagnosticEvent}) {
     late void Function(Duration) schedulePlaybackWatchdog;
     var watchdogInterval = _watchdogIdleInterval;
     void runPlaybackWatchdogTick() {
+      if (appVolume.value == 0) return;
       final asset = activeAsset.value;
       final mode = activeMode.value;
       final desiredInterval =
@@ -838,6 +840,7 @@ UseAlert useAlert({AlertDiagnosticCallback? onDiagnosticEvent}) {
       emitDiagnostic('audio_play_skipped', {'reason': 'disposed'});
       return;
     }
+    if (appVolume.value == 0) return;
     emitDiagnostic('audio_play_requested', {
       'asset': assetPath,
       'mode': mode.name,
@@ -1076,19 +1079,24 @@ UseAlert useAlert({AlertDiagnosticCallback? onDiagnosticEvent}) {
   // 購読はHook effectの中で作るため、ここで最新の再始動関数を渡す。
   requestLoopRestart.value = scheduleLoopRestart;
 
-  Future<void> play(String assetPath) => enqueueCommand(
-        () => runPlayWithMode(assetPath, _AlertPlaybackMode.loop),
-        kind: AlertCommandKind.play,
-      );
+  Future<void> play(String assetPath) => appVolume.value == 0
+      ? Future<void>.value()
+      : enqueueCommand(
+          () => runPlayWithMode(assetPath, _AlertPlaybackMode.loop),
+          kind: AlertCommandKind.play,
+        );
 
-  Future<void> playOnce(String assetPath, {String? eventId}) => enqueueCommand(
-        () => runPlayWithMode(
-          assetPath,
-          _AlertPlaybackMode.once,
-          eventId: eventId,
-        ),
-        kind: AlertCommandKind.play,
-      );
+  Future<void> playOnce(String assetPath, {String? eventId}) =>
+      appVolume.value == 0
+          ? Future<void>.value()
+          : enqueueCommand(
+              () => runPlayWithMode(
+                assetPath,
+                _AlertPlaybackMode.once,
+                eventId: eventId,
+              ),
+              kind: AlertCommandKind.play,
+            );
 
   /// 単発合図を1件だけ再生する。**cue専用プレイヤーだけ**を触る。
   ///
@@ -1195,7 +1203,7 @@ UseAlert useAlert({AlertDiagnosticCallback? onDiagnosticEvent}) {
     if (completion != null && !completion.isCompleted) completion.complete();
     if (isDisposed.value) return;
     try {
-      await cuePlayer.stop();
+      await cuePlayer.stop().timeout(alertPlatformCallTimeout);
     } catch (e) {
       emitDiagnostic('audio_cue_failed', {
         'reason': 'stop_failed',
@@ -1211,6 +1219,7 @@ UseAlert useAlert({AlertDiagnosticCallback? onDiagnosticEvent}) {
   ///
   /// [eventId] は重複排除キー。同じ eventId は二度鳴らさない。
   Future<void> playCue(String assetPath, {required String eventId}) {
+    if (appVolume.value == 0) return Future<void>.value();
     emitDiagnostic('audio_cue_requested', {
       'asset': assetPath,
       'eventId': eventId,
@@ -1326,16 +1335,31 @@ UseAlert useAlert({AlertDiagnosticCallback? onDiagnosticEvent}) {
     appVolume.value = next;
     emitDiagnostic('audio_app_volume_changed', {'appVolume': next});
     if (isDisposed.value) return;
-    try {
-      await platformCall('setVolume', () => player.value.setVolume(next));
-    } catch (_) {}
-    try {
-      await cuePlayer.setVolume(next);
-    } catch (_) {}
+    // 再生準備中の要求も破棄する。音量ゼロはキューを待たず両方へ送る。
+    if (next == 0) {
+      requestGeneration.value++;
+      muteStop.value = stop();
+    } else if (muteStop.value != null) {
+      // 連打で停止前の音が一瞬戻るのを防ぐ。
+      await muteStop.value;
+      if (isDisposed.value || appVolume.value != next) return;
+      muteStop.value = null;
+    }
+
+    Future<void> apply(AudioPlayer target) async {
+      try {
+        await platformCall('setVolume', () => target.setVolume(next));
+      } catch (_) {
+        // 再生時に再適用する。消音時は別途 stop も行う。
+      }
+    }
+
+    await Future.wait([apply(player.value), apply(cuePlayer)]);
   }
 
   /// 航行開始前に短い警告音を再生し、端末から音が出せる状態か確認する。
   Future<bool> test() async {
+    if (appVolume.value == 0) return false;
     emitDiagnostic('audio_test_started', {'asset': genericWarningAudioAsset});
     await play(genericWarningAudioAsset);
     if (error.value != null) {
@@ -1345,7 +1369,11 @@ UseAlert useAlert({AlertDiagnosticCallback? onDiagnosticEvent}) {
       });
       return false;
     }
+    final testRequest = requestGeneration.value;
     await Future<void>.delayed(const Duration(milliseconds: 800));
+    if (requestGeneration.value != testRequest || appVolume.value == 0) {
+      return false;
+    }
     await stop();
     final success = error.value == null;
     emitDiagnostic('audio_test_finished', {'success': success});

@@ -38,6 +38,22 @@ void main() {
         eventId: eventId,
       );
 
+  test('消音解除後に続いているループは再開し、古い単発音は再生しない', () {
+    presenter.apply(directive(), ashore: false);
+    presenter.apply(directive(), ashore: false, muted: true);
+    expect(presenter.apply(directive(), ashore: false), isTrue);
+    final once = directive(mode: AudioDirectiveMode.playOnce);
+    expect(presenter.apply(once, ashore: false, muted: true), isFalse);
+    expect(presenter.apply(once, ashore: false), isFalse);
+    expect(commands,
+        ['loop:audio/shore_warning.mp3', 'loop:audio/shore_warning.mp3']);
+    expect(
+        presenter.apply(
+            directive(mode: AudioDirectiveMode.playOnce, eventId: 'new'),
+            ashore: false),
+        isTrue);
+  });
+
   test('ループ指示で再生要求を1回だけ出す', () {
     expect(presenter.apply(directive(), ashore: false), isTrue);
     expect(commands, ['loop:audio/shore_warning.mp3']);

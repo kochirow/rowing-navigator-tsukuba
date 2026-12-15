@@ -8,9 +8,10 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:rowing_navigator/config/boat_config.dart';
 import 'package:rowing_navigator/config/display_name_config.dart';
 import 'package:rowing_navigator/features/home_map/widgets/rounded_button.dart';
-import 'package:rowing_navigator/features/home_map/widgets/warning_audio_volume_sheet.dart';
+import 'package:rowing_navigator/features/home_map/widgets/warning_audio_volume_control.dart';
 
 import '../../../models/workout_plan.dart';
+import '../../../services/warning_audio_volume_settings_service.dart';
 import '../../../providers/nav_config_providers.dart';
 import '../../../screens/workout_setup_screen.dart';
 import '../../../theme/app_theme.dart';
@@ -30,8 +31,8 @@ class NavSettingModal extends HookConsumerWidget {
   final Future<void> Function()? onPressTestAudio;
 
   /// アプリ内の警告音量。[onWarningAudioVolumeChanged] と一緒に渡したときだけ、
-  /// 「音声を確認する」の下に音量の小さな入口を出す。
-  final ValueNotifier<double>? warningAudioVolume;
+  /// 開始方法やスクロール位置に関係なく音量を表示する。
+  final WarningAudioVolume? warningAudioVolume;
   final Future<void> Function(double volume)? onWarningAudioVolumeChanged;
 
   /// 開いた時点で決めてある、この航行で使うワークアウト。無ければ null。
@@ -261,6 +262,30 @@ class NavSettingModal extends HookConsumerWidget {
                 ),
               ),
             ),
+            if (warningAudioVolume != null &&
+                onWarningAudioVolumeChanged != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ValueListenableBuilder<double>(
+                        valueListenable: warningAudioVolume!,
+                        builder: (_, value, __) => Text(
+                          value == 0 ? '消音中・警告音は鳴りません' : '警告音の音量（アプリ内）',
+                          style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: value == 0
+                                  ? context.colors.warning
+                                  : context.colors.textPrimary),
+                        ),
+                      ),
+                      WarningAudioVolumeControl(
+                          volume: warningAudioVolume!,
+                          onChanged: onWarningAudioVolumeChanged!),
+                      const Divider(height: 8),
+                    ]),
+              ),
             Flexible(
               child: SingleChildScrollView(
                 // シートは画面の8割で頭打ちにしてあるため、キーボードが出ると
@@ -434,21 +459,18 @@ class NavSettingModal extends HookConsumerWidget {
                     if (onPressTestAudio != null) ...[
                       SizedBox(
                         width: double.infinity,
-                        child: OutlinedButton.icon(
-                          icon: const Icon(Icons.volume_up),
-                          label: const Text('音声を確認する'),
-                          onPressed: onPressTestAudio,
+                        child: ListenableBuilder(
+                          listenable: Listenable.merge([warningAudioVolume]),
+                          builder: (_, __) => OutlinedButton.icon(
+                            icon: const Icon(Icons.play_arrow),
+                            label: const Text('音声を確認する'),
+                            onPressed: warningAudioVolume?.value == 0 ||
+                                    isStarting.value
+                                ? null
+                                : onPressTestAudio,
+                          ),
                         ),
                       ),
-                      // 音量は控えめな入口だけ置き、押すとシートを開く
-                      // (2026-10-24 利用者要望: 開始画面では目立たせない)。
-                      if (warningAudioVolume != null &&
-                          onWarningAudioVolumeChanged != null)
-                        WarningAudioVolumeLink(
-                          volume: warningAudioVolume!,
-                          onChanged: onWarningAudioVolumeChanged!,
-                          onTest: onPressTestAudio,
-                        ),
                       const SizedBox(height: 12),
                     ],
                     Center(
