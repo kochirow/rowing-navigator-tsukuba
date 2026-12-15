@@ -669,7 +669,7 @@ class HomeMapScreen extends HookConsumerWidget {
             await pendingLogs.refresh();
           },
         ),
-        // どの場面でも同じ位置に置く(航行中は地図のボタンを置かず、ここが入口)。
+        // 地図の簡易操作に加え、メニューから説明も確認できる。
         MapMenuItemId.warningVolume: MapMenuAction(
           icon: Icons.volume_up_outlined,
           title: '警告音の音量',
@@ -1693,17 +1693,28 @@ class HomeMapScreen extends HookConsumerWidget {
                                   // 航行中は左下へ寄せる。すれ違う艇は漕手の
                                   // 右後ろ(画面の右下)から来ることが多く、
                                   // 下中央は進行方向の見通し(2026-09-26)。
-                                  child: Row(
-                                    mainAxisAlignment: navigator.mode.value ==
+                                  child: Align(
+                                    alignment: navigator.mode.value ==
                                             NavMode.navigator
-                                        ? MainAxisAlignment.start
-                                        : MainAxisAlignment.end,
-                                    children: [
-                                      // ################ 操作の列 ################
-                                      Column(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.end,
+                                        ? Alignment.bottomLeft
+                                        : Alignment.bottomRight,
+                                    child: SingleChildScrollView(
+                                      reverse: true,
+                                      clipBehavior: Clip.hardEdge,
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
                                         children: [
+                                          if (navigator.isWatching.value ||
+                                              navigator.mode.value ==
+                                                  NavMode.navigator)
+                                            WarningAudioVolumeMapButton(
+                                              volume:
+                                                  navigator.warningAudioVolume,
+                                              onChanged: navigator
+                                                  .setWarningAudioVolume,
+                                              onLeft: navigator.mode.value ==
+                                                  NavMode.navigator,
+                                            ),
                                           // コーチ用: 艇一覧パネルの表示切替(監視中のみ)
                                           if (navigator.mode.value ==
                                                   NavMode.observer &&
@@ -1850,15 +1861,6 @@ class HomeMapScreen extends HookConsumerWidget {
                                                 ),
                                               ),
                                             ),
-                                          // 監視中は1回押せば音量が出る(2026-10-24 利用者要望)。
-                                          // 航行中はボタンが多く見づらくなったのでメニューへ移した。
-                                          if (navigator.isWatching.value)
-                                            WarningAudioVolumeMapButton(
-                                              volume:
-                                                  navigator.warningAudioVolume,
-                                              onChanged: navigator
-                                                  .setWarningAudioVolume,
-                                            ),
                                           // その他の操作はメニューへ集約(過密・オーバーフロー回避)
                                           Container(
                                             margin:
@@ -1883,7 +1885,7 @@ class HomeMapScreen extends HookConsumerWidget {
                                             ),
                                         ],
                                       ),
-                                    ],
+                                    ),
                                   ),
                                 ),
                               ),

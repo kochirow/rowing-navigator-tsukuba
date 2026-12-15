@@ -70,8 +70,14 @@ class WarningPresenter {
   bool apply(
     AudioDirective? directive, {
     required bool ashore,
+    bool muted = false,
     String? category,
   }) {
+    if (muted && directive?.mode == AudioDirectiveMode.loop) {
+      // 解除後、次の判定でまだ必要なループだけを再開する。
+      _clear(reason: 'muted');
+      return false;
+    }
     if (directive == null || ashore) {
       _clear(reason: ashore ? 'ashore' : 'no_audio_directive');
       return false;
@@ -92,6 +98,8 @@ class WarningPresenter {
     _presentedMode = directive.mode;
     _presentedEventId = eventId;
 
+    // 消音中の単発音も処理済みにして、解除時に遅れて読まない。
+    if (muted) return false;
     onDiagnostic('warning_presentation_requested', {
       'warningKey': directive.alertId,
       'category': category,
@@ -130,6 +138,7 @@ class WarningPresenter {
     // 安全評価から呼ばれるので、無条件に停止要求を出すと直列キューが
     // 空の停止で埋まる。鳴っていた指示が消えた瞬間だけ止める。
     // OSの割り込みからの復帰は `use_alert` の watchdog が担当する。
-    if (previous != null || force) onStop();
+    // 消音操作はプレイヤー側で停止を発行済み。
+    if (reason != 'muted' && (previous != null || force)) onStop();
   }
 }

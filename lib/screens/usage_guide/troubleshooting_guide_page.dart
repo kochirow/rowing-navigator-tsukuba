@@ -94,7 +94,7 @@ class TroubleshootingGuidePage extends StatelessWidget {
           const GuideTroubleItem(
             symptom: '音がまったく出ない',
             reason: '端末の音量・消音モード・Bluetooth の接続先のいずれかが原因のことが多いです。',
-            action: '使い方の「地図と警告音」にある「警告音の試聴」で、音が出るか確かめてください。',
+            action: '地図に「消音中」と出ていたらスピーカーを押して解除してください。開始前は「音声を確認する」で試せます。',
           ),
           const GuideTroubleItem(
             symptom: '監視中に画面が消える',
