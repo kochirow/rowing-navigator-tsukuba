@@ -110,16 +110,40 @@ function gzipJson_(value) {
   return { hash, bytes, size: bytes.length };
 }
 
+/** いまの認可で得られる権限(スコープ)の一覧。トークンそのものはログに出さない。 */
+function grantedScopes_(token) {
+  try {
+    const r = UrlFetchApp.fetch('https://oauth2.googleapis.com/tokeninfo', { method: 'post', payload: { access_token: token }, muteHttpExceptions: true });
+    return (JSON.parse(r.getContentText()).scope || '').split(' ').filter(x => x);
+  } catch (e) {
+    return ['(確認できませんでした: ' + e.message + ')'];
+  }
+}
+
+/** エディタから実行すると、Hosting に必要な権限が付いているかをログに出す。 */
+function checkReviewHostingAuth() {
+  const scopes = grantedScopes_(ScriptApp.getOAuthToken());
+  console.log('付いている権限:\n' + scopes.join('\n'));
+  const ok = scopes.some(x => /\/auth\/(cloud-platform|firebase)$/.test(x));
+  console.log(ok ? 'Hosting に必要な権限は付いています。' : 'Hosting に必要な権限(cloud-platform か firebase)がありません。appsscript.json を保存し直して、もう一度実行して許可してください。');
+}
+
 function hostingIo_() {
+  const token = ScriptApp.getOAuthToken();
   const headers = {
-    Authorization: 'Bearer ' + ScriptApp.getOAuthToken(),
+    Authorization: 'Bearer ' + token,
     // API の利用を Firebase のプロジェクトに付ける(Apps Script の既定のプロジェクトでは
     // Hosting の API が有効になっていないため)。
     'X-Goog-User-Project': prop_('FIREBASE_PROJECT_ID') || DEFAULT_PROJECT_ID,
   };
   const check = (r, what) => {
     const code = r.getResponseCode();
-    if (code >= 300) throw fail_('hosting_' + code, what + ' ' + r.getContentText().substring(0, 300));
+    if (code >= 300) {
+      const text = r.getContentText();
+      // 権限が足りないときは、実際に付いている権限を添える(どこで落ちたかを見分けるため)。
+      const scopes = /ACCESS_TOKEN_SCOPE_INSUFFICIENT/.test(text) ? '\n付いている権限: ' + grantedScopes_(token).join(' ') : '';
+      throw fail_('hosting_' + code, what + ' ' + text.substring(0, 300) + scopes);
+    }
     return r.getContentText();
   };
   return {
