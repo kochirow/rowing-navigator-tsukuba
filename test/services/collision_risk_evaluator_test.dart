@@ -317,10 +317,14 @@ void main() {
     test('区域ごとに鳴り始めを早めた区域は、その秒数まで先を予測する(2026-12-03)', () {
       // 3m/sで北へ。区域の手前の辺は57m先なので、当たるのはおよそ17〜19秒後。
       final myBoat = makeBoat(speed: 3.0, heading: 0.0);
-      StaticObstacle zone({double? lead, double meters = 67}) => StaticObstacle(
+      StaticObstacle zone(
+              {double? lead,
+              double meters = 67,
+              StaticObstacleKind kind = StaticObstacleKind.shore}) =>
+          StaticObstacle(
             id: 'east-structure',
             sourceId: 'east-structure',
-            kind: StaticObstacleKind.shore,
+            kind: kind,
             warningLeadSeconds: lead,
             points: makeSquareObstacle(
               computeOffset(LatLng(myBoat.lat, myBoat.lng), meters, 0.0),
@@ -339,6 +343,20 @@ void main() {
         }
         return null;
       }
+
+      expect(
+          entryThreat(zone(kind: StaticObstacleKind.bridge, meters: 48))
+              ?.warningLeadSeconds,
+          15);
+      expect(
+          entryThreat(
+                  zone(kind: StaticObstacleKind.bridge, meters: 48, lead: 20))
+              ?.warningLeadSeconds,
+          20);
+      expect(
+          entryThreat(zone(kind: StaticObstacleKind.bridgePier, meters: 48))
+              ?.warningLeadSeconds,
+          isNull);
 
       // 早めない区域は13秒先までしか見ないので、まだ当たりにならない。
       expect(entryThreat(zone()), isNull);

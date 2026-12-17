@@ -8,6 +8,7 @@ import '../models/safety_snapshot.dart';
 import '../models/static_obstacle_model.dart';
 import '../utils/winding_algorithm.dart';
 import 'alert_state_machine.dart';
+import 'navigation_audio.dart';
 import 'channel_centerline.dart';
 import 'collision_risk_evaluator_service.dart';
 import 'reverse_guidance_debouncer.dart';
@@ -127,6 +128,7 @@ class SafetyOrchestrator {
   bool _stableStopped = false;
   int _audioEventSequence = 0;
   String? _audioAlertId;
+  final navigationAudio = NavigationAudio();
 
   SafetyOrchestrator({
     required this.sessionId,
@@ -221,6 +223,11 @@ class SafetyOrchestrator {
   /// ケイパビリティ異常警告へ切り替える。
   SafetyOrchestratorResult processAssessment({
     required RiskAssessment assessment,
+    Duration? gpsAge,
+    DateTime? acceptedAt,
+    bool muted = false,
+    bool ashore = false,
+    List<StaticObstacle> obstacles = const [],
     required DateTime evaluatedAt,
     required CapabilitySnapshot capabilities,
     AlertDataQuality dataQuality = AlertDataQuality.good,
@@ -282,6 +289,10 @@ class SafetyOrchestrator {
         byId[candidate.alertId] = candidate;
       }
     }
+    final pierDistances = {
+      for (final c in byId.values)
+        if (c.category == 'bridgePier') c.alertId: c.distanceMeters,
+    };
     for (final entry in aggregatedDistanceById.entries) {
       final representative = byId[entry.key];
       if (representative == null) continue;
@@ -289,6 +300,7 @@ class SafetyOrchestrator {
     }
     _applyRiskPresentations(
       byId,
+      gpsUsable: capabilities.gpsUsable,
       evaluatedAt: evaluatedAt,
       ownSpeedMetersPerSecond: ownSpeedMetersPerSecond,
       ownPosition: ownPosition,
@@ -420,27 +432,50 @@ class SafetyOrchestrator {
         .toList(growable: false);
     // 音声の対象は表示primaryとは独立に選ぶ。無音の system fault が
     // 表示primaryになっても、鳴っている音を止めないため。
-    final audioTarget = _stateMachine.comparator.selectAudioPrimary(
-      activeCandidates.where(_canHoldAudioChannel),
-      currentAudioAlertId: _audioAlertId,
-    );
+    final fresh =
+        capabilities.gpsUsable && dataQuality != AlertDataQuality.unusable;
+    final fix = fresh
+        ? acceptedAt ??
+            (gpsAge == null ? evaluatedAt : evaluatedAt.subtract(gpsAge))
+        : null;
+    navigationAudio
+      ..config = presentationConfig
+      ..updateMap(obstacles)
+      ..observe(ownPosition, fix, ownSpeedMetersPerSecond ?? 0)
+      ..prepare(byId.values, fix, pierDistances: pierDistances);
+    final candidates = activeCandidates
+        .where(_canHoldAudioChannel)
+        .where((c) => navigationAudio.eligible(c, evaluatedAt,
+            fresh: fresh, present: byId.containsKey(c.alertId), muted: muted))
+        .toList();
+    navigationAudio.prioritizePier(candidates);
+    // A cadence wait never locks out a competing warning. Keep the timer
+    // armed when the bridge is still ahead and nothing else needs the channel.
+    if (candidates.isEmpty && fresh && !muted) {
+      final pending = activeCandidates
+          .where(_canHoldAudioChannel)
+          .where((c) =>
+              byId.containsKey(c.alertId) &&
+              navigationAudio.waitingBridge(c, evaluatedAt))
+          .firstOrNull;
+      if (pending != null) candidates.add(pending);
+    }
+    final audioTarget = _stateMachine.comparator
+        .selectAudioPrimary(candidates, currentAudioAlertId: _audioAlertId);
+    navigationAudio.decision(
+        activeCandidates.where(_canHoldAudioChannel), audioTarget);
     _audioAlertId = audioTarget?.alertId;
-    final audio = audioTarget == null
-        ? null
-        : AudioDirective(
-            alertId: audioTarget.alertId,
-            asset: audioTarget.audioAsset!,
-            mode: switch (audioTarget.behavior) {
-              AlertBehavior.continuousAction => AudioDirectiveMode.loop,
-              AlertBehavior.singleAction => AudioDirectiveMode.playOnce,
-              AlertBehavior.entryEvent => AudioDirectiveMode.playOnce,
-              AlertBehavior.visualOnly => AudioDirectiveMode.playOnce,
-              AlertBehavior.persistentSystemFault => throw StateError(
-                  'system fault must not enter the audio channel',
-                ),
-            },
-            eventId: audioTarget.audioEventId,
-          );
+    final audio = navigationAudio.select(audioTarget, evaluatedAt,
+        stoppingSeconds:
+            ownBoat == null ? null : stoppingTimeSecondsFor(ownBoat.boatType),
+        session: sessionId,
+        gpsAge: gpsAge,
+        gpsUsable: capabilities.gpsUsable,
+        muted: muted,
+        quiet: ashore ||
+            _isInMooringArea(ownPosition) ||
+            _inTurningArea ||
+            _inHarborArea);
     final cues = _collectOneShotCues(
       activeCandidates,
       audioTargetAlertId: audioTarget?.alertId,
@@ -587,6 +622,7 @@ class SafetyOrchestrator {
 
   void _applyRiskPresentations(
     Map<String, AlertCandidate> byId, {
+    required bool gpsUsable,
     required DateTime evaluatedAt,
     required double? ownSpeedMetersPerSecond,
     LatLng? ownPosition,
@@ -602,7 +638,7 @@ class SafetyOrchestrator {
         .where((candidate) => _isGuidance(candidate))
         .map((candidate) => candidate.alertId)
         .toSet();
-    _updateGuidanceExitState(guidanceIds, evaluatedAt);
+    if (gpsUsable) _updateGuidanceExitState(guidanceIds, evaluatedAt);
 
     final physicalCandidates = riskCandidates
         .where((candidate) => !_isGuidance(candidate))
@@ -1046,7 +1082,9 @@ class SafetyOrchestrator {
           ? presentationConfig.reverseGuidanceRearmDuration
           : presentationConfig.guidanceRearmDuration,
       repeatInterval: presentationConfig.guidanceRepeatInterval,
-      repeatMaxCount: presentationConfig.guidanceRepeatMaxCount,
+      repeatMaxCount: candidate.category == 'curve'
+          ? 1
+          : presentationConfig.guidanceRepeatMaxCount,
       burstCount: presentationConfig.guidanceBurstCount,
       burstIdleInterval: presentationConfig.guidanceBurstIdleInterval,
       burstMaxIdleInterval: presentationConfig.guidanceBurstMaxIdleInterval,
@@ -1523,6 +1561,11 @@ class SafetyOrchestrator {
       reasonCodes: [
         ...?threat.continuousIntersection?.reasonCodes,
         ...sourceEdgeReason,
+        if (kind == StaticObstacleKind.bridgePier) ...[
+          if (threat.obstacleId != null) 'PIER:${threat.obstacleId}',
+          if (threat.obstacleBridgeId != null)
+            'PARENT:${threat.obstacleBridgeId}',
+        ],
       ],
       audioAsset: threat.warningAudioAsset ?? defaultWarningAudioAssetFor(kind),
       earlyAudioStartDeadline: _earlyAudioStartDeadline(threat),

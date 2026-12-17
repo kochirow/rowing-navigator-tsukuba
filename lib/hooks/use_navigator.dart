@@ -37,6 +37,7 @@ import '../models/shared_safety_calibration.dart';
 import '../models/shared_stroke_trace.dart';
 import '../models/static_obstacle_model.dart';
 import '../services/ashore_detector.dart';
+import '../services/navigation_lease.dart';
 import '../services/collision_risk_evaluator_service.dart';
 import '../services/conservative_position_estimator.dart';
 import '../services/audio_route_diagnostics_service.dart';
@@ -244,7 +245,6 @@ UseNavigator useNavigator() {
   final messageSequence = useRef(0);
   final lastProcessedTick = useRef<Duration?>(null);
   final lastValidGpsAt = useRef<DateTime?>(null);
-  final gpsLossAnnounced = useRef(false);
   final sharingFailureCount = useRef(0);
   final sharingFailureAnnounced = useRef(false);
   final gpsWatchdog = useRef<Timer?>(null);
@@ -253,8 +253,6 @@ UseNavigator useNavigator() {
   // 単発測位が成功してもstream自体の復旧を確認するまではtrueを維持する。
   final isGpsStreamRecovering = useState(false);
   final gpsStreamRecoveryStartedAt = useRef<DateTime?>(null);
-  final gpsRecoveryProbeAttempted = useRef(false);
-  final gpsRecoveryProbeInFlight = useRef(false);
   final lastAcceptedGpsSpeedMetersPerSecond = useRef<double?>(null);
   final lastGnssMotionValidity = useRef<GnssMotionValidity?>(null);
   // 無通知とみなす時間を状況で切り替えるために、直前の測位精度も覚える。
@@ -268,7 +266,7 @@ UseNavigator useNavigator() {
   final lastFlappingReportAt = useRef<Map<String, DateTime>>({});
   // 測位ポーリングの状態。多重呼び出しと連打を防ぐ。
   final gpsPollInFlight = useRef(false);
-  final lastGpsPollAt = useRef<DateTime?>(null);
+  final lastGpsPollAt = useRef<Duration?>(null);
   final gpsPollSucceededCount = useRef(0);
   final gpsPollFailedCount = useRef(0);
   // 直近60秒の測位到着時刻。実効レートを heartbeat へ残すために使う。
@@ -557,7 +555,15 @@ UseNavigator useNavigator() {
   }
 
   // Hooks
+  DateTime audioNow() => safetyClockOrigin.value.add(safetyClock.value.elapsed);
   final alert = useAlert(
+    stillSelected: (id) =>
+        safetyOrchestrator.value?.navigationAudio.current?.eventId == id &&
+        !isAshore.value &&
+        warningAudioVolume.value > 0,
+    onStarted: (id) =>
+        safetyOrchestrator.value?.navigationAudio.started(id, audioNow()),
+    onFinished: (id) => safetyOrchestrator.value?.navigationAudio.finished(id),
     onDiagnosticEvent: (type, details) {
       final event = SessionDiagnosticEvent(
         t: DateTime.now(),
@@ -591,6 +597,12 @@ UseNavigator useNavigator() {
   // (2026-08-05 実機ログ: 96回の指示に対し再生要求1回)。判定側から
   // 直接呼ぶ。再生・停止は従来どおり `enqueueCommand` の直列キューを通る。
   final warningPresenter = useRef(WarningPresenter(
+    onTracked: (d) {
+      final audio = safetyOrchestrator.value?.navigationAudio;
+      unawaited(alert.playNavigation!
+              (d.asset, d.eventId!, d.mode == AudioDirectiveMode.loop)
+          .whenComplete(() => audio?.failed(d.eventId)));
+    },
     onPlayLoop: (asset) => unawaited(alert.play(asset)),
     onPlayOnce: (asset, eventId) =>
         unawaited(alert.playOnce(asset, eventId: eventId)),
@@ -610,8 +622,12 @@ UseNavigator useNavigator() {
   final geoService = useMemoized(GeoService.new);
   final deviceRuntimeDiagnostics =
       useMemoized(DeviceRuntimeDiagnosticsService.new);
+  final lease = useMemoized(() => NavigationLease(appendRuntimeDiagnostic));
+  useListenable(lease.unavailable);
   final positionStreamSupervisor = useMemoized(
     () => ResilientStreamSupervisor<Position>(
+      verifyReconnect: lease.verify, canReconnect: () => lease.canReconnect,
+      onRecovery: lease.recovery,
       silenceTimeout: const Duration(seconds: gpsStreamSilenceRecoverySeconds),
       // **この閾値を「休憩中だから」と延ばしてはいけない。**
       //
@@ -753,6 +769,7 @@ UseNavigator useNavigator() {
   /// 抜けられるようにする(原則2: 使い方は使い手が決める)。
   /// 次に水面側の測位を観測するまで陸上へ戻らない。
   void overrideAshoreToWater() {
+    lease.lastAshore = false;
     ashoreDetector.value?.overrideToWater();
     isAshore.value = false;
     appendRuntimeDiagnostic('ashore_manual_override', const {});
@@ -767,6 +784,7 @@ UseNavigator useNavigator() {
     final next = warningAudioVolume.value;
     updateAudioOutputVolumeLow();
     if (next == 0) {
+      safetyOrchestrator.value?.navigationAudio.cancel();
       warningPresenter.value
           .apply(audioDirective.value, ashore: isAshore.value, muted: true);
     }
@@ -2461,9 +2479,10 @@ UseNavigator useNavigator() {
       }
       final health = gpsHealth.value.tick(now);
       recordGpsQualityIfChanged(health, now);
-      final lastFix = lastValidGpsAt.value;
-      if (mode.value != NavMode.navigator || lastFix == null) return;
-      final gpsAge = now.difference(lastFix);
+      if (mode.value != NavMode.navigator || sessionStartedAt.value == null) {
+        return;
+      }
+      final gpsAge = lease.clock.elapsed - lease.accepted;
       // 契約は本番挙動を変更しないshadowである。fixがない間も保護集合が
       // 小さくならないことを1秒ウォッチドッグで観測し、違反だけを60秒ごと
       // に記録する。
@@ -2516,14 +2535,15 @@ UseNavigator useNavigator() {
       if (pollAccuracy != null &&
           gpsAge >= gpsPositionPollAfterSilence &&
           !gpsPollInFlight.value) {
+        final pollTick = lease.clock.elapsed;
         final lastPoll = lastGpsPollAt.value;
         if (lastPoll == null ||
-            now.difference(lastPoll) >= gpsPositionPollMinimumInterval) {
-          lastGpsPollAt.value = now;
+            pollTick - lastPoll >= gpsPositionPollMinimumInterval) {
+          lastGpsPollAt.value = pollTick;
           gpsPollInFlight.value = true;
           final pollGeneration = navigationGeneration.value;
           unawaited(geoService
-              .getCurrentPosition(pollAccuracy)
+              .getCurrentPosition(pollAccuracy, timeout: gpsPositionPollTimeout)
               .timeout(gpsPositionPollTimeout)
               .then((position) {
             if (!isCurrentNavigation(pollGeneration)) return;
@@ -2557,7 +2577,9 @@ UseNavigator useNavigator() {
               'gpsAgeMs': gpsAge.inMilliseconds,
             });
           }).whenComplete(() {
-            gpsPollInFlight.value = false;
+            if (isCurrentNavigation(pollGeneration)) {
+              gpsPollInFlight.value = false;
+            }
           }));
         }
       }
@@ -2681,7 +2703,6 @@ UseNavigator useNavigator() {
         }
       }
       if (health.quality == GpsHealthQuality.unusable) {
-        gpsLossAnnounced.value = true;
         clearAshoreForUnusableGps();
         // GPS断の間もFSMを1秒ごとに進める。物理警告は
         // 3秒でGPS異常警告へ切り替わり、無限に残らない。
@@ -2801,6 +2822,10 @@ UseNavigator useNavigator() {
     // FSMの時間判定は端末時計の補正・逆行の影響を受けない。
     final evaluatedAt = safetyClockOrigin.value.add(safetyClock.value.elapsed);
     final result = orchestrator.processAssessment(
+      gpsAge: lease.clock.elapsed - lease.accepted,
+      acceptedAt: safetyClockOrigin.value.add(lease.accepted),
+      muted: warningAudioVolume.value == 0,
+      ashore: isAshore.value || lease.lastAshore, obstacles: obstacles.value,
       assessment: assessment,
       evaluatedAt: evaluatedAt,
       dataQuality: dataQuality,
@@ -3437,6 +3462,7 @@ UseNavigator useNavigator() {
             gpsHealth.value.snapshot(now).quality == GpsHealthQuality.good,
       ));
       final previousAshoreState = lastAshoreState.value;
+      lease.lastAshore = ashoreState.isAshore;
       isAshore.value = ashoreState.isAshore;
       // 距離は毎秒変わるためState全体の比較ではログが洪水になる。
       // 音の抑制状態またはその判断理由が変化したときだけイベント化し、
@@ -4037,7 +4063,6 @@ UseNavigator useNavigator() {
         debugPrint('GPS position ignored because its quality is insufficient.');
       }
       if (health.quality == GpsHealthQuality.unusable) {
-        gpsLossAnnounced.value = true;
         clearAshoreForUnusableGps();
         applySafetyAssessment(
           RiskAssessment(level: CollisionRiskLevel.lv0),
@@ -4113,13 +4138,12 @@ UseNavigator useNavigator() {
     );
     recordGpsQualityIfChanged(health, acceptedAt);
     lastValidGpsAt.value = acceptedAt;
+    lease.accepted = lease.clock.elapsed;
     lastValidGpsTimestamp.value = position.timestamp;
     lastDeadReckoningPredictionTick.value = null;
     final recoveryFixQuality = evaluationQualityForAcceptedFix(health.quality);
     if (health.quality == GpsHealthQuality.unusable) {
       clearAshoreForUnusableGps();
-    } else {
-      gpsLossAnnounced.value = false;
     }
     // ここから先のGPS入力だけが衝突評価の完了を期待する対象。品質不足で
     // 早期returnしたfixを数えると、GPS fault を評価停止と誤分類する。
@@ -4451,7 +4475,6 @@ UseNavigator useNavigator() {
         acceptedAt: lastValidGpsAt.value,
         degraded: initialGpsDegraded,
       );
-      gpsLossAnnounced.value = !initialGpsUsable;
       // Firebase setupは航行開始後に非同期で行う。圏外やACK停止が
       // GPS・記録・警告の開始を1秒も待たせない。
       sharingFailureCount.value = 0;
@@ -4485,6 +4508,9 @@ UseNavigator useNavigator() {
           await loadSessionDiagnosticMetadata(config_);
       ensureStartIsCurrent();
       sessionStartedAt.value = DateTime.now();
+      geoService.independentNavigation = lease.independent;
+      lease.begin(
+          messageSessionId.value!, positionStreamSupervisor.resumePending);
       safetyClockOrigin.value = sessionStartedAt.value!;
       safetyClock.value
         ..reset()
@@ -4587,6 +4613,19 @@ UseNavigator useNavigator() {
         ..setSakuragawaReverseGuidanceAudioEnabled(
           sakuragawaReverseGuidanceAudioEnabled.value,
         );
+      safetyOrchestrator.value!.navigationAudio
+        ..clock = audioNow
+        ..log = appendRuntimeDiagnostic
+        ..present = (d) {
+          if (!isCurrentNavigation(generation) ||
+              isAshore.value ||
+              warningAudioVolume.value == 0) {
+            return;
+          }
+          audioDirective.value = d;
+          warningPresenter.value
+              .apply(d, ashore: false, category: audioDirectiveCategory.value);
+        };
       safetySnapshotGate.value = SafetySnapshotGate();
       activeWarningCount.value = 0;
       positionPublisher.start();
@@ -4625,7 +4664,7 @@ UseNavigator useNavigator() {
         streamFactory: () => geoService.getPositionStream(config_.accuracy),
         onData: (position) {
           isGpsStreamRecovering.value = false;
-          gpsRecoveryProbeAttempted.value = false;
+          lease.received = lease.clock.elapsed;
           final recoveryStartedAt = gpsStreamRecoveryStartedAt.value;
           if (recoveryStartedAt != null) {
             gpsStreamRecoveryStartedAt.value = null;
@@ -4645,14 +4684,16 @@ UseNavigator useNavigator() {
           final streamSilence = error is TimeoutException;
           isGpsStreamRecovering.value = true;
           gpsStreamRecoveryStartedAt.value ??= now;
-          final health = gpsHealth.value.markUnusable(now);
+          final health = lease.android
+              ? gpsHealth.value.tick(now)
+              : gpsHealth.value.markUnusable(now);
           recordGpsQualityIfChanged(health, now);
           appendDiagnosticEvent(SessionDiagnosticEvent(
             t: now,
             type: 'gps_stream_error',
             details: {
               'errorType': error.runtimeType.toString(),
-              'recoveryScheduled': true,
+              'recoveryScheduled': lease.canReconnect,
               'retryAttempt': positionStreamSupervisor.retryAttempt + 1,
               'streamSilence': streamSilence,
               'silenceRecoverySeconds': gpsStreamSilenceRecoverySeconds,
@@ -4676,45 +4717,8 @@ UseNavigator useNavigator() {
                 if (myBoat.value?.speed != null)
                   'lastEstimatedSpeedMetersPerSecond': myBoat.value!.speed,
               });
-          // 無通知停止ごとに単発測位は1回だけ行う。成功したfixは通常の
-          // filter→Kalman→警告・記録・共有経路へ戻し、stream再購読も並行して
-          // 続ける。再取得中もmyBoatと推定器は消さない。
-          if (streamSilence &&
-              !gpsRecoveryProbeAttempted.value &&
-              !gpsRecoveryProbeInFlight.value) {
-            gpsRecoveryProbeAttempted.value = true;
-            gpsRecoveryProbeInFlight.value = true;
-            appendRuntimeDiagnostic('gps_one_shot_recovery_started', {
-              if (lastValidGpsAt.value != null)
-                'lastGpsAgeMs':
-                    now.difference(lastValidGpsAt.value!).inMilliseconds,
-              if (lastAcceptedGpsSpeedMetersPerSecond.value != null)
-                'lastAcceptedRawSpeedMetersPerSecond':
-                    lastAcceptedGpsSpeedMetersPerSecond.value,
-              if (myBoat.value?.speed != null)
-                'lastEstimatedSpeedMetersPerSecond': myBoat.value!.speed,
-            });
-            unawaited(geoService
-                .getCurrentPosition(config_.accuracy)
-                .then((position) {
-              if (!isCurrentNavigation(generation)) return;
-              appendRuntimeDiagnostic('gps_one_shot_recovery_succeeded', {
-                'accuracyMeters': _finiteOrNull(position.accuracy),
-                'fixAgeMs': DateTime.now()
-                    .difference(position.timestamp)
-                    .inMilliseconds,
-              });
-              enqueuePosition(position, generation);
-            }).catchError((Object probeError) {
-              if (!isCurrentNavigation(generation)) return;
-              appendRuntimeDiagnostic('gps_one_shot_recovery_failed', {
-                'errorType': probeError.runtimeType.toString(),
-              });
-            }).whenComplete(() {
-              gpsRecoveryProbeInFlight.value = false;
-            }));
-          }
-          gpsLossAnnounced.value = true;
+          // 毎秒の監視からの単発取得に一本化する。
+          if (health.quality != GpsHealthQuality.unusable) return;
           applySafetyAssessment(
             RiskAssessment(level: CollisionRiskLevel.lv0),
             now,
@@ -4740,6 +4744,8 @@ UseNavigator useNavigator() {
       lastDeadReckoningPredictionTick.value = null;
       previousEstimatedPosition.value = null;
       distanceIntegrator.reset();
+      safetyOrchestrator.value?.navigationAudio.cancel();
+      lease.end();
       gpsWatchdog.value?.cancel();
       gpsWatchdog.value = null;
 
@@ -4801,8 +4807,6 @@ UseNavigator useNavigator() {
       publishingSetupNextRetryAt.value = null;
       gpsStreamRecoveryStartedAt.value = null;
       isGpsStreamRecovering.value = false;
-      gpsRecoveryProbeAttempted.value = false;
-      gpsRecoveryProbeInFlight.value = false;
       lastAcceptedGpsSpeedMetersPerSecond.value = null;
       lastGnssMotionValidity.value = null;
       lastAcceptedGpsAccuracyMeters.value = null;
@@ -4978,6 +4982,8 @@ UseNavigator useNavigator() {
       lastAshoreState.value = AshoreState.initial;
       activeWarnings.value = const [];
       activeWarningCount.value = 0;
+      safetyOrchestrator.value?.navigationAudio.cancel();
+      lease.end();
       gpsWatchdog.value?.cancel();
       gpsWatchdog.value = null;
 
@@ -5108,8 +5114,6 @@ UseNavigator useNavigator() {
         publishingSetupNextRetryAt.value = null;
         gpsStreamRecoveryStartedAt.value = null;
         isGpsStreamRecovering.value = false;
-        gpsRecoveryProbeAttempted.value = false;
-        gpsRecoveryProbeInFlight.value = false;
         lastAcceptedGpsSpeedMetersPerSecond.value = null;
         lastGnssMotionValidity.value = null;
         lastAcceptedGpsAccuracyMeters.value = null;
@@ -5167,6 +5171,7 @@ UseNavigator useNavigator() {
         'positionSharingUnavailable': isPositionSharingUnavailable.value,
       },
     ));
+    unawaited(lease.lifecycle(positionStreamSupervisor.resumePending));
     scheduleAudioRouteSnapshot('app_lifecycle_changed');
   });
 
@@ -5267,6 +5272,8 @@ UseNavigator useNavigator() {
       previousEstimatedPosition.value = null;
       distanceIntegrator.reset();
       safetyClock.value.stop();
+      safetyOrchestrator.value?.navigationAudio.cancel();
+      lease.end();
       gpsWatchdog.value?.cancel();
       // stop()は最初のawaitより前に_running=falseを同期反映する。
       // Futureブロックへ遅延せず、破棄後callbackをこの場で無効化する。
@@ -5376,6 +5383,7 @@ UseNavigator useNavigator() {
     obstacles: obstacles,
     channelCenterline: channelCenterline,
     channelLaneResolver: channelLaneResolver,
+    backgroundUnconfirmed: lease.unavailable,
     gpsQuality: gpsQuality,
     isGpsStreamRecovering: isGpsStreamRecovering,
     isPositionSharingUnavailable: isPositionSharingUnavailable,
@@ -5450,6 +5458,7 @@ class UseNavigator {
   final ValueNotifier<ChannelCenterline?> channelCenterline;
   final ValueNotifier<ChannelLaneResolver?> channelLaneResolver;
   final ValueNotifier<GpsHealthQuality> gpsQuality;
+  final ValueNotifier<bool>? backgroundUnconfirmed;
   final ValueNotifier<bool> isGpsStreamRecovering;
   final ValueNotifier<bool> isPositionSharingUnavailable;
 
@@ -5537,6 +5546,7 @@ class UseNavigator {
     required this.channelCenterline,
     required this.channelLaneResolver,
     required this.gpsQuality,
+    this.backgroundUnconfirmed,
     required this.isGpsStreamRecovering,
     required this.isPositionSharingUnavailable,
     required this.isSharingCapabilityUnconfirmed,

@@ -16,7 +16,8 @@
         android:fullBackupContent="false"
         android:dataExtractionRules="@xml/data_extraction_rules">
 
-        <!-- Custom Settings -->
+        <service android:name=".NavigationService" android:exported="false"
+            android:foregroundServiceType="location" />
         
         <!-- for GoogleMaps -->
         <meta-data android:name="com.google.android.geo.API_KEY" android:value="${googleMapApiKey}" />

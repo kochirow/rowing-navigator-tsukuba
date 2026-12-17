@@ -26,6 +26,10 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "rowing/navigation")
+            .setMethodCallHandler { call, result ->
+                NavigationService.command(this, call.method, call.arguments as String, result)
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, audioDiagnosticsChannel)
             .setMethodCallHandler { call, result ->
                 if (call.method != "snapshot") {

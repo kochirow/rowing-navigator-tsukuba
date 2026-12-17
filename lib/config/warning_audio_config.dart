@@ -54,8 +54,7 @@ const genericWarningAudioAsset = 'audio/generic_warning.mp3';
 
 /// 監視者向けの異常通知音。
 ///
-/// 航行中のsystem faultには使わない。GPS・通信・評価停止は
-/// すべて画面表示だけとし、物理的な衝突警告の聞き取りを妨げない。
+/// 航行中のsystem faultには使わない。測位不能と復旧は専用の単発音を使う。
 const systemFaultWarningAudioAsset = 'audio/system_fault_warning.mp3';
 
 /// 監視(コーチ)機能の異常通知音。既定では鳴らない
@@ -81,6 +80,8 @@ const coachAnomalyAlertAudioAsset = systemFaultWarningAudioAsset;
 const warningAudioAssets = <String>[
   otherBoatWarningAudioAsset,
   genericWarningAudioAsset,
+  'audio/gps_lost.mp3',
+  'audio/gps_restored.mp3',
   'audio/shore_warning.mp3',
   'audio/bridge_warning.mp3',
   'audio/bridge_pier_warning.mp3',

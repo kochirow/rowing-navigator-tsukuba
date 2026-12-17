@@ -160,7 +160,7 @@ void main() {
           threat: staticThreat(entrySeconds: 12),
           position: outside,
           ownSpeed: 3.0);
-      expect(result.snapshot.audioDirective?.mode, AudioDirectiveMode.loop);
+      expect(result.snapshot.audioDirective?.mode, AudioDirectiveMode.playOnce);
     });
 
     test('転回エリアを描いていなければ今までどおり', () {
@@ -168,7 +168,7 @@ void main() {
           threat: staticThreat(entrySeconds: 12),
           position: inside,
           ownSpeed: 3.0);
-      expect(result.snapshot.audioDirective?.mode, AudioDirectiveMode.loop);
+      expect(result.snapshot.audioDirective?.mode, AudioDirectiveMode.playOnce);
     });
 
     test('座標が無ければ転回エリアとみなさない', () {
@@ -176,7 +176,7 @@ void main() {
           threat: staticThreat(entrySeconds: 12),
           position: null,
           ownSpeed: 3.0);
-      expect(result.snapshot.audioDirective?.mode, AudioDirectiveMode.loop);
+      expect(result.snapshot.audioDirective?.mode, AudioDirectiveMode.playOnce);
     });
 
     test('測位の誤差だけで岸に重なる候補は表示だけにする', () {
@@ -242,7 +242,7 @@ void main() {
           threat: staticThreat(entrySeconds: 4),
           position: outside,
           ownSpeed: 2.0);
-      expect(result.snapshot.audioDirective?.mode, AudioDirectiveMode.loop);
+      expect(result.snapshot.audioDirective?.mode, AudioDirectiveMode.playOnce);
     });
   });
 
@@ -354,7 +354,7 @@ void main() {
           threat: staticThreat(entrySeconds: 18, warningLeadSeconds: 20),
           position: outside,
           ownSpeed: 3.0);
-      expect(result.snapshot.audioDirective?.mode, AudioDirectiveMode.loop);
+      expect(result.snapshot.audioDirective?.mode, AudioDirectiveMode.playOnce);
     });
 
     test('早めない区域は、18秒先ではまだ鳴らさない(13秒)', () {
@@ -382,7 +382,7 @@ void main() {
           );
       final near = run(orchestrator('lead-guard-near', withTurning: false),
           threat: guarded(16), position: outside, ownSpeed: 3.0);
-      expect(near.snapshot.audioDirective?.mode, AudioDirectiveMode.loop);
+      expect(near.snapshot.audioDirective?.mode, AudioDirectiveMode.playOnce);
       final far = run(orchestrator('lead-guard-far', withTurning: false),
           threat: guarded(18), position: outside, ownSpeed: 3.0);
       expect(far.snapshot.audioDirective, isNull);

@@ -686,66 +686,46 @@ void main() {
         result.snapshot.audioDirective?.asset,
         'audio/bridge_warning.mp3',
       );
-      // 橋も橋脚と同じ物理警告ロジックを使う。
+      // 橋は開始を数えられるよう1回ずつ要求する。
       expect(
         result.snapshot.audioDirective?.mode,
-        AudioDirectiveMode.loop,
+        AudioDirectiveMode.playOnce,
       );
     });
 
-    test('区域内にいる間は2回1組でカーブを読み上げ直す', () {
+    test('カーブは開始成功から15秒後まで待ち、滞在中は最大2回', () {
       final orchestrator = SafetyOrchestrator(
-        sessionId: 'session-guidance-repeat',
-        sessionGeneration: 1,
-      );
-      AlertCandidate step(int second) => orchestrator
-          .processAssessment(
-            assessment: assessment([guidanceThreat(StaticObstacleKind.curve)]),
-            evaluatedAt: t0.add(Duration(seconds: second)),
-            capabilities: capabilities,
-            ownSpeedMetersPerSecond: 4,
-          )
-          .snapshot
-          .activeAlerts
-          .single
-          .candidate;
-
-      // 1回だけでは聞き逃す。区域内にいる限り鳴らし直す。
-      final entryId = step(0).audioEventId;
-      expect(entryId, isNotNull);
-      expect(step(0).reasonCodes, contains('GUIDANCE_ENTRY'));
-
-      // 5秒経つまでは同じイベントID = 鳴り直さない。
-      for (var second = 1; second <= 4; second++) {
-        expect(step(second).audioEventId, entryId);
+          sessionId: 'session-guidance-repeat', sessionGeneration: 1);
+      String? step(int second) {
+        final at = t0.add(Duration(seconds: second));
+        final directive = orchestrator
+            .processAssessment(
+                assessment:
+                    assessment([guidanceThreat(StaticObstacleKind.curve)]),
+                evaluatedAt: at,
+                capabilities: capabilities,
+                ownSpeedMetersPerSecond: 4)
+            .snapshot
+            .audioDirective;
+        if (directive != null) {
+          orchestrator.navigationAudio.started(directive.eventId, at);
+          orchestrator.navigationAudio.finished(directive.eventId);
+        }
+        return directive?.eventId;
       }
 
-      final firstRepeat = step(5);
-      expect(firstRepeat.audioEventId, isNot(entryId));
-      expect(firstRepeat.reasonCodes, contains('GUIDANCE_REPEAT'));
-      // 資産は変わらない。同じ読み上げをもう一度鳴らすだけ。
-      expect(firstRepeat.audioAsset, 'audio/curve_warning.mp3');
-
-      // ここまでが1組(2回)。組を終えたら次の組まで静寂を置く。
-      // 均等5秒で鳴らし続けると聞き手が慣れて無視するため、
-      // 組にして体感のうるささを下げる(S3-08)。
-      for (var second = 6; second <= 19; second++) {
-        expect(
-          step(second).audioEventId,
-          firstRepeat.audioEventId,
-          reason: '組の直後は静寂を置く($second 秒)',
-        );
+      final first = step(0);
+      expect(first, isNotNull);
+      for (final second in [1, 5, 14]) {
+        expect(step(second), isNull);
       }
-      // 静寂(15秒)が明けたら次の組の1回目。
-      final secondBurst = step(20);
-      expect(secondBurst.audioEventId, isNot(firstRepeat.audioEventId));
-      expect(secondBurst.reasonCodes, contains('GUIDANCE_REPEAT'));
-      // 組の中は再び5秒間隔。
-      expect(step(24).audioEventId, secondBurst.audioEventId);
-      expect(step(25).audioEventId, isNot(secondBurst.audioEventId));
+      expect(step(15), allOf(isNotNull, isNot(first)));
+      for (final second in [16, 30, 60, 120]) {
+        expect(step(second), isNull);
+      }
     });
 
-    test('衝突警告に負けている間もカーブの周期は進み、復帰後に鳴り直す', () {
+    test('衝突警告に譲ったカーブは区域内なら復帰後に鳴る', () {
       final orchestrator = SafetyOrchestrator(
         sessionId: 'session-guidance-repeat-yield',
         sessionGeneration: 1,
@@ -1245,7 +1225,7 @@ void main() {
       );
     });
 
-    test('区域案内は2回1組で鳴らし、組の間隔を伸ばす(S3-08)', () {
+    test('逆走は2回1組で鳴らし、組の間隔を伸ばす(S3-08)', () {
       // 逆走は「入った」という一度きりの事実ではなく、是正されるまで
       // 続く状態である。実機ログの逆走警告は誤検知ではなく実際に
       // 逆走していた。回数で打ち切ると、状態が続いているのに黙る。
@@ -1260,7 +1240,7 @@ void main() {
       for (var second = 0; second <= 300; second += 1) {
         final result = orchestrator.processAssessment(
           assessment: assessment([
-            guidanceThreat(StaticObstacleKind.curve),
+            guidanceThreat(StaticObstacleKind.reverse),
           ]),
           evaluatedAt: t0.add(Duration(seconds: second)),
           capabilities: capabilities,
@@ -1558,7 +1538,7 @@ void main() {
           );
 
       final first = step(0, present: true).snapshot;
-      final firstEventId = first.audioDirective?.eventId;
+      final firstEventId = first.activeAlerts.single.candidate.audioEventId;
       expect(firstEventId, isNotNull);
 
       // 3秒の欠測。候補が消えるが、音声エピソードは据え置く。
@@ -1569,9 +1549,9 @@ void main() {
       final resumed = step(4, present: true).snapshot;
       expect(resumed.audioDirective, isNotNull);
       expect(
-        resumed.audioDirective!.eventId,
+        resumed.activeAlerts.single.candidate.audioEventId,
         firstEventId,
-        reason: 'eventIdが同じなら use_alert の重複排除で鳴り直さない',
+        reason: '再生要求の世代が変わっても危険イベントの識別子は維持する',
       );
     });
 
@@ -1890,19 +1870,19 @@ void main() {
     test('港の外の岸は今までどおり13秒前から繰り返す', () {
       final result = shore(orchestrator('outside'),
           position: outsideHarbor, entrySeconds: 12);
-      expect(result.snapshot.audioDirective?.mode, AudioDirectiveMode.loop);
+      expect(result.snapshot.audioDirective?.mode, AudioDirectiveMode.playOnce);
     });
 
     test('港の区域が無ければ、港の中の座標でも今までどおり', () {
       final result = shore(orchestrator('none', withHarbor: false),
           position: insideHarbor, entrySeconds: 12);
-      expect(result.snapshot.audioDirective?.mode, AudioDirectiveMode.loop);
+      expect(result.snapshot.audioDirective?.mode, AudioDirectiveMode.playOnce);
     });
 
     test('座標が無ければ港の中とみなさない', () {
       final result =
           shore(orchestrator('no-position'), position: null, entrySeconds: 12);
-      expect(result.snapshot.audioDirective?.mode, AudioDirectiveMode.loop);
+      expect(result.snapshot.audioDirective?.mode, AudioDirectiveMode.playOnce);
     });
 
     test('港の中で、測位の誤差の円だけで岸に重なる候補は表示だけにする', () {

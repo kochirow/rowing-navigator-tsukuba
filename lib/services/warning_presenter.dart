@@ -33,6 +33,7 @@ import '../models/safety_snapshot.dart';
 /// 水面側の測位を1点でも観測すれば即座に戻る(原則1)。
 class WarningPresenter {
   /// ループ再生を要求する。
+  final void Function(AudioDirective)? onTracked;
   final void Function(String asset) onPlayLoop;
 
   /// 単発再生を要求する。`eventId` は消費側の重複排除キー。
@@ -50,6 +51,7 @@ class WarningPresenter {
   String? _presentedEventId;
 
   WarningPresenter({
+    this.onTracked,
     required this.onPlayLoop,
     required this.onPlayOnce,
     required this.onStop,
@@ -108,6 +110,10 @@ class WarningPresenter {
       'eventId': eventId,
     });
 
+    if (onTracked != null && directive.eventId != null) {
+      onTracked!(directive);
+      return true;
+    }
     switch (directive.mode) {
       case AudioDirectiveMode.loop:
         onPlayLoop(directive.asset);

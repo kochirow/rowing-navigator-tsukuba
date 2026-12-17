@@ -1472,6 +1472,9 @@ class HomeMapScreen extends HookConsumerWidget {
                           if (navigator.mode.value == NavMode.navigator)
                             NavCapabilityBadges(
                               warnings: navigator.activeWarnings.value,
+                              backgroundUnconfirmed:
+                                  navigator.backgroundUnconfirmed?.value ??
+                                      false,
                               gpsQuality: navigator.gpsQuality.value,
                               gpsAccuracyMeters:
                                   navigator.myBoat.value?.accuracy,

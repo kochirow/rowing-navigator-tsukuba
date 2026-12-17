@@ -269,6 +269,8 @@ const diagnosticEventCatalog = <String, dynamic>{
     'gps_one_shot_recovery_succeeded': 'GNSS stream障害後の1回限り測位に成功した。',
     'gps_position_coalesced': '位置処理中に届いた複数fixを最新の1件へ畳み込んだ。',
     'gps_quality_changed': 'GPS品質判定がgood・degraded・unusableの間で変化した。',
+    'navigation_audio': '航行中の音声候補、再生開始、抑制、失敗。',
+    'navigation_lease': '航行中の位置購読とAndroidの前面実行・CPU保持の状態。',
     'gps_stream_error': 'OSのGNSS購読ストリームで障害を検出した。',
     'gps_stream_recovered': 'OSのGNSS購読ストリームが障害から回復した。',
     'gps_watchdog_tick_error': 'GNSS無通知監視の定期処理自体が失敗した。',

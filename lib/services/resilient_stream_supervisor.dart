@@ -4,6 +4,30 @@ import 'dart:async';
 ///
 /// 同時購読は常に1本だけにし、停止後の古いcallbackはgenerationで無視する。
 class ResilientStreamSupervisor<T> {
+  final bool Function()? canReconnect;
+  final Future<bool> Function()? verifyReconnect;
+  void _record(String action, int generation) {
+    try {
+      onRecovery?.call(action, generation);
+    } catch (_) {
+      // Diagnostics must never disable stream recovery.
+    }
+  }
+
+  final void Function(String reason, int connection)? onRecovery;
+  bool _pending = false;
+  bool _connecting = false;
+
+  void resumePending() {
+    if (_running &&
+        _pending &&
+        _retryTimer?.isActive != true &&
+        !_connecting &&
+        (canReconnect?.call() ?? true)) {
+      unawaited(_connect(_generation));
+    }
+  }
+
   final List<Duration> retryBackoff;
   final Duration? silenceTimeout;
 
@@ -36,6 +60,9 @@ class ResilientStreamSupervisor<T> {
   var _running = false;
 
   ResilientStreamSupervisor({
+    this.verifyReconnect,
+    this.canReconnect,
+    this.onRecovery,
     this.retryBackoff = const [
       Duration(seconds: 1),
       Duration(seconds: 2),
@@ -69,6 +96,7 @@ class ResilientStreamSupervisor<T> {
   }
 
   Future<void> stop() async {
+    _pending = _connecting = false;
     _running = false;
     _generation += 1;
     _connectionGeneration += 1;
@@ -88,19 +116,45 @@ class ResilientStreamSupervisor<T> {
     // start/stopの世代とは別に、再購読ごとに古いcallbackを
     // 無効化する。platform側のcancelがtimeoutしても、新旧streamの
     // 測位が同じGPSフィルタへ混ざらないための境界である。
+    if (_pending && verifyReconnect != null) {
+      if (_connecting) return;
+      _connecting = true;
+      bool allowed = false;
+      try {
+        allowed = await verifyReconnect!();
+      } catch (_) {
+        allowed = false;
+      }
+      if (!_isCurrent(generation)) return;
+      _connecting = false;
+      if (!_pending) return; // A position arrived during the native check.
+      if (!allowed) {
+        _record('held', _connectionGeneration);
+        return;
+      }
+    }
+    if (_pending && !(canReconnect?.call() ?? true)) {
+      _record('held', _connectionGeneration);
+      return;
+    }
+    _pending = false;
+    _connecting = true;
     final connectionGeneration = ++_connectionGeneration;
     _retryTimer?.cancel();
     _retryTimer = null;
     final previous = _subscription;
     _subscription = null;
     await _cancelBestEffort(previous, generation: generation);
-    if (!_isCurrent(generation)) return;
+    if (!_isCurrentConnection(generation, connectionGeneration)) return;
 
+    _connecting = false;
+    _record('subscribe', connectionGeneration);
     try {
       final stream = _streamFactory!.call();
       _subscription = stream.listen(
         (value) {
           if (!_isCurrentConnection(generation, connectionGeneration)) return;
+          _pending = false;
           _retryAttempt = 0;
           _retryTimer?.cancel();
           _retryTimer = null;
@@ -114,6 +168,8 @@ class ResilientStreamSupervisor<T> {
         },
         onDone: () {
           if (!_isCurrentConnection(generation, connectionGeneration)) return;
+          _subscription = null;
+          _record('done', connectionGeneration);
           final error = StateError('位置情報streamが終了しました。');
           _notifyError(error, StackTrace.current);
           _scheduleReconnect(generation);
@@ -158,6 +214,12 @@ class ResilientStreamSupervisor<T> {
     if (!_isCurrent(generation) || _retryTimer?.isActive == true) return;
     _silenceTimer?.cancel();
     _silenceTimer = null;
+    _pending = true;
+    if (!(canReconnect?.call() ?? true)) {
+      _record('deferred', _connectionGeneration);
+      return;
+    }
+    _record('scheduled', _connectionGeneration);
     final index = _retryAttempt.clamp(0, retryBackoff.length - 1).toInt();
     _retryAttempt += 1;
     _retryTimer = Timer(retryBackoff[index], () {

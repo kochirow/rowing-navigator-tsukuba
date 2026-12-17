@@ -186,6 +186,13 @@ class CollisionRiskEvaluatorService {
 
   /// 索引と同じ一覧での、「鳴り始めを早める」の最大値 [秒]。無ければ0。
   /// 索引を引く半径(予測が届き得る最大距離)を、早める区域のぶんまで広げる。
+  double? _zoneLead(StaticObstacle obstacle) =>
+      obstacle.kind == StaticObstacleKind.bridge
+          ? max(15.0, obstacle.warningLeadSeconds ?? 0)
+              .clamp(15.0, maxWarningTimeSeconds)
+              .toDouble()
+          : obstacle.warningLeadSeconds;
+
   double _maxZoneWarningLeadSeconds = 0;
 
   /// 障害物リストの索引を、リストの同一性でキャッシュする。
@@ -201,7 +208,7 @@ class CollisionRiskEvaluatorService {
     _obstacleIndex = index;
     _maxZoneWarningLeadSeconds = obstacles.fold<double>(
       0,
-      (current, obstacle) => max(current, obstacle.warningLeadSeconds ?? 0),
+      (current, obstacle) => max(current, _zoneLead(obstacle) ?? 0),
     );
     return index;
   }
@@ -1311,7 +1318,7 @@ class CollisionRiskEvaluatorService {
       // 予測の長さは区域ごと。「鳴り始めを早める」区域だけ、共有設定の
       // 予測地平とその値の長いほうにする。提示側の鳴り始めも同じ値なので、
       // 予測が届かない先で鳴ることはない。
-      final zoneLead = obstacle.warningLeadSeconds;
+      final zoneLead = _zoneLead(obstacle);
       final obstacleHorizon = zoneLead != null && zoneLead > staticHorizon
           ? zoneLead
           : staticHorizon;
