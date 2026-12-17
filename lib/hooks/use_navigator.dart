@@ -1270,6 +1270,7 @@ UseNavigator useNavigator() {
       'audioIsPlaying': alert.isPlaying,
       'audioError': alert.error.value,
       'gpsQuality': gpsHealth.value.snapshot(now).quality.name,
+      ...lease.summary,
       'gpsStreamRecovering': isGpsStreamRecovering.value,
       'imuFusionQuality': strokeRate.motion.value?.quality.name,
       'imuFusionConfidence': strokeRate.motion.value?.confidence,
@@ -2551,7 +2552,7 @@ UseNavigator useNavigator() {
             // 同じ測位を二度通すと、速度飛び判定と記録が二重になる。
             final latest = lastValidGpsTimestamp.value;
             if (latest != null && !position.timestamp.isAfter(latest)) {
-              appendRuntimeDiagnostic('gps_position_poll_skipped', {
+              lease.pollLog('gps_position_poll_skipped', {
                 'reason': 'not_newer',
                 'fixAgeMs': DateTime.now()
                     .difference(position.timestamp)
@@ -2560,7 +2561,7 @@ UseNavigator useNavigator() {
               return;
             }
             gpsPollSucceededCount.value += 1;
-            appendRuntimeDiagnostic('gps_position_poll_succeeded', {
+            lease.pollLog('gps_position_poll_succeeded', {
               'gpsAgeMs': gpsAge.inMilliseconds,
               'accuracyMeters': _finiteOrNull(position.accuracy),
               'fixAgeMs':
@@ -2572,7 +2573,7 @@ UseNavigator useNavigator() {
             gpsPollFailedCount.value += 1;
             // ポーリングの失敗は縮退経路の失敗であり、streamも推測航法も
             // 従来どおり続く。ここで警告経路を止めない(原則1)。
-            appendRuntimeDiagnostic('gps_position_poll_failed', {
+            lease.pollLog('gps_position_poll_failed', {
               'errorType': error.runtimeType.toString(),
               'gpsAgeMs': gpsAge.inMilliseconds,
             });
@@ -4138,7 +4139,7 @@ UseNavigator useNavigator() {
     );
     recordGpsQualityIfChanged(health, acceptedAt);
     lastValidGpsAt.value = acceptedAt;
-    lease.accepted = lease.clock.elapsed;
+    lease.recordAccepted(source == FixSource.polling);
     lastValidGpsTimestamp.value = position.timestamp;
     lastDeadReckoningPredictionTick.value = null;
     final recoveryFixQuality = evaluationQualityForAcceptedFix(health.quality);
@@ -4508,9 +4509,6 @@ UseNavigator useNavigator() {
           await loadSessionDiagnosticMetadata(config_);
       ensureStartIsCurrent();
       sessionStartedAt.value = DateTime.now();
-      geoService.independentNavigation = lease.independent;
-      lease.begin(
-          messageSessionId.value!, positionStreamSupervisor.resumePending);
       safetyClockOrigin.value = sessionStartedAt.value!;
       safetyClock.value
         ..reset()
@@ -4525,6 +4523,8 @@ UseNavigator useNavigator() {
       lastBatteryReadAt.value = null;
       batteryReadInFlight.value = false;
       mode.value = NavMode.navigator;
+      final leaseReady = lease.begin(
+          messageSessionId.value!, positionStreamSupervisor.resumePending);
       if (pendingPreSessionDiagnostics.value.isNotEmpty) {
         for (final event in pendingPreSessionDiagnostics.value) {
           appendDiagnosticEvent(event);
@@ -4660,6 +4660,9 @@ UseNavigator useNavigator() {
         );
       }
       if (!isCurrentNavigation(generation)) return;
+      await leaseReady;
+      if (!isCurrentNavigation(generation)) return;
+      geoService.independentNavigation = lease.independent;
       await positionStreamSupervisor.start(
         streamFactory: () => geoService.getPositionStream(config_.accuracy),
         onData: (position) {

@@ -33,8 +33,8 @@ class NavigationService : Service() {
             val app = context.applicationContext
             val intent = Intent(app, NavigationService::class.java).putExtra("owner", id)
             try {
-                if (action == "stop") {
-                    if (requested == null || requested == id) {
+                if (action == "stop" || action == "fallback") {
+                    if (action == "stop" && (requested == null || requested == id)) {
                         app.getSharedPreferences("navigation_lease", Context.MODE_PRIVATE)
                             .edit().putBoolean("running", false).apply()
                     }
