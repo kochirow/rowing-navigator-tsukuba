@@ -73,6 +73,13 @@ a{color:inherit;text-decoration:none}
 .mapbtns button{height:30px;border-radius:15px;padding:0 11px;font-size:11px;font-weight:700;border:1px solid var(--line);background:var(--glass);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);cursor:pointer}
 .mapbtns button.on{background:var(--acc);color:var(--acc-ink);border-color:var(--acc)}
 .legend{position:absolute;left:12px;bottom:12px;z-index:700;background:var(--glass);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:12px;padding:5px 9px;font-size:11px;font-weight:700;color:var(--sub);display:flex;flex-wrap:wrap;gap:4px 10px;max-width:62%}
+.strip{flex:none;border-top:1px solid var(--line);padding:6px 10px 2px;background:var(--bg)}
+.strip .sh{display:flex;align-items:center;gap:10px;font-size:12px}.strip .sh .sn{flex:1;min-width:0}.strip .scale{flex:none}.strip .scale button{height:24px;font-size:11px;padding:0 10px}.strip .sh b{color:var(--tx)}.strip .sh span{color:var(--sub);font-size:10.5px}
+.strip .sax{display:block}.strip .sbody{position:relative;max-height:30vh;overflow-y:auto;overflow-x:hidden}
+.strip .srow{display:block;cursor:crosshair}.strip .scross{display:none;position:absolute;top:0;bottom:0;width:1px;background:var(--tx);opacity:.6;pointer-events:none}
+.strip .stip{display:none;position:absolute;pointer-events:none;background:var(--glass);backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:8px;padding:2px 8px;font-size:11px;font-weight:700;color:var(--tx);white-space:nowrap}
+.stopicon{overflow:visible}.stopicon .pz{position:absolute;left:0;top:0;transform:translate(-50%,-50%);display:inline-flex;align-items:center;gap:2px;border-radius:999px;padding:1px 5px 1px 3px;font:700 9.5px Inter,'Noto Sans JP';white-space:nowrap;color:#fff;border:1px solid;cursor:default}
+.stopicon .pz.s{padding:1px 3px}.stopicon .pz svg{display:block}
 .legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px;vertical-align:0}
 
 /* 地図の下端の「答え」（アプリの記録画面と同じ） */
@@ -127,6 +134,8 @@ a{color:inherit;text-decoration:none}
 /* 艇カード */
 .bcard{display:block;background:var(--s1);border:1px solid var(--line);border-radius:20px;padding:14px 16px;margin:10px 14px;cursor:pointer}
 .bcard .hd{display:flex;align-items:center;gap:8px}
+.bcard.sel{border-color:var(--tx);box-shadow:0 0 0 1px var(--tx)}.bcard.dim{opacity:.5}
+.lb.leaflet-interactive{cursor:pointer}
 .bcard .nm{font-size:17px;font-weight:800}
 .bcard .bt{font-size:11px;font-weight:800;color:var(--sub);background:var(--s2);border-radius:8px;padding:2px 7px;white-space:nowrap}
 .bcard .go{margin-left:auto;color:var(--mute);font-size:18px}
@@ -262,6 +271,7 @@ textarea{min-height:70px;resize:vertical}
 .grab{display:none;justify-content:center;padding:0 0 6px;cursor:ns-resize;touch-action:none}
 .grab i{width:40px;height:5px;border-radius:3px;background:var(--s3)}
 @media (max-width:999px){
+  .strip .sbody{max-height:20vh}.strip .sh .sn{display:none}
   body.fitmode{overflow:hidden;overscroll-behavior:none}
   .split{display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidden}
   .split .pm{position:relative;flex:none}
@@ -768,7 +778,6 @@ function viewDay(date, tab) {
   const day = DATA.days.find(d => d.date === date); const D = buildDay(day);
   tab = tab || 'race';
   const j = dateJ(date);
-  const totalDist = D.boats.reduce((s, b) => s + b.an.dist, 0);
   const open = D.events.filter(e => e.type !== 'shore' && !labelOf(e)).length;
   const watchers = D.watchers.map(w => w.name).join('・');
   app.innerHTML = `<div class="split">
@@ -777,19 +786,12 @@ function viewDay(date, tab) {
       <div class="top"><a class="ibtn" href="#/">‹</a><div class="ttl"><div class="d num">${j.y}年${j.md}（${j.wd}）</div><div class="t">全艇の動き</div>
       <div class="m num">${clock(D.t0)}〜${clock(D.t1)} ・ ${D.boats.length}艇${watchers ? ' ・ 監視 ' + watchers : ''}</div></div>
       <button class="ibtn" id="theme">◐</button></div>
-      <div class="legend" id="legend">${D.boats.map(b => `<span><i style="background:${b.color}"></i>${b.name}</span>`).join('')}<span><i style="background:#fff;border:2px solid #10141a"></i>監視</span></div>${mapButtons()}</div>
+      ${mapButtons()}</div>
+    <div class="strip" id="strip"></div>
     <div class="player">${playBtn()}${speedSeg([10, 30, 60, 100, 200], 30)}<div class="clock num"><b id="clk">--</b><span id="sub2"></span></div></div>
     <div class="tlw"><svg class="tl" id="tl"></svg></div><div class="grab" aria-label="地図の大きさを変える"><i></i></div>
   </div>
   <div class="ps">
-    <div class="card"><div class="h"><div class="eyebrow">この時刻</div></div><div class="rows" id="rows"></div></div>
-    <div class="card">
-      <div class="big three" style="margin-top:0">
-        <div class="tile" style="--c:var(--acc)"><div class="k">合計距離</div><div class="v num">${km(totalDist)}<small>km</small></div></div>
-        <div class="tile" style="--c:var(--m-spm)"><div class="k">出た艇</div><div class="v num">${D.boats.length}<small>艇</small></div></div>
-        <div class="tile" style="--c:var(--hot)"><div class="k">安全の確認</div><div class="v num">${open}<small>件</small></div></div>
-      </div>
-    </div>
     <div class="segwrap"><div class="seg" id="tabs"><button data-t="race" class="${tab === 'race' ? 'on' : ''}">競技</button><button data-t="safety" class="${tab === 'safety' ? 'on' : ''}">安全${open ? `<span class="cnt">${open}</span>` : ''}</button></div></div>
     <div id="tabBody"></div>
     <div class="foot">時間軸：艇ごとの細い帯は水の上で動いていた時間、上の色の点は安全の出来事（押すと開きます）、灰色の帯は監視端末の画面が裏にあった時間です。</div>
@@ -798,8 +800,35 @@ function viewDay(date, tab) {
   const m = makeMap('map');
   const fit = () => m.fitBounds(L.latLngBounds(D.boats.flatMap(b => b.an.P.map(p => [p.lat, p.lng]))), { paddingTopLeft: [20, 90], paddingBottomRight: [20, 50] });
   fit(); wireMapButtons(app, m, fit);
-  for (const b of D.boats) for (const s of segs(b.an.P)) L.polyline(s, { color: b.color, weight: 2, opacity: .35, interactive: false }).addTo(m);
-  const pinLayer = L.layerGroup().addTo(m);
+  const trackLayer = L.layerGroup().addTo(m), stopLayer = L.layerGroup().addTo(m), nearLayer = L.layerGroup().addTo(m);
+  let SV = null; VIEW.focus = null; VIEW.pass = null;
+  const repaint = () => {
+    paintTracks(D, m, trackLayer, stopLayer, nearLayer); if (SV) SV.redraw();
+    app.querySelectorAll('.bcard[data-b]').forEach(c => { c.classList.toggle('sel', c.dataset.b === VIEW.focus); c.classList.toggle('dim', !!VIEW.focus && c.dataset.b !== VIEW.focus); });
+  };
+  // 艇の名前・カード・地図の艇印を押しても、航跡を押したときと同じく、その艇を選ぶ（›だけは詳しい画面へ）
+  app.addEventListener('click', ev => {
+    const card = ev.target.closest('.bcard[data-b]'); if (!card || ev.target.closest('.go')) return;
+    ev.preventDefault(); window._focusBoat(card.dataset.b);
+  });
+  m.on('zoomend', repaint);
+  // 艇の名前（地図の札）を押したときも地図のクリックが届くので、選んだ直後の地図のクリックは見送る
+  let pickedAt = 0;
+  m.on('click', () => setTimeout(() => { if (Date.now() - pickedAt < 300) return; if (VIEW.focus) { VIEW.focus = null; VIEW.pass = null; repaint(); } }, 0));
+  window._focusBoat = id => { pickedAt = Date.now(); VIEW.pass = null; VIEW.focus = VIEW.focus === id ? null : id; repaint(); };
+  const hoverMk = L.circleMarker([0, 0], { radius: 7, color: '#fff', weight: 2.5, fillOpacity: 1, interactive: false });
+  SV = stripView(D, $('strip'), (p, b) => {
+    if (!p) { hoverMk.remove(); return; }
+    hoverMk.setLatLng([p.lat, p.lng]).setStyle({ fillColor: b.color }).addTo(m);
+    if (!m.getBounds().pad(-.08).contains([p.lat, p.lng])) m.panTo([p.lat, p.lng], { animate: false });
+  }, (b, p) => {
+    const same = VIEW.pass && VIEW.pass.b === b.id && VIEW.pass.i0 === p.i0;
+    VIEW.focus = same ? null : b.id; VIEW.pass = same ? null : { b: b.id, i0: p.i0, i1: p.i1 };
+    repaint();
+    if (!same) { const P = b.an.P.slice(p.i0, p.i1 + 1); m.fitBounds(L.latLngBounds(P.map(q => [q.lat, q.lng])), { padding: [40, 40] }); }
+  }, () => repaint());
+  repaint();
+    const pinLayer = L.layerGroup().addTo(m);
   const R = dayReplay(D, m, date);
   const setTab = t => {
     tab = t; history.replaceState(null, '', `#/day/${date}/${t}`);
@@ -810,8 +839,207 @@ function viewDay(date, tab) {
   app.querySelectorAll('#tabs button').forEach(b => b.onclick = () => setTab(b.dataset.t));
   setTab(tab);
 }
+// ───────── 全艇の動き：川の上の速さ・航跡の色・休憩の札・接近のピン ─────────
+// color：rel＝その艇の中での遅い〜速い（既定。艇種で速さが大きく違うため）、abs＝ペースそのもの
+const VIEW = { color: 'rel', focus: null, pass: null };
+// 速さの色：UT の速さの帯（2:50〜1:55/500m）を細かく塗り分ける。1秒/500m ごとに色が変わる
+const UT_SLOW = 170, UT_FAST = 115, EASY = 240;
+const SLOW_C = [[92, 110, 150], [120, 126, 138]]; // 2:50〜4:00：くすんだ青からグレーへ
+const mix = (a, b, f) => `rgb(${a.map((x, k) => Math.round(x + (b[k] - x) * f)).join(',')})`;
+// 前後5秒の平均の速さ（記録された速さ）
+function vAvg(an) {
+  const w = 2.5, key = 'vw5'; if (an[key]) return an[key];
+  const P = an.P, out = new Array(P.length);
+  for (let i = 0, a = 0, b = 0; i < P.length; i++) { while (P[i].t - P[a].t > w) a++; while (b + 1 < P.length && P[b + 1].t - P[i].t <= w) b++; let sum = 0; for (let k = a; k <= b; k++) sum += P[k].vr; out[i] = sum / (b - a + 1); }
+  return an[key] = out;
+}
+function colorAt(an, vs, i) {
+  const v = vs[i];
+  if (v < MOVE) return null;
+  const p = 500 / v;
+  if (p > EASY) return css('--z-pd');
+  if (VIEW.color === 'rel') { const r = Math.max(0, Math.min(1, an.ratio(p))); return ramp(Math.round(r * 40) / 40); }
+  if (p > UT_SLOW) return mix(SLOW_C[0], SLOW_C[1], Math.round((p - UT_SLOW) / 5) * 5 / (EASY - UT_SLOW));
+  return ramp(Math.round(Math.min(UT_SLOW - UT_FAST, UT_SLOW - p)) / (UT_SLOW - UT_FAST));
+}
+function stopsOf(an) {
+  const P = an.P, out = []; let s = null;
+  const flush = e => { if (s == null) return; const d = P[e].t - P[s].t; if (d >= 30 && P[s].t >= an.water.a && P[e].t <= an.water.b) { let la = 0, ln = 0, k = 0; for (let i = s; i <= e; i++) { la += P[i].lat; ln += P[i].lng; k++; } out.push({ lat: la / k, lng: ln / k, d, t: P[s].t }); } s = null; };
+  for (let i = 0; i < P.length; i++) { if (P[i].v >= MOVE) { if (s != null) flush(i - 1); continue; } if (s != null && P[i].t - P[i - 1].t > 30) flush(i - 1); if (s == null) s = i; }
+  flush(P.length - 1);
+  return out;
+}
+const hexA = (hex, a) => { const h = hex.replace('#', ''); const n = parseInt(h.length === 3 ? h.split('').map(c => c + c).join('') : h, 16); return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`; };
+// 地図：ふだんは艇の色の細い線（どこを通ったか）。速さの色は、選んだ艇・選んだ1本だけに付ける
+function paintTracks(D, m, layer, stopLayer, nearLayer) {
+  layer.clearLayers(); stopLayer.clearLayers(); nearLayer.clearLayers();
+  const ordered = [...D.boats].sort((a, b) => (a.id === VIEW.focus) - (b.id === VIEW.focus));
+  for (const b of ordered) {
+    const an = b.an, P = an.P, faded = VIEW.focus && VIEW.focus !== b.id, mine = VIEW.focus === b.id;
+    const pass = mine && VIEW.pass && VIEW.pass.b === b.id ? VIEW.pass : null;
+    const vs = vAvg(an), runs = []; let cur = null;
+    for (let i = 1; i < P.length; i++) {
+      if (P[i].t - P[i - 1].t > 15) { cur = null; continue; }
+      const land = P[i].t < an.water.a || P[i].t > an.water.b;
+      const speed = mine && (!pass || (i > pass.i0 && i <= pass.i1));
+      const c = faded ? 'fade' : land ? 'land' : speed ? (colorAt(an, vs, i) || 'stop') : 'boat';
+      if (!cur || c !== cur.c) { cur = { c, pts: [[P[i - 1].lat, P[i - 1].lng]] }; runs.push(cur); }
+      cur.pts.push([P[i].lat, P[i].lng]);
+    }
+    const st = c => c === 'fade' ? { color: '#cfd6df', weight: 2, opacity: .25 } : c === 'land' ? { color: '#cfd6df', weight: 1.5, opacity: .35, dashArray: '3 4' } : c === 'boat' ? { color: b.color, weight: mine ? 2 : 2.5, opacity: mine ? .5 : .9 } : c === 'stop' ? { color: '#ffffff', weight: 3, opacity: .7 } : { color: c, weight: 5, opacity: 1 };
+    for (const r of runs) L.polyline(r.pts, { ...st(r.c), bubblingMouseEvents: false }).on('click', () => window._focusBoat(b.id)).addTo(layer);
+    if (faded) continue;
+    // 休憩の札：航跡の外へ出し、細い線で止まった場所とつなぐ
+    for (const s of stopsOf(an)) {
+      if (pass && (s.t < P[pass.i0].t || s.t > P[pass.i1].t)) continue;
+      const j0 = Math.max(0, idxAt(P, s.t) - 8), j1 = Math.min(P.length - 1, idxAt(P, s.t + s.d) + 8);
+      const a = m.latLngToLayerPoint([P[j0].lat, P[j0].lng]), z = m.latLngToLayerPoint([P[j1].lat, P[j1].lng]), o = m.latLngToLayerPoint([s.lat, s.lng]);
+      let dx = z.x - a.x, dy = z.y - a.y; const L0 = Math.hypot(dx, dy) || 1; dx /= L0; dy /= L0;
+      const c = m.layerPointToLatLng(L.point(o.x - dy * 24, o.y + dx * 24));
+      L.polyline([[s.lat, s.lng], c], { color: b.color, weight: 1, opacity: .6, interactive: false }).addTo(stopLayer);
+      const cup = `<svg width="11" height="11" viewBox="0 0 12 12"><path d="M2 4.5h6.5v3a2.5 2.5 0 0 1-2.5 2.5h-1.5A2.5 2.5 0 0 1 2 7.5z" fill="#fff"/><path d="M8.5 5.2h.8a1.3 1.3 0 0 1 0 2.6h-.9" fill="none" stroke="#fff" stroke-width="1"/><path d="M4 1.2c-.5.6.5 1 0 1.8M6.3 1.2c-.5.6.5 1 0 1.8" stroke="#fff" stroke-width=".9" fill="none" stroke-linecap="round"/></svg>`;
+      L.marker(c, { icon: L.divIcon({ className: 'stopicon', iconSize: [0, 0], html: `<span class="pz ${s.d >= 60 ? '' : 's'}" style="background:${hexA(b.color, .38)};border-color:${hexA(b.color, .7)}">${cup}${s.d >= 60 ? Math.round(s.d / 60) + '分' : ''}</span>` }), zIndexOffset: 300 })
+        .bindTooltip(`${b.name}　休憩 ${dur(s.d)}（${clock(s.t)}〜）`, { direction: 'top', className: 'lb' }).addTo(stopLayer);
+    }
+  }
+  for (const e of D.events) if (e.type === 'boat' && (!VIEW.focus || e.boats.some(x => x.id === VIEW.focus)))
+    L.marker([e.lat, e.lng], { icon: pinIcon(e), zIndexOffset: 800 }).bindTooltip(`${evTitle(e)}　${clock(e.t)}`, { direction: 'top', offset: [0, -24], className: 'lb' }).addTo(nearLayer).on('click', () => location.hash = `#/event/${D.day.date}/${e.id}`);
+}
+// ── 川を1本の線に伸ばした座標（左＝上流、右＝霞ヶ浦）。航路中心線へ射影する
+function riverAxis() {
+  if (DATA._axis !== undefined) return DATA._axis;
+  const C = Object.fromEntries((DATA.hazard.channelCenterlines || []).map(c => [c.id, c.points]));
+  const up = C.centerline_sakuragawa_upstream, es = C.centerline_sakuragawa_estuary;
+  if (!up || !es) return DATA._axis = null;
+  const pts = [...up.slice().reverse(), ...es], o = pts[0];
+  const kx = 111320 * Math.cos(o.lat * Math.PI / 180), ky = 110540;
+  const xy = (lat, lng) => [(lng - o.lng) * kx, (lat - o.lat) * ky];
+  const V = pts.map(p => xy(p.lat, p.lng)), cs = [0];
+  for (let i = 1; i < V.length; i++) cs.push(cs[i - 1] + Math.hypot(V[i][0] - V[i - 1][0], V[i][1] - V[i - 1][1]));
+  const proj = (lat, lng) => {
+    const [x, y] = xy(lat, lng); let best = Infinity, s = 0;
+    for (let i = 1; i < V.length; i++) {
+      const ax = V[i - 1][0], ay = V[i - 1][1], dx = V[i][0] - ax, dy = V[i][1] - ay, L2 = dx * dx + dy * dy || 1;
+      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L2)), ex = ax + t * dx - x, ey = ay + t * dy - y, d2 = ex * ex + ey * ey;
+      if (d2 < best) { best = d2; s = cs[i - 1] + t * Math.sqrt(L2); }
+    }
+    return { s, d: Math.sqrt(best) };
+  };
+  // 目印：橋（橋脚の平均位置）と港
+  const groups = {};
+  for (const ob of DATA.hazard.obstacles || []) if (ob.kind === 'bridgePier') {
+    const n = ob.name.replace(/橋脚\d*$/, ''), p = ob.points[0];
+    (groups[n] = groups[n] || []).push(proj(p.lat, p.lng).s);
+  }
+  let marks = Object.entries(groups).map(([name, ss]) => ({ name, s: ss.reduce((a, b) => a + b, 0) / ss.length }));
+  marks.sort((a, b) => a.s - b.s);
+  marks = marks.filter((mk, i) => !marks.some((o2, j) => j !== i && Math.abs(o2.s - mk.s) < 80 && o2.name.length > mk.name.length));
+  return DATA._axis = { proj, len: cs[cs.length - 1], marks };
+}
+// 1本＝川の向きを変えずに300m以上進んだ区間。向きが60m戻ったら折り返しとみなす
+function passesOf(an, ax) {
+  if (an._passes) return an._passes;
+  const P = an.P;
+  const S = an.S = P.map(p => { if (p.t < an.water.a || p.t > an.water.b) return null; const r = ax.proj(p.lat, p.lng); return r.d < 120 ? r.s : null; });
+  const out = []; let a = null, e = null, dir = 0;
+  const close = () => { if (a != null && dir && Math.abs(S[e] - S[a]) >= 300) out.push({ i0: a, i1: e, dir }); a = null; e = null; dir = 0; };
+  for (let i = 0; i < P.length; i++) {
+    const s = S[i];
+    if (s == null || (i && P[i].t - P[i - 1].t > 60)) { close(); if (s == null) continue; }
+    if (a == null) { a = i; e = i; continue; }
+    if (!dir) { if (Math.abs(s - S[a]) > 60) { dir = Math.sign(s - S[a]); e = i; } else if (Math.abs(s - S[a]) < 5) a = i; continue; }
+    if ((s - S[e]) * dir >= 0) e = i;
+    else if ((S[e] - s) * dir > 60) { const ne = e; close(); a = ne; e = i; dir = Math.sign(S[i] - S[ne]) || 0; }
+  }
+  close();
+  return an._passes = out;
+}
+function stripView(D, host, onHover, onPick, onScale) {
+  const ax = riverAxis(); if (!ax) { host.innerHTML = ''; return { redraw() {} }; }
+  const LW = 92, RH = 9, GAP = 3, GH = 17;
+  const rows = []; let y = 4;
+  for (const b of D.boats) {
+    const ps = passesOf(b.an, ax); if (!ps.length) continue;
+    rows.push({ head: true, b, y }); y += GH;
+    for (const p of ps) { rows.push({ b, p, y }); y += RH + GAP; }
+    y += 4;
+  }
+  const H = y + 2;
+  host.innerHTML = `<div class="sh"><b>川の上の速さ</b><span class="sn"></span><div class="seg scale">${[['rel', '艇ごと'], ['abs', '絶対値']].map(([k, n]) => `<button data-v="${k}" class="${VIEW.color === k ? 'on' : ''}">${n}</button>`).join('')}</div></div>
+    <canvas class="sax"></canvas><div class="sbody"><canvas class="srow"></canvas><div class="scross"></div><div class="stip"></div></div>`;
+  const cax = host.querySelector('.sax'), crow = host.querySelector('.srow'), body = host.querySelector('.sbody'), cross = host.querySelector('.scross'), tip = host.querySelector('.stip');
+  let W = 0;
+  const X = s => LW + (s / ax.len) * (W - LW - 10);
+  const S2 = x => (x - LW) / (W - LW - 10) * ax.len;
+  host.querySelectorAll('.scale button').forEach(bt => bt.onclick = () => { VIEW.color = bt.dataset.v; host.querySelectorAll('.scale button').forEach(x => x.classList.toggle('on', x === bt)); onScale(); });
+  const draw = () => {
+    host.querySelector('.sn').textContent = '1行＝1本。左が上流、右が霞ヶ浦。' + (VIEW.color === 'rel' ? '色はその艇の中での遅い（青）〜速い（赤）' : '色は2:50（青）〜1:55（赤）/500m。それより遅いとくすんだ色');
+    W = body.clientWidth || 600; const dpr = devicePixelRatio || 1;
+    for (const [c, h] of [[cax, 20], [crow, H]]) { c.width = W * dpr; c.height = h * dpr; c.style.width = W + 'px'; c.style.height = h + 'px'; c.getContext('2d').setTransform(dpr, 0, 0, dpr, 0, 0); }
+    const g = cax.getContext('2d'), sub = css('--sub'), line = css('--line'), tx = css('--tx');
+    g.clearRect(0, 0, W, 20); g.font = '700 10px "Noto Sans JP"'; g.fillStyle = sub; g.textAlign = 'center';
+    let lastX = -99;
+    for (const mk of ax.marks) { const x = X(mk.s); if (x - lastX < 46) continue; lastX = x; g.fillText(mk.name, x, 13); }
+    g.textAlign = 'left'; g.fillText('上流', LW, 13); g.textAlign = 'right'; g.fillText('霞ヶ浦 →', W - 6, 13);
+    const r = crow.getContext('2d'); r.clearRect(0, 0, W, H);
+    r.strokeStyle = line; r.lineWidth = 1;
+    for (const mk of ax.marks) { const x = Math.round(X(mk.s)) + .5; r.beginPath(); r.moveTo(x, 0); r.lineTo(x, H); r.stroke(); }
+    for (const row of rows) {
+      const b = row.b, an = b.an;
+      const dim = VIEW.focus && VIEW.focus !== b.id;
+      r.globalAlpha = dim ? .3 : 1;
+      if (row.head) {
+        r.fillStyle = b.color; r.beginPath(); r.arc(8, row.y + 7, 4, 0, 7); r.fill();
+        r.fillStyle = tx; r.font = '700 11.5px "Noto Sans JP"'; r.textAlign = 'left'; r.fillText(b.name, 17, row.y + 11);
+        continue;
+      }
+      const { i0, i1, dir } = row.p, P = an.P, S = an.S, vs = vAvg(an);
+      const sel = VIEW.pass && VIEW.pass.b === b.id && VIEW.pass.i0 === i0;
+      r.fillStyle = sub; r.font = '600 10px Inter, "Noto Sans JP"'; r.textAlign = 'right';
+      r.fillText(`${clock(P[i0].t)} ${dir > 0 ? '→' : '←'}`, LW - 8, row.y + RH - 1);
+      r.fillStyle = 'rgba(255,255,255,.07)'; r.fillRect(X(Math.min(S[i0], S[i1])), row.y, Math.abs(X(S[i1]) - X(S[i0])), RH);
+      for (let k = i0 + 1; k <= i1; k++) {
+        if (S[k] == null || S[k - 1] == null || P[k].t - P[k - 1].t > 15) continue;
+        const c = colorAt(an, vs, k); if (!c) continue;
+        const x0 = X(S[k - 1]), x1 = X(S[k]);
+        r.fillStyle = c; r.fillRect(Math.min(x0, x1), row.y, Math.abs(x1 - x0) + .8, RH);
+      }
+      // 休憩（30秒以上止まった場所）は白い縦線
+      for (const st of stopsOf(an)) if (st.t >= P[i0].t && st.t <= P[i1].t) { const x = X(ax.proj(st.lat, st.lng).s); r.fillStyle = '#fff'; r.fillRect(x - 1, row.y - 2, 2, RH + 4); }
+      if (sel) { r.strokeStyle = tx; r.lineWidth = 1.5; r.strokeRect(X(Math.min(S[i0], S[i1])) - 2, row.y - 2, Math.abs(X(S[i1]) - X(S[i0])) + 4, RH + 4); }
+    }
+    r.globalAlpha = 1;
+  };
+  const hit = ev => {
+    const rc = crow.getBoundingClientRect(), x = ev.clientX - rc.left, yy = ev.clientY - rc.top;
+    const row = rows.find(o => !o.head && yy >= o.y - 1 && yy <= o.y + RH + 1);
+    if (!row || x < LW) return { x, row: null };
+    const s = S2(x), { i0, i1 } = row.p, S = row.b.an.S;
+    let k = null, bd = Infinity; for (let i = i0; i <= i1; i++) if (S[i] != null && Math.abs(S[i] - s) < bd) { bd = Math.abs(S[i] - s); k = i; }
+    return { x, row, k: bd < 40 ? k : null };
+  };
+  crow.onmousemove = ev => {
+    const h = hit(ev);
+    cross.style.display = h.x >= LW ? 'block' : 'none'; cross.style.left = h.x + 'px';
+    if (!h.row || h.k == null) { tip.style.display = 'none'; onHover(null); return; }
+    const b = h.row.b, P = b.an.P, v = vAvg(b.an)[h.k];
+    tip.style.display = 'block'; tip.style.left = Math.min(h.x + 10, W - 170) + 'px'; tip.style.top = (h.row.y - 26) + 'px';
+    tip.innerHTML = `<b style="color:${b.color}">${b.name}</b> ${clock(P[h.k].t)}　${v >= MOVE ? dur(500 / v) + ' /500m' : '止まっている'}`;
+    onHover(P[h.k], b);
+  };
+  crow.onmouseleave = () => { cross.style.display = 'none'; tip.style.display = 'none'; onHover(null); };
+  crow.onclick = ev => {
+    const rc = crow.getBoundingClientRect(), yy = ev.clientY - rc.top;
+    const head = rows.find(o => o.head && yy >= o.y && yy <= o.y + GH - 2);
+    if (head) { window._focusBoat(head.b.id); return; }
+    const h = hit(ev); if (!h.row) return; const { b, p } = h.row; onPick(b, p);
+  };
+  new ResizeObserver(draw).observe(body);
+  draw();
+  return { redraw: draw };
+}
 function dayReplay(D, m, date) {
-  const objs = D.boats.map(b => ({ b, trail: L.polyline([], { color: b.color, weight: 4 }).addTo(m), mk: L.marker([0, 0], { icon: boatIcon(b.color, 0), zIndexOffset: 500 }).bindTooltip(b.name, { permanent: true, direction: 'right', offset: [10, 0], className: 'lb' }).addTo(m) }));
+  const objs = D.boats.map(b => ({ b, trail: L.polyline([], { color: b.color, weight: 4 }).addTo(m), mk: L.marker([0, 0], { icon: boatIcon(b.color, 0), zIndexOffset: 500 }).bindTooltip(b.name, { permanent: true, interactive: true, direction: 'right', offset: [10, 0], className: 'lb' }).on('click', () => window._focusBoat && window._focusBoat(b.id)).addTo(m) }));
   const obs = D.watchers.map(w => ({ w, mk: L.marker([0, 0], { icon: obsIcon() }).bindTooltip('監視 ' + w.name, { permanent: true, direction: 'left', offset: [-10, 0], className: 'lb' }) }));
   const T0 = D.t0, T1 = D.t1; let now = Math.min(...D.boats.map(b => (b.an.bouts[0] || { a: b.an.T0 }).a)) - 120, playing = false, last = 0, rate = 30;
   now = Math.max(T0, now);
@@ -830,21 +1058,16 @@ function dayReplay(D, m, date) {
     tl.setAttribute('viewBox', `0 0 ${W} ${H}`); tl.innerHTML = g;
   };
   const upd = () => {
-    let rows = '';
     for (const o of objs) {
       const p = posAt(o.b.an.P, now);
-      if (!p) { o.mk.setOpacity(0); o.mk.closeTooltip(); o.trail.setLatLngs([]); rows += `<div class="rw"><span class="dot" style="background:${o.b.color};opacity:.4"></span><span>${o.b.name}<div class="s">まだ出ていない／上がった</div></span><span></span><span></span></div>`; continue; }
+      if (!p) { o.mk.setOpacity(0); o.mk.closeTooltip(); o.trail.setLatLngs([]); continue; }
       o.mk.setOpacity(1); o.mk.openTooltip(); o.mk.setLatLng([p.lat, p.lng]); o.mk.setIcon(boatIcon(o.b.color, p.hd));
       o.trail.setLatLngs(o.b.an.P.filter(q => q.t >= now - 180 && q.t <= now).map(q => [q.lat, q.lng]));
-      rows += `<div class="rw"><span class="dot" style="background:${o.b.color}"></span><span>${o.b.name}<div class="s">${placeName(p.lat, p.lng)}</div></span><span class="r num">${p.v >= MOVE ? pace(p.v) + '<span class="s"> /500m</span>' : '<span class="s">停止</span>'}</span><span class="r num" style="color:var(--m-spm)">${p.spm && p.v >= MIN_WORK ? 'SR ' + Math.round(p.spm) : ''}</span></div>`;
     }
     for (const o of obs) {
       const P = o.w.obs; if (!P.length || now < P[0].t || now > P[P.length - 1].t + 600) { o.mk.remove(); continue; }
-      const i = idxAt(P, now), p = posAt(P, now, 3600); o.mk.setLatLng([p.lat, p.lng]); o.mk.addTo(m);
-      const still = now - P[i].t; // 位置は5m動くまで更新されない
-      rows += `<div class="rw"><span class="dot" style="background:var(--tx)"></span><span>監視 ${o.w.name}<div class="s">${placeName(p.lat, p.lng)}</div></span><span class="r" style="grid-column:span 2;color:var(--sub);font-size:11px;font-weight:600">${still > 60 ? `${durJ(still)}、5m以内に留まっている` : '移動中'}</span></div>`;
+      const p = posAt(P, now, 3600); o.mk.setLatLng([p.lat, p.lng]); o.mk.addTo(m);
     }
-    $('rows').innerHTML = rows;
     $('clk').textContent = clockS(now);
     const ne = evs.find(e => Math.abs(e.t - now) < 20);
     $('sub2').innerHTML = ne ? `<span class="warn">${EV_STYLE[ne.type].n}：${evTitle(ne)}</span>` : '';
@@ -876,7 +1099,7 @@ function raceTab(D) {
   for (const b of D.boats) {
     const an = b.an, ov = an.ov, w = an.allWork; KS = an.kind;
     const turns = an.gaps.filter(g => g.k === 'turn'), stops = an.gaps.filter(g => g.k === 'stop');
-    h += `<a class="bcard" href="#/boat/${D.day.date}/${encodeURIComponent(b.id)}">
+    h += `<a class="bcard ${VIEW.focus === b.id ? 'sel' : ''}" data-b="${b.id}" href="#/boat/${D.day.date}/${encodeURIComponent(b.id)}">
       <div class="hd"><span class="dot" style="background:${b.color}"></span><span class="nm">${b.name}</span>${b.type ? `<span class="bt">${b.type}</span>` : ''}${b.own ? '' : '<span class="bt">監視端末の記録だけ</span>'}<span class="go">›</span></div>
       <div class="dbar num"><span class="k">距離</span><div class="tr"><span style="width:${an.dist / maxDist * 100}%;background:${b.color}"></span></div><b>${km(an.dist)}<small> km</small></b></div>
       ${pie(ov)}
@@ -922,7 +1145,7 @@ function safetyTab(D, layer) {
   const draw = () => {
     const list = D.events.filter(e => f[e.type]);
     layer.clearLayers();
-    for (const e of list) L.marker([e.lat, e.lng], { icon: pinIcon(e), zIndexOffset: 800 }).addTo(layer).on('click', () => location.hash = `#/event/${D.day.date}/${e.id}`);
+    for (const e of list) if (e.type !== 'boat') L.marker([e.lat, e.lng], { icon: pinIcon(e), zIndexOffset: 800 }).addTo(layer).on('click', () => location.hash = `#/event/${D.day.date}/${e.id}`);
     $('evList').innerHTML = list.length ? list.map(e => {
       const lb = labelOf(e);
       return `<a class="ev" href="#/event/${D.day.date}/${e.id}" style="--c:var(${EV_STYLE[e.type].c})"><span class="ic">${EV_STYLE[e.type].ic}</span>
@@ -1305,7 +1528,7 @@ function setupResize() {
 }
 {
   let ly = null, onGrab = false;
-  const skip = t => (t.closest('.hero .map') && !t.closest('.grab')) || t.closest('.tlw') || t.closest('.setcards') || t.closest('#cmp');
+  const skip = t => (t.closest('.hero .map') && !t.closest('.grab')) || t.closest('.tlw') || t.closest('.strip') || t.closest('.setcards') || t.closest('#cmp');
   app.addEventListener('touchstart', e => { if (!RS || skip(e.target)) { ly = null; return; } ly = e.touches[0].clientY; onGrab = !!e.target.closest('.grab, .pm'); }, { passive: true });
   app.addEventListener('touchmove', e => {
     if (!RS || ly == null) return; const y = e.touches[0].clientY, dy = y - ly; ly = y;
