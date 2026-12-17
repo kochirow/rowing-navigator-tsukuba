@@ -16,11 +16,13 @@ class NavCapabilityBadges extends StatelessWidget {
     super.key,
     required this.warnings,
     required this.gpsQuality,
+    this.backgroundUnconfirmed = false,
     this.gpsAccuracyMeters,
   });
 
   final List<NavigationWarning> warnings;
   final GpsHealthQuality gpsQuality;
+  final bool backgroundUnconfirmed;
   final double? gpsAccuracyMeters;
 
   /// system fault の種類 → (短い語, 絵, 読み上げ)。
@@ -37,6 +39,12 @@ class NavCapabilityBadges extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final badges = <Widget>[];
+    if (backgroundUnconfirmed) {
+      badges.add(_Badge(
+          label: '背面GPS未確認',
+          icon: Icons.location_disabled,
+          semantics: 'バックグラウンド測位を確認できません'));
+    }
     final seen = <String>{};
     for (final w in warnings) {
       final f = _faults[w.category];

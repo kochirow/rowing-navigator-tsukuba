@@ -826,7 +826,7 @@ void main() {
       capabilities: capabilities,
       ownSpeedMetersPerSecond: 1,
     );
-    expect(moving.snapshot.audioDirective?.mode, AudioDirectiveMode.loop);
+    expect(moving.snapshot.audioDirective?.mode, AudioDirectiveMode.playOnce);
 
     SafetyOrchestratorResult stopped = moving;
     for (var seconds = 1; seconds <= 6; seconds++) {
@@ -937,7 +937,8 @@ void main() {
       capabilities: capabilities,
       ownSpeedMetersPerSecond: 3,
     );
-    expect(movingAgain.snapshot.audioDirective?.mode, AudioDirectiveMode.loop);
+    expect(
+        movingAgain.snapshot.audioDirective?.mode, AudioDirectiveMode.playOnce);
 
     final drifting = SafetyOrchestrator(
       sessionId: 'session-drift',
@@ -965,7 +966,8 @@ void main() {
     );
     // 分速100m未満のままなら、2m近づいても低速静音を巻き戻さない
     // (2026-11-07 利用者決定)。表示は残る。
-    expect(driftInitial.snapshot.audioDirective?.mode, AudioDirectiveMode.loop);
+    expect(driftInitial.snapshot.audioDirective?.mode,
+        AudioDirectiveMode.playOnce);
     expect(closer.snapshot.audioDirective, isNull);
     expect(closer.snapshot.activeAlerts, hasLength(1));
   });

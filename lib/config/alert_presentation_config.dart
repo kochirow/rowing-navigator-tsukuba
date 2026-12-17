@@ -64,7 +64,11 @@ class AlertPresentationConfig {
   final Duration stableThreatEpisodeRetentionDuration;
   final Duration guidanceRearmDuration;
 
-  /// 区域内にいる間、カーブ・逆走の読み上げを鳴らし直す間隔。
+  /// カーブは開始成功を基準に数える。競合で初回を失った場合も同じ間隔。
+  final Duration curveRepeatInterval;
+  final int curveMaxStarts;
+
+  /// 逆走の読み上げを鳴らし直す間隔。
   ///
   /// 1回だけでは聞き逃す。一方で3秒間隔で鳴らし続けると、
   /// 5m/sで20〜40秒かかるカーブ区域の通過中に7〜13回鳴り、
@@ -88,7 +92,7 @@ class AlertPresentationConfig {
   /// 黙ることになり、警告漏れと同じになる。
   ///
   /// うるささは**回数ではなく頻度**で解く([guidanceBurstCount])。
-  /// 長いカーブ区域などで上限を入れたくなったときのために口は残す。
+  /// カーブは別の上限を使う。
   final int? guidanceRepeatMaxCount;
 
   /// 1組の読み上げに含める回数。
@@ -147,6 +151,8 @@ class AlertPresentationConfig {
     this.approachingObservationMeters = 0.5,
     this.stableThreatEpisodeRetentionDuration = const Duration(seconds: 5),
     this.guidanceRearmDuration = const Duration(seconds: 5),
+    this.curveRepeatInterval = const Duration(seconds: 15),
+    this.curveMaxStarts = 2,
     this.guidanceRepeatInterval = const Duration(seconds: 5),
     this.guidanceRepeatMaxCount,
     this.guidanceBurstCount = 2,
@@ -208,11 +214,11 @@ const audibleProximityCategories = <String>{
 /// 橋脚を別の区域(`bridgePier`)として描けるようになったので外した。
 /// 橋の下での休憩は低速静音([lowSpeedAudioMuteSpeedMetersPerSecond])が受け持つ。
 // 橋と橋脚は同じ物理警告ロジックで扱う。音声アセットと、
-// 同時に重なった場合の橋脚優先だけを別扱いにする。
+// 提示時の回数と間隔は NavigationAudio で調整する。
 const bandCappedCategories = <String>{};
 
 /// 自艇がこの速さ(1.67m/s、分速100m、500mを5分)より遅い間は、
-/// **すべての警告の音を止める**(2026-11-07 利用者決定)。画面の表示・記録・位置共有は続ける。
+/// **位置に基づく警告の音を止める**(2026-11-07 利用者決定)。画面の表示・記録・位置共有は続ける。
 ///
 /// 前提: これより遅いのは休憩・待機・艇の向きを変えるときで、漕手は周りを見て
 /// 自分で避けられる。2026-11-07 の実機ログでは、漕いでいる間にこの速さを3秒以上

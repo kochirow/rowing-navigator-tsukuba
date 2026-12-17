@@ -35,6 +35,8 @@ class GeoService {
     return _navigationActivity;
   }
 
+  bool independentNavigation = false;
+
   LocationSettings _locationSettings(
     LocationAccuracy accuracy, {
     Duration? timeLimit,
@@ -45,15 +47,17 @@ class GeoService {
         distanceFilter: 0,
         intervalDuration: const Duration(seconds: 1),
         timeLimit: timeLimit,
-        foregroundNotificationConfig: const ForegroundNotificationConfig(
-          notificationTitle: 'Rowing Navigator が航行を記録中',
-          // 実機のlock/background試験が完了するまでは、安全評価の継続を
-          // 通知文だけで保証しない。通知はセッション実行中の事実だけを示す。
-          notificationText: '航行中です。位置の共有と警告を続けています。',
-          notificationChannelName: '航行中の位置情報',
-          enableWakeLock: true,
-          setOngoing: true,
-        ),
+        foregroundNotificationConfig: independentNavigation
+            ? null
+            : const ForegroundNotificationConfig(
+                notificationTitle: 'Rowing Navigator が航行を記録中',
+                // 実機のlock/background試験が完了するまでは、安全評価の継続を
+                // 通知文だけで保証しない。通知はセッション実行中の事実だけを示す。
+                notificationText: '航行中です。位置の共有と警告を続けています。',
+                notificationChannelName: '航行中の位置情報',
+                enableWakeLock: true,
+                setOngoing: true,
+              ),
       );
     }
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
@@ -87,11 +91,13 @@ class GeoService {
       _locationSettings(accuracy, timeLimit: timeLimit);
 
   // 現在地を取得
-  Future<Position> getCurrentPosition(LocationAccuracy accuracy) async {
+  Future<Position> getCurrentPosition(LocationAccuracy accuracy,
+      {Duration? timeout}) async {
     final Position position = await Geolocator.getCurrentPosition(
       locationSettings: _locationSettings(
         accuracy,
-        timeLimit: const Duration(seconds: initialPositionTimeoutSeconds),
+        timeLimit:
+            timeout ?? const Duration(seconds: initialPositionTimeoutSeconds),
       ),
     );
     _lastObservedPosition = position;

@@ -269,6 +269,8 @@ const diagnosticEventCatalog = <String, dynamic>{
     'gps_one_shot_recovery_succeeded': 'GNSS stream障害後の1回限り測位に成功した。',
     'gps_position_coalesced': '位置処理中に届いた複数fixを最新の1件へ畳み込んだ。',
     'gps_quality_changed': 'GPS品質判定がgood・degraded・unusableの間で変化した。',
+    'navigation_audio': '航行中の音声候補、再生開始、抑制、失敗。',
+    'navigation_lease': '航行の開始・終了と測位集計。Androidは方式選択・起動失敗理由と前面実行・CPU保持も記録。',
     'gps_stream_error': 'OSのGNSS購読ストリームで障害を検出した。',
     'gps_stream_recovered': 'OSのGNSS購読ストリームが障害から回復した。',
     'gps_watchdog_tick_error': 'GNSS無通知監視の定期処理自体が失敗した。',
@@ -279,9 +281,10 @@ const diagnosticEventCatalog = <String, dynamic>{
         '直近の完全な1ストロークから、融合艇速・ストローク距離・キャッチ減速・ドライブ後半加速・リカバリー保持を算出した。実験指標であり技術評価を断定しない。',
     'imu_fusion_health': '加速度・ジャイロのサンプル充足と融合信頼度を10秒ごとに記録する。',
     'imu_sensor_error': '加速度またはジャイロの購読失敗。GNSS単独経路へ縮退する。',
-    'diagnostic_heartbeat': '定期的な生存確認と各サブシステムの状態スナップショット。'
-        'serverTimeOffsetUpdatedAt、acceptedFutureTimestampRecordCount、'
-        'maxAcceptedFutureTimestampSkewMs は時計ずれ診断用。',
+    'diagnostic_heartbeat':
+        '定期的な生存確認と各サブシステムの状態。定期・単発の採用数、最長空白を含む。単発取得の詳細は種類ごとに毎分最大1件。'
+            'serverTimeOffsetUpdatedAt、acceptedFutureTimestampRecordCount、'
+            'maxAcceptedFutureTimestampSkewMs は時計ずれ診断用。',
     'gps_position_poll_succeeded':
         'GNSS streamが黙っている間に getCurrentPosition で測位を取り直した。'
             'OSは測位を持っていて配信だけ絞ることがあるため、待たずに取りに行く。',

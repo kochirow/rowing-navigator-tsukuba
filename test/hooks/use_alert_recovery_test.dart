@@ -111,6 +111,44 @@ class _StalledPlatform extends AudioplayersPlatform {
 }
 
 void main() {
+  testWidgets('航行音は現在の要求がresumeに成功したときだけ開始を返す', (tester) async {
+    final platform = _StalledPlatform();
+    AudioplayersPlatformInterface.instance = platform;
+    GlobalAudioplayersPlatformInterface.instance = _FakeGlobal();
+    AudioCache.instance = _FakeCache();
+    late UseAlert api;
+    final starts = <String?>[];
+    var current = 'a';
+    await tester.pumpWidget(HookBuilder(builder: (_) {
+      api =
+          useAlert(stillSelected: (id) => id == current, onStarted: starts.add);
+      return const SizedBox();
+    }));
+    Future<void> flush() async {
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 1));
+      }
+    }
+
+    await flush();
+    unawaited(api.playNavigation!('audio/bridge_warning.mp3', 'stale', false));
+    await flush();
+    expect(starts, isEmpty);
+    unawaited(api.playNavigation!('audio/bridge_warning.mp3', 'a', false));
+    expect(starts, isEmpty);
+    await flush();
+    expect(starts, ['a']);
+    current = 'b';
+    unawaited(api.playNavigation!('audio/bridge_pier_warning.mp3', 'b', true));
+    await flush();
+    expect(starts, ['a', 'b']);
+    expect(platform.resumeCount, 2);
+    unawaited(api.stop());
+    await flush();
+    await tester.pumpWidget(const SizedBox());
+    await flush();
+  });
+
   testWidgets('消音で両チャンネルを止め、連打しても消音中の音を再生しない', (tester) async {
     final platform = _StalledPlatform();
     AudioplayersPlatformInterface.instance = platform;

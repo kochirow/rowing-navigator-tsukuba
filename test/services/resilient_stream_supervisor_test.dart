@@ -58,6 +58,7 @@ void main() {
       final controllers = <StreamController<int>>[];
       final received = <int>[];
       final recovered = Completer<void>();
+      final subscribedAgain = Completer<void>();
       final supervisor = ResilientStreamSupervisor<int>(
         retryBackoff: const [Duration(milliseconds: 10)],
         silenceTimeout: const Duration(seconds: 1),
@@ -67,6 +68,7 @@ void main() {
         streamFactory: () {
           final controller = StreamController<int>();
           controllers.add(controller);
+          if (controllers.length == 2) subscribedAgain.complete();
           return controller.stream;
         },
         onData: (value) {
@@ -76,7 +78,7 @@ void main() {
       );
       controllers.first.add(1);
       controllers.first.addError(StateError('temporary GPS error'));
-      await Future<void>.delayed(const Duration(milliseconds: 30));
+      await subscribedAgain.future.timeout(const Duration(seconds: 1));
       expect(controllers.length, 2);
       controllers.last.add(2);
       await recovered.future.timeout(const Duration(seconds: 1));

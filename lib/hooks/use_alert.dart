@@ -247,7 +247,12 @@ typedef AlertDiagnosticCallback = void Function(
   Map<String, dynamic> details,
 );
 
-UseAlert useAlert({AlertDiagnosticCallback? onDiagnosticEvent}) {
+UseAlert useAlert({
+  AlertDiagnosticCallback? onDiagnosticEvent,
+  void Function(String?)? onStarted,
+  void Function(String?)? onFinished,
+  bool Function(String)? stillSelected,
+}) {
   // useState(AudioPlayer())はrebuildごとに未採用のAudioPlayerまで生成し、
   // native player/channelを解放できない。副作用を持つ資源は1回だけ生成する。
   final initialPlayer = useMemoized(AudioPlayer.new);
@@ -480,6 +485,7 @@ UseAlert useAlert({AlertDiagnosticCallback? onDiagnosticEvent}) {
       });
       playerCompleteSubscription.value = target.onPlayerComplete.listen((_) {
         if (isDisposed.value || !identical(target, player.value)) return;
+        onFinished?.call(activeEventId.value);
         if (activeMode.value == _AlertPlaybackMode.loop &&
             activeAsset.value != null) {
           requestLoopRestart.value?.call(
@@ -835,7 +841,12 @@ UseAlert useAlert({AlertDiagnosticCallback? onDiagnosticEvent}) {
     String assetPath,
     _AlertPlaybackMode mode, {
     String? eventId,
+    bool tracked = false,
   }) async {
+    bool stale() =>
+        tracked &&
+        (appVolume.value == 0 || !(stillSelected?.call(eventId!) ?? true));
+    if (stale()) return;
     if (isDisposed.value) {
       emitDiagnostic('audio_play_skipped', {'reason': 'disposed'});
       return;
@@ -931,12 +942,13 @@ UseAlert useAlert({AlertDiagnosticCallback? onDiagnosticEvent}) {
         'mode': mode.name,
       });
       if (isDisposed.value || request != requestGeneration.value) return;
+      if (stale()) return;
       emitDiagnostic('audio_resume_requested', {
         'asset': assetPath,
         'mode': mode.name,
       });
       await platformCall('resume', target.resume);
-      if (isDisposed.value || request != requestGeneration.value) {
+      if (stale() || isDisposed.value || request != requestGeneration.value) {
         if (identical(target, player.value)) {
           await platformCall('stop', target.stop);
         }
@@ -957,6 +969,7 @@ UseAlert useAlert({AlertDiagnosticCallback? onDiagnosticEvent}) {
       }
       updatePlayerState(PlayerState.playing,
           reason: 'resume_command_completed');
+      if (tracked) onStarted?.call(eventId);
       emitDiagnostic('audio_playback_started', {
         'asset': assetPath,
         'mode': mode.name,
@@ -976,7 +989,8 @@ UseAlert useAlert({AlertDiagnosticCallback? onDiagnosticEvent}) {
               // timeoutしたplayerは破棄済みなので、置き換え先でsource設定から
               // やり直す。ここで再試行しないと、同じdirectiveは依存値が変わらず
               // Hook effectが再実行されないため警告音が無音のまま残る。
-              await runPlayWithMode(assetPath, mode, eventId: eventId);
+              await runPlayWithMode(assetPath, mode,
+                  eventId: eventId, tracked: tracked);
               return;
             }
           }
@@ -1407,6 +1421,11 @@ UseAlert useAlert({AlertDiagnosticCallback? onDiagnosticEvent}) {
     error: error,
     play: play,
     playOnce: playOnce,
+    playNavigation: (asset, id, loop) => enqueueCommand(
+        () => runPlayWithMode(
+            asset, loop ? _AlertPlaybackMode.loop : _AlertPlaybackMode.once,
+            eventId: id, tracked: true),
+        kind: AlertCommandKind.play),
     playCue: playCue,
     checkReady: checkReady,
     test: test,
@@ -1420,6 +1439,8 @@ UseAlert useAlert({AlertDiagnosticCallback? onDiagnosticEvent}) {
 class UseAlert {
   final bool isPlaying;
   final ValueNotifier<String?> error;
+  final Future<void> Function(String asset, String id, bool loop)?
+      playNavigation;
   final Future<void> Function(String assetPath) play;
   final Future<void> Function(String assetPath, {String? eventId}) playOnce;
 
@@ -1444,6 +1465,7 @@ class UseAlert {
     required this.isPlaying,
     required this.error,
     required this.play,
+    this.playNavigation,
     required this.playOnce,
     required this.playCue,
     required this.checkReady,

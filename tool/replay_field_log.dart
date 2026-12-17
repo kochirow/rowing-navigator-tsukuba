@@ -398,6 +398,9 @@ void main() {
       );
       final result = orchestrator.processAssessment(
         assessment: assessment,
+        obstacles: obstacles,
+        ownBoat: boat,
+        ashore: ashore.isAshore,
         evaluatedAt: at,
         dataQuality: dataQuality,
         ownSpeedMetersPerSecond: boat.speed,
@@ -411,6 +414,12 @@ void main() {
         ),
       );
       final directive = result.snapshot.audioDirective;
+      // Track rows cannot confirm audio output. Assume immediate start and
+      // completion for eligible requests and mark the assumption in the report.
+      if (directive != null && !ashore.isAshore) {
+        orchestrator.navigationAudio.started(directive.eventId, at);
+        orchestrator.navigationAudio.finished(directive.eventId);
+      }
       final categoryById = {
         for (final alert in result.snapshot.activeAlerts)
           alert.candidate.alertId: alert.candidate.category,
@@ -515,6 +524,7 @@ void main() {
       'scenarioCases': scenario.cases,
       'mooringAreasInjected': scenario.mooringAreas.length,
       'harborAreasInjected': scenario.harborAreas.length,
+      'audioStartAssumed': true,
       'audioStarts': playsByCategory,
       'audibleSamples': audibleSamples,
       'lowConfidenceAudibleSamples': lowConfidenceAudibleSamples,
