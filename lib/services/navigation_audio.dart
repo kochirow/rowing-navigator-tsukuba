@@ -25,16 +25,28 @@ class BridgePass {
     final away = distance > 30 && distance > _nearest! + 12;
     _away = away ? _away + 1 : 0;
     if (_away >= 4) return true;
-    final a = polygon.first, b = polygon[1];
-    final scale = 111320 * math.cos(a.latitude * math.pi / 180);
-    final x = (b.longitude - a.longitude) * scale,
-        y = (b.latitude - a.latitude) * 111320;
-    final length = math.sqrt(x * x + y * y);
+    // Map editors can rotate/reverse the ring or duplicate the closing point.
+    final n = polygon.length - (polygon.first == polygon.last ? 1 : 0);
+    if (n < 3) return false;
+    final lat = polygon.take(n).fold<double>(0, (s, q) => s + q.latitude) / n;
+    final lng = polygon.take(n).fold<double>(0, (s, q) => s + q.longitude) / n;
+    final scale = 111320 * math.cos(lat * math.pi / 180);
+    double x = 0, y = 0, longestSquared = 0;
+    for (var i = 0; i < n; i++) {
+      final a = polygon[i], b = polygon[(i + 1) % n];
+      final dx = (b.longitude - a.longitude) * scale;
+      final dy = (b.latitude - a.latitude) * 111320;
+      final squared = dx * dx + dy * dy;
+      if (squared > longestSquared) {
+        longestSquared = squared;
+        // Keep the sign stable even if opposite long edges tie.
+        final sign = dx < 0 || (dx == 0 && dy < 0) ? -1 : 1;
+        x = dx * sign;
+        y = dy * sign;
+      }
+    }
+    final length = math.sqrt(longestSquared);
     if (length < 2 || !length.isFinite) return false;
-    final lat =
-        polygon.fold<double>(0, (s, q) => s + q.latitude) / polygon.length;
-    final lng =
-        polygon.fold<double>(0, (s, q) => s + q.longitude) / polygon.length;
     final side =
         (x * (p.latitude - lat) * 111320 - y * (p.longitude - lng) * scale) /
             length;
@@ -335,6 +347,13 @@ class NavigationAudio {
           (_lossStart == null ||
               now.difference(_lossStart!) >= const Duration(minutes: 1));
       if (!dueLoss && !recovered) {
+        // The next fix can arrive before the player acknowledges resume.
+        // Preserve this request only while the same recovery is uncontested.
+        if (gpsUsable &&
+            _current?.alertId == 'gps_restored' &&
+            _commit != null) {
+          return _current;
+        }
         if (_playing(now) &&
             ((_current?.alertId == 'gps_lost' &&
                     !gpsUsable &&

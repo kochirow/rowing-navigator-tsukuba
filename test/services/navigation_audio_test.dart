@@ -95,6 +95,33 @@ void main() {
     expect(observe(-8), isTrue);
     expect(pass.observe(const LatLng(0, 0), [], 3), isFalse);
   });
+  test('bridge passage and return tolerate any first vertex and winding', () {
+    const points = [
+      LatLng(-0.00002, -0.001),
+      LatLng(-0.00002, 0.001),
+      LatLng(0.00002, 0.001),
+      LatLng(0.00002, -0.001)
+    ];
+    for (var i = 0; i < points.length; i++) {
+      final ring = [...points.skip(i), ...points.take(i)];
+      for (final shape in [
+        ring,
+        ring.reversed.toList(),
+        [...ring, ring.first]
+      ]) {
+        final pass = BridgePass();
+        bool sample(double m) => pass.observe(LatLng(m / 111320, 0), shape, 3);
+        sample(15);
+        sample(-5);
+        expect(pass.closed, isFalse);
+        sample(-9);
+        expect(pass.closed, isTrue);
+        sample(-17);
+        expect(sample(-11), isFalse);
+        expect(sample(-8), isTrue);
+      }
+    }
+  });
   for (final limit in [6950, 6600, 6680, 8150]) {
     test('T09 pier deadline $limit boundary', () {
       final first = step(candidate('bridgePier', deadline: limit + 1), 0,
@@ -177,6 +204,19 @@ void main() {
     expect(gps(4900200), isNull);
     expect(gps(4900300, usable: true)!.alertId, 'gps_restored');
     expect(gps(4900400, usable: true), isNull);
+  });
+  test('a second fix preserves pending GPS recovery but a hazard cancels it',
+      () {
+    gps(15000);
+    final pending = gps(20000, usable: true, started: false)!;
+    expect(gps(20050, usable: true, started: false)?.eventId, pending.eventId);
+    audio.started(pending.eventId, at(20100));
+    audio.finished(pending.eventId);
+    expect(gps(20200, usable: true), isNull);
+    gps(40000);
+    gps(45000, usable: true, started: false);
+    step(candidate('shore'), 45050);
+    expect(gps(45100, usable: true), isNull);
   });
   test('T20 no recovery after quiet, mute, interruption or missed loss', () {
     expect(gps(16000, quiet: true), isNull);
