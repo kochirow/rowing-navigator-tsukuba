@@ -2,6 +2,23 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rowing_navigator/utils/rowing_navigation.dart';
 
 void main() {
+  test('500mペースは航行計器と同じ秒未満切り捨てで、停止・低速・欠測を区別する', () {
+    expect(livePaceLabel(3.5), '2:22 /500m');
+    expect(livePaceLabel(4.2), '1:59 /500m');
+    expect(livePaceLabel(500 / 600), '10:00 /500m');
+    for (final v in [
+      null,
+      0.0,
+      -1.0,
+      500 / 601,
+      double.minPositive,
+      double.nan,
+      double.infinity
+    ]) {
+      expect(livePaceLabel(v), '--:-- /500m');
+    }
+  });
+
   group('rowingMapBearing', () {
     test('北へ進む艇では地図を180度回転して進行方向を画面下へ向ける', () {
       expect(rowingMapBearing(0), 180);

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/safety_snapshot.dart';
 import '../theme/app_theme.dart';
+import '../utils/rowing_navigation.dart';
 import 'privacy_data_screen.dart';
 import 'usage_guide/troubleshooting_guide_page.dart';
 
@@ -97,7 +98,7 @@ class DeviceStatusScreen extends StatelessWidget {
               _Row('緯度', latitude?.toStringAsFixed(6) ?? '—'),
               _Row('経度', longitude?.toStringAsFixed(6) ?? '—'),
               _Row('推定誤差', _formatNumber(accuracyMeters, 'm')),
-              _Row('速度', _formatNumber(speedMetersPerSecond, 'm/s')),
+              _Row('ペース', livePaceLabel(speedMetersPerSecond)),
               _Row('進路', _formatNumber(headingDegrees, '°')),
               _Row('最終測位', fixAge == null ? '—' : '$fixAge 秒前'),
               _Row('電池', batteryPercent == null ? '—' : '$batteryPercent %'),

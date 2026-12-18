@@ -59,14 +59,14 @@ void main() {
     final boat = makeBoat(spm: 28);
     final live = liveCoachStatuses(
         [BoatStatus(boat: makeBoat(), ageSec: 5)], [boat], boat.timestamp);
-    expect(
-        coachMetrics(live.single.boat, live.single.ageSec), '2.5 m/s  28 spm');
+    expect(coachMetrics(live.single.boat, live.single.ageSec),
+        '3:20 /500m  28 spm');
     await pumpPanel(tester, live);
-    expect(find.text('2.5 m/s  28 spm'), findsOneWidget);
+    expect(find.text('3:20 /500m  28 spm'), findsOneWidget);
     await pumpPanel(tester, [BoatStatus(boat: boat, ageSec: 13)]);
-    expect(find.text('— m/s  — spm'), findsOneWidget);
+    expect(find.text('--:-- /500m  — spm'), findsOneWidget);
     await pumpPanel(tester, [BoatStatus(boat: makeBoat(), ageSec: 1)]);
-    expect(find.text('2.5 m/s  — spm'), findsOneWidget);
+    expect(find.text('3:20 /500m  — spm'), findsOneWidget);
   });
   testWidgets('狭い画面でも長い艇名と数値、電池、グラフ操作を残す', (tester) async {
     tester.view.physicalSize = const Size(320, 640);
@@ -85,7 +85,7 @@ void main() {
           onShowStrokeTrace: (_, __) {},
         ))));
     expect(tester.takeException(), isNull);
-    expect(find.text('2.5 m/s  31 spm'), findsOneWidget);
+    expect(find.text('3:20 /500m  31 spm'), findsOneWidget);
     expect(find.text('80%'), findsOneWidget);
     expect(find.byIcon(Icons.show_chart), findsOneWidget);
   });

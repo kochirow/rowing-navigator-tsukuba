@@ -32,6 +32,7 @@ void main() {
     expect(find.text('航行中'), findsOneWidget);
     expect(find.text('36.069123'), findsOneWidget);
     expect(find.text('4.2 m'), findsOneWidget);
+    expect(find.text('2:22 /500m'), findsOneWidget);
     expect(find.text('12 秒前'), findsOneWidget);
     expect(find.text('64 %'), findsOneWidget);
 
@@ -51,6 +52,7 @@ void main() {
     await tester.pumpWidget(wrap(const DeviceStatusScreen()));
 
     expect(find.text('待機中'), findsOneWidget);
+    expect(find.text('--:-- /500m'), findsOneWidget);
     expect(find.text('—'), findsWidgets);
     expect(find.text('停止中（待機）'), findsOneWidget);
     expect(tester.takeException(), isNull);

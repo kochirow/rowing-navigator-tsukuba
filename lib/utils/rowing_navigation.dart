@@ -13,3 +13,25 @@ double rowingMapBearing(double travelHeading) {
   final safeHeading = travelHeading.isFinite ? travelHeading : 0.0;
   return (safeHeading + 180) % 360;
 }
+
+const _livePaceLimit = 600;
+
+/// 航行計器と同じく秒未満を切り捨てる。停止・漂流・欠測は0で表す。
+int livePaceSeconds(double? metersPerSecond) {
+  if (metersPerSecond == null ||
+      !metersPerSecond.isFinite ||
+      metersPerSecond <= 0) {
+    return 0;
+  }
+  final seconds = 500 / metersPerSecond;
+  return seconds < _livePaceLimit + 1 ? seconds.truncate() : 0;
+}
+
+/// 計器の数字部分。10分を超えるペースは表示しない。
+String livePaceClock(int seconds) {
+  if (seconds <= 0 || seconds > _livePaceLimit) return '--:--';
+  return '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
+}
+
+String livePaceLabel(double? metersPerSecond) =>
+    '${livePaceClock(livePaceSeconds(metersPerSecond))} /500m';

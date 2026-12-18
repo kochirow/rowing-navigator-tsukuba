@@ -1074,7 +1074,7 @@ class HomeMapScreen extends HookConsumerWidget {
             heading: travelBearing,
             title: '自艇',
             // 吹き出しは値だけ。名前・艇種は札とタイトルが既に示す。
-            snippet: "${myBoat.speed.toStringAsFixed(1)} m/s ・ "
+            snippet: "${livePaceLabel(myBoat.speed)} ・ "
                 "${myBoat.heading.toStringAsFixed(0)}°",
           ));
         }
@@ -1083,6 +1083,10 @@ class HomeMapScreen extends HookConsumerWidget {
         // 補間で全艇マーカーを毎秒再生成しないことで電池消費を抑える。
         final otherBoats = navigator.otherBoats.value;
         for (final boat in otherBoats) {
+          final age = coachBoatUpdateAge(boat, watchedAt).inMilliseconds / 1000;
+          final pace = coachWatchEnabled
+              ? coachPace(boat, age)
+              : livePaceLabel(boat.speed);
           markerSpecs.add(BoatMarkerRenderSpec(
             markerId: boat.boatId,
             type: MarkerType.otherBoat,
@@ -1091,16 +1095,13 @@ class HomeMapScreen extends HookConsumerWidget {
             lng: boat.lng,
             heading: boat.heading,
             title: boat.label,
-            snippet: "${boat.speed.toStringAsFixed(1)} m/s ・ "
+            snippet: "$pace ・ "
                 "${boat.heading.toStringAsFixed(0)}°"
                 "${boat.battery != null ? ' ・ 電池 ${boat.battery}%' : ''}",
             // 他艇は受信鮮度で既に絞られている。航行中だけ名称を隠すと、
             // 警告対象が誰かを確認できないため、表示対象はすべてラベルを出す。
             nameLabel: boat.label,
-            metricsLabel: coachWatchEnabled
-                ? coachMetrics(boat,
-                    coachBoatUpdateAge(boat, watchedAt).inMilliseconds / 1000)
-                : null,
+            metricsLabel: coachWatchEnabled ? coachMetrics(boat, age) : null,
             // 監視モードだけ航跡と同じ識別色にする。航行中は色分けしない
             // (`BoatPalette.otherBoat` の説明を参照)。
             color: coachWatch.boatColors.value[boat.boatId],
@@ -1583,16 +1584,8 @@ class HomeMapScreen extends HookConsumerWidget {
                                             maxHeight: topOverlayBudget),
                                         child: SingleChildScrollView(
                                           child: NavigationStatusPanel(
-                                            paceSeconds:
-                                                navigator.myBoat.value != null
-                                                    ? navigator.myBoat.value!
-                                                                .speed !=
-                                                            0
-                                                        ? (500 ~/
-                                                            navigator.myBoat
-                                                                .value!.speed)
-                                                        : 0
-                                                    : 0,
+                                            paceSeconds: livePaceSeconds(
+                                                navigator.myBoat.value?.speed),
                                             distanceMeters: navigator
                                                 .totalDistance.value
                                                 .round(),
