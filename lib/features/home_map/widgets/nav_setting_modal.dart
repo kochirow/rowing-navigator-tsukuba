@@ -31,7 +31,7 @@ class NavSettingModal extends HookConsumerWidget {
   final Future<void> Function()? onPressTestAudio;
 
   /// アプリ内の警告音量。[onWarningAudioVolumeChanged] と一緒に渡したときだけ、
-  /// 開始方法やスクロール位置に関係なく音量を表示する。
+  /// 音声確認の直前に音量調節を表示する。
   final WarningAudioVolume? warningAudioVolume;
   final Future<void> Function(double volume)? onWarningAudioVolumeChanged;
 
@@ -262,30 +262,6 @@ class NavSettingModal extends HookConsumerWidget {
                 ),
               ),
             ),
-            if (warningAudioVolume != null &&
-                onWarningAudioVolumeChanged != null)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      ValueListenableBuilder<double>(
-                        valueListenable: warningAudioVolume!,
-                        builder: (_, value, __) => Text(
-                          value == 0 ? '消音中・警告音は鳴りません' : '警告音の音量（アプリ内）',
-                          style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              color: value == 0
-                                  ? context.colors.warning
-                                  : context.colors.textPrimary),
-                        ),
-                      ),
-                      WarningAudioVolumeControl(
-                          volume: warningAudioVolume!,
-                          onChanged: onWarningAudioVolumeChanged!),
-                      const Divider(height: 8),
-                    ]),
-              ),
             Flexible(
               child: SingleChildScrollView(
                 // シートは画面の8割で頭打ちにしてあるため、キーボードが出ると
@@ -456,6 +432,33 @@ class NavSettingModal extends HookConsumerWidget {
                       ),
                     ),
                     const SizedBox(height: 20),
+                    if (warningAudioVolume != null &&
+                        onWarningAudioVolumeChanged != null) ...[
+                      ValueListenableBuilder<double>(
+                        valueListenable: warningAudioVolume!,
+                        builder: (_, value, __) => Text(
+                          value == 0 ? '消音中・警告音は鳴りません' : 'このアプリの警告音量',
+                          style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: value == 0
+                                  ? context.colors.warning
+                                  : context.colors.textPrimary),
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '警告音の大きさ ＝ スマホ本体の音量 × 下の設定\n'
+                        'トランシーバーの声が聞き取りにくいときは、ここで警告音だけを下げてください。',
+                        style: TextStyle(
+                            fontSize: 13,
+                            height: 1.45,
+                            color: context.colors.textSecondary),
+                      ),
+                      WarningAudioVolumeControl(
+                          volume: warningAudioVolume!,
+                          onChanged: onWarningAudioVolumeChanged!),
+                      const SizedBox(height: 8),
+                    ],
                     if (onPressTestAudio != null) ...[
                       SizedBox(
                         width: double.infinity,
