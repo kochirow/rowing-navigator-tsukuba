@@ -80,6 +80,21 @@
 5. 作業ブランチへ自律的に push し、変更がアプリ・Rules・データ・CIに及ぶ場合は PR を
    作成する。PR本文には目的、検証結果、未検証の外部ゲートを分けて書く。
 
+## main へのマージ後は必ず本体フォルダを同期する
+
+**毎回、完了報告の前に、Xcode と Android のビルド元である本体フォルダを最新の `origin/main` に同期する。**
+別の worktree からマージした場合や文書だけの変更も対象。作業ブランチの更新だけで完了にしない。
+
+1. 本体は `$HOME/dev/sakuragawa/rowing-navigator-tsukuba`。別の場所で作業中でも
+   `git worktree list` で本体を確認し、以下の操作は本体で行う。
+2. `git status --short --branch` で現在のブランチが `main` であることとローカル変更を確認する。
+   `git fetch origin main` の後、`git merge --ff-only origin/main` で更新する。
+3. `git rev-parse HEAD origin/main` の2行が一致し、今回のマージコミットが
+   `git merge-base --is-ancestor <マージSHA> HEAD` で確認できたら、同期済みの本体の SHA を報告する。
+4. 別ブランチでの作業、変更の競合、履歴の分岐などで安全に同期できない場合は、
+   強制切替・reset・無断の stash や削除を行わず、同期未完了の理由と本体・リモートの SHA を報告する。
+   同期のためにアプリのビルドや配布は行わない。
+
 ## 失敗・待機・確認の扱い
 
 - 自分の変更に起因するテスト・解析・CIの失敗は、依頼範囲で修正し、影響する検証を再実行する。修正可能な失敗だけを理由に利用者待ちにしない。
