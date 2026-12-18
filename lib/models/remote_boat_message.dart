@@ -1,4 +1,5 @@
 import '../config/protocol_config.dart';
+import '../config/stroke_rate_config.dart';
 import '../config/display_name_config.dart';
 import 'presentation_state_protocol.dart';
 
@@ -49,6 +50,16 @@ class RemoteBoatMessage {
   final double course;
   final double? courseAccuracy;
   final double speed;
+
+  /// 監視表示だけに使う。任意値の異常で位置を棄却しない。
+  final int? spm;
+  static int? displayRate(Object? value) => value is num &&
+          value.isFinite &&
+          value >= spmMinimumRate &&
+          value <= spmMaximumRate
+      ? value.round()
+      : null;
+
   final double? speedAccuracy;
   final int? battery;
   final String? boatType;
@@ -83,6 +94,7 @@ class RemoteBoatMessage {
     required this.course,
     required this.courseAccuracy,
     required this.speed,
+    this.spm,
     required this.speedAccuracy,
     required this.battery,
     required this.boatType,
@@ -340,6 +352,7 @@ class RemoteBoatMessage {
         course: course,
         courseAccuracy: courseAccuracy,
         speed: speed,
+        spm: displayRate(json['spm']),
         speedAccuracy: speedAccuracy,
         battery: battery,
         boatType: boatType,
@@ -371,6 +384,7 @@ class RemoteBoatMessage {
         'course': course,
         'courseAccuracy': courseAccuracy,
         'speed': speed,
+        if (spm != null) 'spm': spm,
         'speedAccuracy': speedAccuracy,
         'battery': battery,
         'boatType': boatType,

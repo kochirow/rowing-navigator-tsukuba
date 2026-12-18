@@ -3650,6 +3650,7 @@ UseNavigator useNavigator() {
         lng: latestMyBoat.lng,
         heading: latestMyBoat.heading,
         speed: latestMyBoat.speed,
+        spm: strokeRate.spm.value,
         timestamp: latestMyBoat.timestamp,
         battery: batteryLevel,
         accuracy: latestMyBoat.accuracy, // 受信側の不確実性マージン計算用

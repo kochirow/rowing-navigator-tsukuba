@@ -23,6 +23,7 @@ class Message {
   double _lng;
   double _heading;
   double _speed;
+  final int? spm;
   DateTime _timestamp;
   int? _battery; // 電池残量 [%](取得できない場合はnull)
   double? _accuracy; // GPS推定誤差半径 [m](取得できない場合はnull)
@@ -41,6 +42,7 @@ class Message {
     required double lng,
     required double heading,
     required double speed,
+    num? spm,
     required DateTime timestamp,
     int protocolVersion = currentProtocolVersion,
     String appVersion = currentAppVersion,
@@ -69,6 +71,7 @@ class Message {
         _lng = lng,
         _heading = heading,
         _speed = speed,
+        spm = RemoteBoatMessage.displayRate(spm),
         _timestamp = timestamp,
         _battery = battery,
         _accuracy = accuracy,
@@ -312,6 +315,7 @@ class Message {
       'y': _lng,
       'c': ((_heading % 360) + 360) % 360,
       'v': _speed,
+      if (spm != null) 'r': spm,
       if (_accuracy != null) 'z': _accuracy,
       if (_battery != null) 'b': _battery,
       if (_courseAccuracy != null) 'j': _courseAccuracy,
@@ -360,6 +364,7 @@ class Message {
       'lng': compact['y'],
       'course': compact['c'],
       'speed': compact['v'],
+      if (compact['r'] != null) 'spm': compact['r'],
       'accuracy': compact['z'],
       if (compact['b'] != null) 'battery': compact['b'],
       if (compact['j'] != null) 'courseAccuracy': compact['j'],
@@ -382,6 +387,7 @@ class Message {
 
   factory Message.fromRtdbJson(Map<String, dynamic> json) {
     return Message(
+      spm: json['spm'] is num ? json['spm'] as num : null,
       boatId: json['boatId'] as String,
       displayName: json['displayName'] as String? ?? fallbackDisplayName,
       protocolVersion:
