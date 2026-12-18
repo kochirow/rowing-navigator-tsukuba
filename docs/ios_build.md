@@ -63,13 +63,19 @@
   無効にしていた(いつの版で直ったかは確認していない)。
 - **iOS の配布ビルドは本体フォルダで作る。** 以前は英数字パスの複製(`~/dev/rowing-navigator`)を
   勧めていたが、2026-10-24 に廃止した。
-  - Android 用の複製(`~/dev/rowing-navigator-android`)とは別になっていて、手順を1つにする利点が無かった。
+  - 当時あった Android 用の複製(`~/dev/rowing-navigator-android`)とも別になっていて、手順を1つにする利点が無かった。
   - 本体フォルダは main に保ち、エージェントの作業は worktree で行うので、作業途中の変更は混ざりにくい。
     Archive の前に `git status` で、追跡済みファイルに変更が無いことだけ確かめる。
   - 複製は 5GB を使い、最新に合わせる手間が増える。ビルド番号の取り違えは複製でも起きる(6章)。
 - 日本語パスの問題が再発したら(Flutter・FlutterFire の更新で起こりうる)、そのとき英数字パスへ
   `git clone` して `ios/Flutter/Secrets.xcconfig` をコピーすればよい。
-- Android の `flutter build apk` は日本語パスで失敗する(`app.dill` のコピー)ので、Android だけは複製で作る。
+  **複製には必ず `Secrets.xcconfig` を置く。** 無いと Google Maps のキーが空になり、iOS アプリは
+  起動直後に `AppDelegate` の `preconditionFailure` で止まる(2026-12-18 に複製でビルドして実際に起きた)。
+- Android の `flutter build apk` は日本語パスで失敗する(`app.dill` のコピー、2026-10-20 確認)。
+  そのため Android は英数字パスの複製(`~/dev/rowing-navigator-android`)で作っていた。
+  本体が英数字パス(`~/dev/sakuragawa/rowing-navigator-tsukuba`)へ移ったので、2026-12-18 に本体で
+  `zsh tool/flutter_with_provenance.sh build apk --release` が通り、配布用の鍵で署名されることを確かめて複製を廃止した。
+  **Android も本体フォルダで作る。** 本体を日本語を含むパスへ戻すと、Android のビルドがまた失敗する。
 - `flutter analyze` は日本語パスでは引き続きクラッシュする(Dart analysis server の LSP の問題。
   SwiftPM とは無関係)。本体では `dart analyze lib test tool` を使う。
 
