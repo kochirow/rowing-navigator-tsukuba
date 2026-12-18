@@ -315,7 +315,11 @@ const dur = s => { if (s == null || !isFinite(s)) return '--'; s = Math.round(s)
 const durJ = s => { const m = Math.round(s / 60); return m >= 60 ? `${Math.floor(m / 60)}時間${m % 60 ? m % 60 + '分' : ''}` : `${m}分`; };
 const km = m => (m / 1000).toFixed(m >= 10000 ? 1 : 2);
 const fDist = m => m >= 1000 ? `${(m / 1000).toFixed(2)} km` : `${Math.round(m)} m`;
-const pace = v => v > 0.5 ? dur(500 / v) : '--';
+// 航行計器と同じ秒未満切り捨て。停止・欠測時に巨大な値を出さない。
+const pace = v => {
+  const seconds = Number.isFinite(v) && v > 0 ? Math.floor(500 / v) : 0;
+  return seconds > 0 && seconds <= 600 ? dur(seconds) : '--:--';
+};
 const WD = ['日', '月', '火', '水', '木', '金', '土'];
 const dateJ = d => { const [y, m, dd] = d.split('-').map(Number); const w = new Date(Date.UTC(y, m - 1, dd)).getUTCDay(); return { y, md: `${m}月${dd}日`, wd: WD[w], m }; };
 const BOAT = { r_1x: '1x', r_2x: '2x', r_2m: '2-', r_2p: '2+', r_4x: '4x', r_4m: '4-', r_4p: '4+', r_8p: '8+' };
@@ -706,7 +710,7 @@ function evSub(e) {
   const s = [e.place];
   if (e.type === 'boat') { if (e.rel) s.push(e.rel); s.push(e.appAlert ? 'アプリの警告あり' : 'アプリの警告なし'); }
   if (e.type === 'obs' || e.type === 'shore') { if (isFinite(e.dist)) s.push(e.dist <= 0.5 ? '航跡が区域に入っている' : `区域まで ${e.dist.toFixed(1)}m`); }
-  if (e.type === 'dec') s.push(`${e.from.toFixed(1)}m/s → 止まるまで ${e.sec.toFixed(0)}秒`);
+  if (e.type === 'dec') s.push(`${pace(e.from)} /500m → 止まるまで ${e.sec.toFixed(0)}秒`);
   return s.join(' ・ ');
 }
 const LABEL_J = { collision: '衝突', nearmiss: 'ニアミス', ok: '問題なし' };
@@ -1024,7 +1028,7 @@ function stripView(D, host, onHover, onPick, onScale) {
     if (!h.row || h.k == null) { tip.style.display = 'none'; onHover(null); return; }
     const b = h.row.b, P = b.an.P, v = vAvg(b.an)[h.k];
     tip.style.display = 'block'; tip.style.left = Math.min(h.x + 10, W - 170) + 'px'; tip.style.top = (h.row.y - 26) + 'px';
-    tip.innerHTML = `<b style="color:${b.color}">${b.name}</b> ${clock(P[h.k].t)}　${v >= MOVE ? dur(500 / v) + ' /500m' : '止まっている'}`;
+    tip.innerHTML = `<b style="color:${b.color}">${b.name}</b> ${clock(P[h.k].t)}　${v >= MOVE ? pace(v) + ' /500m' : '止まっている'}`;
     onHover(P[h.k], b);
   };
   crow.onmouseleave = () => { cross.style.display = 'none'; tip.style.display = 'none'; onHover(null); };
@@ -1157,7 +1161,7 @@ function safetyTab(D, layer) {
   $('tabBody').innerHTML = `<div class="filters">${Object.entries(EV_STYLE).map(([k, s]) => `<button class="fchip ${f[k] ? 'on' : ''}" data-f="${k}" style="--c:var(${s.c})"><i></i>${s.n} ${counts(k)}</button>`).join('')}</div>
     <div id="evList"></div>
     <div class="addrow"><button class="pill" id="addPin">＋ 警告が出ていない場所を追加</button></div>
-    <div class="card"><div class="note" style="margin:0">艇同士：航跡から計算して 10m 未満まで近づいた場面と、アプリが他艇の警告を出した場面。<br>障害物：アプリが橋脚・杭・流木・中州の警告を出し、航跡がその区域から 3m 以内まで近づいた場面。<br>急な減速：2m/s 以上から5秒以内にほぼ止まった場面（衝突の手がかり）。<br>岸：数が多いので、最初は隠しています。<br>出艇直後・帰艇前後（桟橋エリア・港の中と、発着した場所から200m以内の最初と最後の15分）の出来事は数えていません。</div></div>`;
+    <div class="card"><div class="note" style="margin:0">艇同士：航跡から計算して 10m 未満まで近づいた場面と、アプリが他艇の警告を出した場面。<br>障害物：アプリが橋脚・杭・流木・中州の警告を出し、航跡がその区域から 3m 以内まで近づいた場面。<br>急な減速：500mを4分10秒以内で進むペースから5秒以内にほぼ止まった場面（衝突の手がかり）。<br>岸：数が多いので、最初は隠しています。<br>出艇直後・帰艇前後（桟橋エリア・港の中と、発着した場所から200m以内の最初と最後の15分）の出来事は数えていません。</div></div>`;
   app.querySelectorAll('.fchip').forEach(c => c.onclick = () => { f[c.dataset.f] = !f[c.dataset.f]; c.classList.toggle('on'); store.set('filter', f); draw(); });
   $('addPin').onclick = () => toast('地図を長押しした場所と、再生中の時刻でピンを足します（本番）');
   draw();
@@ -1305,7 +1309,7 @@ function viewBoat(date, id) {
       ov = `<div class="ovh num"><div><div class="eyebrow">ワーク時間</div><b>${dur(o.rowing)}</b></div><div style="text-align:right"><div class="eyebrow">練習時間</div><b style="color:var(--sub)">${dur(o.practice)}</b></div></div>
         <div class="ovbar">${parts.map(p => p[1] > 0 ? `<span style="width:${p[1] / tot * 100}%;background:var(${p[2]})"></span>` : '').join('')}</div>
         <div style="margin-top:6px">${parts.map((p, k) => `<div class="ovr num ${k === sepAt ? 'sep' : ''}"><i style="background:var(${p[2]})"></i><span>${p[0]}</span><span>${dur(p[1])}</span><span class="pc">${Math.round(p[1] / tot * 100)}%</span></div>`).join('')}</div>
-        <div class="note" style="margin-top:4px">ワーク時間 = 各セットの本・区間の合計（練習の強度で漕いだ時間）。練習時間 = 艇が動いていた時間の合計（徐行を含む）。徐行 = 分速125m（500m 4:00）より遅く動いていた時間。内訳は水の上にいた ${dur(o.water)}（${clock(an.water.a)}〜${clock(an.water.b)}）だけで数え、出艇前・帰艇後の陸上 ${dur(o.land)} は入れていません。記録の長さ ${dur(o.record)}。</div>`;
+        <div class="note" style="margin-top:4px">ワーク時間 = 各セットの本・区間の合計（練習の強度で漕いだ時間）。練習時間 = 艇が動いていた時間の合計（徐行を含む）。徐行 = 4:00 /500mより遅く動いていた時間。内訳は水の上にいた ${dur(o.water)}（${clock(an.water.a)}〜${clock(an.water.b)}）だけで数え、出艇前・帰艇後の陸上 ${dur(o.land)} は入れていません。記録の長さ ${dur(o.record)}。</div>`;
     }
     $('selcard').innerHTML = `${kind ? `<div class="eyebrow">${kind}</div>` : ''}<div class="selname num" style="margin-top:${kind ? 3 : 0}px">${name}${tag}</div><div class="selrange num">${range}</div>
       <div class="btnrow">${isAll() ? '' : '<button class="pill" id="zoomIn">🔍 時間軸を拡大</button>'}<button class="pill acc" id="share">↑ 結果を共有</button></div>
@@ -1407,6 +1411,8 @@ function viewEvent(date, id) {
   const saved = NOTES[e.id] || {};
   const me = store.get('me') || '';
   const T0 = e.t - 60, T1 = e.t + 30;
+  const showDistance = e.type === 'boat' && e.boats.length > 1;
+  const seriesLabel = v => showDistance ? v.toFixed(0) + 'm' : pace(v);
   app.innerHTML = `<div class="split">
   <div class="pm">
     <div class="hero"><div class="map" id="map"></div>
@@ -1416,7 +1422,7 @@ function viewEvent(date, id) {
     <div class="tlw"><svg class="tl" id="tl"></svg></div><div class="grab" aria-label="地図の大きさを変える"><i></i></div>
   </div>
   <div class="ps">
-    <div class="card"><div class="eyebrow">${e.type === 'boat' && e.boats.length > 1 ? '2艇の距離' : '速さ'}</div><svg class="chart small" id="chart"></svg></div>
+    <div class="card"><div class="eyebrow">${showDistance ? '2艇の距離' : 'ペース（/500m）'}</div><svg class="chart small" id="chart"></svg></div>
     <div class="card"><div class="eyebrow">この出来事の判定</div>
       <div class="judge">${Object.entries(LABEL_J).map(([k, v]) => `<button data-v="${k}" class="${saved.v === k ? 'on' : ''}">${v}</button>`).join('')}</div>
       <input class="txt" id="me" placeholder="名前（判定と一緒に残ります）" value="${esc(me)}">
@@ -1442,7 +1448,7 @@ function viewEvent(date, id) {
   let now = e.t - 20, playing = false, last = 0, rate = 2;
   const series = [];
   for (let t = T0; t <= T1; t++) {
-    if (e.type === 'boat' && boats.length > 1) { const p = posAt(boats[0].an.P, t), q = posAt(boats[1].an.P, t); series.push({ t, y: p && q ? hav(p.lat, p.lng, q.lat, q.lng) : null }); }
+    if (showDistance) { const p = posAt(boats[0].an.P, t), q = posAt(boats[1].an.P, t); series.push({ t, y: p && q ? hav(p.lat, p.lng, q.lat, q.lng) : null }); }
     else { const p = posAt(boats[0].an.P, t); series.push({ t, y: p ? p.vr : null }); }
   }
   const tl = $('tl'), sv = $('chart');
@@ -1459,11 +1465,11 @@ function viewEvent(date, id) {
     const hi = Math.max(...ys) * 1.1 || 1, x = t => pl + (t - T0) / (T1 - T0) * (W - pl - pr), y = v => H - pb - v / hi * (H - pt - pb);
     let p = '', on = false; for (const s of series) { if (s.y == null) { on = false; continue; } p += (on ? 'L' : 'M') + x(s.t).toFixed(1) + ' ' + y(s.y).toFixed(1); on = true; }
     let g = '';
-    for (let i = 0; i <= 3; i++) { const v = hi * i / 3; g += `<line x1="${pl}" x2="${W - pr}" y1="${y(v)}" y2="${y(v)}" stroke="${css('--line')}"/><text x="${pl - 4}" y="${y(v) + 3}" text-anchor="end" font-size="10" fill="${css('--mute')}" font-family="Inter">${v.toFixed(e.type === 'boat' ? 0 : 1)}${e.type === 'boat' ? 'm' : ''}</text>`; }
-    if (e.type === 'boat' && hi > 10) g += `<line x1="${pl}" x2="${W - pr}" y1="${y(10)}" y2="${y(10)}" stroke="${css('--hot')}" stroke-dasharray="4 4" opacity=".7"/><text x="${W - pr}" y="${y(10) - 3}" text-anchor="end" font-size="10" fill="${css('--hot')}">10m</text>`;
+    for (let i = 0; i <= 3; i++) { const v = hi * i / 3; g += `<line x1="${pl}" x2="${W - pr}" y1="${y(v)}" y2="${y(v)}" stroke="${css('--line')}"/><text x="${pl - 4}" y="${y(v) + 3}" text-anchor="end" font-size="10" fill="${css('--mute')}" font-family="Inter">${seriesLabel(v)}</text>`; }
+    if (showDistance && hi > 10) g += `<line x1="${pl}" x2="${W - pr}" y1="${y(10)}" y2="${y(10)}" stroke="${css('--hot')}" stroke-dasharray="4 4" opacity=".7"/><text x="${W - pr}" y="${y(10) - 3}" text-anchor="end" font-size="10" fill="${css('--hot')}">10m</text>`;
     const cur = series.find(s => s.t >= now);
     g += `<line x1="${x(now)}" x2="${x(now)}" y1="${pt}" y2="${H - pb}" stroke="${css('--hot')}" stroke-width="2"/>`;
-    if (cur && cur.y != null) g += `<circle cx="${x(now)}" cy="${y(cur.y)}" r="4" fill="${css('--tx')}"/><text x="${x(now) + 6}" y="${y(cur.y) - 6}" font-size="11" font-weight="800" fill="${css('--tx')}" font-family="Inter">${cur.y.toFixed(e.type === 'boat' ? 0 : 1)}${e.type === 'boat' ? 'm' : 'm/s'}</text>`;
+    if (cur && cur.y != null) g += `<circle cx="${x(now)}" cy="${y(cur.y)}" r="4" fill="${css('--tx')}"/><text x="${x(now) + (x(now) > W - 48 ? -6 : 6)}" text-anchor="${x(now) > W - 48 ? 'end' : 'start'}" y="${Math.max(12, y(cur.y) - 6)}" font-size="11" font-weight="800" fill="${css('--tx')}" font-family="Inter">${seriesLabel(cur.y)}</text>`;
     sv.setAttribute('viewBox', `0 0 ${W} ${H}`); sv.innerHTML = g + `<path d="${p}" fill="none" stroke="${css(st.c)}" stroke-width="2"/>`;
   };
   const upd = () => {
