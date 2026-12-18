@@ -111,8 +111,8 @@ flutter run
 > **配布ビルドには必ず Git SHA を入れる。** 実機ログの `gitCommitSha` が
 > `unknown` だと、どのコードの挙動か確定できない(2026-09-26 に実際に起きた)。
 > - Android: `zsh tool/flutter_with_provenance.sh build apk --release`(appbundle も同様)。
->   **Android だけは英数字パスの複製で作る**(日本語パスでは `app.dill` のコピーで失敗する。
->   [docs/ios_build.md](docs/ios_build.md) 4章)。
+>   **Android も本体フォルダで作る**(本体は英数字パスにある。日本語パスでは `app.dill` のコピーで失敗する。
+>   旧複製は 2026-12-18 に廃止。[docs/ios_build.md](docs/ios_build.md) 4章)。
 >   `flutter build` を直接呼ぶと release は Gradle が止める。
 > - iOS: Xcode の Archive でもよい。Runner の Run Script が
 >   `tool/xcode_provenance_env.sh` で SHA を自動で足す。
