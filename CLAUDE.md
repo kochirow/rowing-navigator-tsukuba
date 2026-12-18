@@ -2,6 +2,21 @@
 
 このファイルは、Claude(および他のAIアシスタント)がこのリポジトリで作業する際のガイドです。
 
+## main へのマージ後は必ず本体フォルダを同期する
+
+**毎回、完了報告の前に、Xcode と Android のビルド元である本体フォルダを最新の `origin/main` に同期する。**
+別の worktree からマージした場合や文書だけの変更も対象。作業ブランチの更新だけで完了にしない。
+
+1. 本体は `$HOME/dev/sakuragawa/rowing-navigator-tsukuba`。別の場所で作業中でも
+   `git worktree list` で本体を確認し、以下の操作は本体で行う。
+2. `git status --short --branch` で現在のブランチが `main` であることとローカル変更を確認する。
+   `git fetch origin main` の後、`git merge --ff-only origin/main` で更新する。
+3. `git rev-parse HEAD origin/main` の2行が一致し、今回のマージコミットが
+   `git merge-base --is-ancestor <マージSHA> HEAD` で確認できたら、同期済みの本体の SHA を報告する。
+4. 別ブランチでの作業、変更の競合、履歴の分岐などで安全に同期できない場合は、
+   強制切替・reset・無断の stash や削除を行わず、同期未完了の理由と本体・リモートの SHA を報告する。
+   同期のためにアプリのビルドや配布は行わない。
+
 ## プロジェクト概要
 
 Rowing Navigator は、ローイング(ボート競技)の安全航行を支援する Flutter 製アプリ(iOS/Android)。
@@ -121,7 +136,7 @@ flutter run
 > Firebase iOS SDK は CocoaPods での配布を 12.19.0 で終えた)。Google Maps だけ
 > CocoaPods に残る混在構成。`LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8` を付けないと
 > `pod install` が固まる。Xcode では `ios/Runner.xcworkspace` を開く。
-> iOS の配布ビルドは**本体フォルダ(日本語パス)の main で作る**(2026-10-20 に通ることを確認。
+> iOS の配布ビルドは**本体フォルダの main で作る**(2026-10-20 に通ることを確認。
 > 2026-10-24 に iOS 用の複製を廃止)。Archive の前に `flutter build ios --config-only --release --no-codesign`
 > を一度実行し、ビルド番号を Xcode へ渡す。手順は [docs/ios_build.md](docs/ios_build.md)。
 >
