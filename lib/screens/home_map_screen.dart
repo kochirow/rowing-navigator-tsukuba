@@ -203,6 +203,11 @@ class HomeMapScreen extends HookConsumerWidget {
       channelLaneResolver: navigator.channelLaneResolver.value,
     );
     final coachWatch = observerSession.coachWatch;
+    final watchedAt = DateTime.now();
+    final watchedBoats = coachWatchEnabled
+        ? liveCoachStatuses(coachWatch.boatStatuses.value,
+            navigator.otherBoats.value, watchedAt)
+        : const <BoatStatus>[];
     final observerWarnings = observerSession.warnings;
     final practiceLogRecording = observerSession.recording;
     // State
@@ -354,7 +359,7 @@ class HomeMapScreen extends HookConsumerWidget {
     /// 監視者は陸上にいて端末を操作できるため、確認ダイアログは挟まない
     /// (誤操作しても自分でもう一度動かせる)。
     Future<void> fitAllWatchedBoats() async {
-      final points = coachWatch.boatStatuses.value
+      final points = watchedBoats
           .map((status) => LatLng(status.boat.lat, status.boat.lng))
           .toList();
       if (points.isEmpty) return;
@@ -373,8 +378,8 @@ class HomeMapScreen extends HookConsumerWidget {
     /// 倍率は `max(現在の倍率, watchFocusMinimumZoomLevel)`。引きすぎている
     /// ときだけ寄せ、すでに寄っているなら引き戻さない。
     Future<void> focusOnWatchedBoat(String boatId) async {
-      final matches = coachWatch.boatStatuses.value
-          .where((status) => status.boat.boatId == boatId);
+      final matches =
+          watchedBoats.where((status) => status.boat.boatId == boatId);
       if (matches.isEmpty) return;
       final boat = matches.first.boat;
       double zoomLevel;
@@ -1091,7 +1096,11 @@ class HomeMapScreen extends HookConsumerWidget {
                 "${boat.battery != null ? ' ・ 電池 ${boat.battery}%' : ''}",
             // 他艇は受信鮮度で既に絞られている。航行中だけ名称を隠すと、
             // 警告対象が誰かを確認できないため、表示対象はすべてラベルを出す。
-            nameLabel: boat.label, // 「4+ 後藤」
+            nameLabel: boat.label,
+            metricsLabel: coachWatchEnabled
+                ? coachMetrics(boat,
+                    coachBoatUpdateAge(boat, watchedAt).inMilliseconds / 1000)
+                : null,
             // 監視モードだけ航跡と同じ識別色にする。航行中は色分けしない
             // (`BoatPalette.otherBoat` の説明を参照)。
             color: coachWatch.boatColors.value[boat.boatId],
@@ -1147,6 +1156,7 @@ class HomeMapScreen extends HookConsumerWidget {
     }, [
       navigator.myBoat.value,
       navigator.otherBoats.value,
+      coachWatchEnabled,
       coachWatch.boatStatuses.value, // 観察者モードでも定期的に再描画する
       coachWatch.boatColors.value, // 識別色が決まったら艇印を描き直す
       observerWarnings.active.value, // 漕手に鳴った警告の札
@@ -1629,8 +1639,7 @@ class HomeMapScreen extends HookConsumerWidget {
                                           child: SizedBox(
                                             width: double.infinity,
                                             child: BoatListPanel(
-                                              statuses:
-                                                  coachWatch.boatStatuses.value,
+                                              statuses: watchedBoats,
                                               boatColors:
                                                   coachWatch.boatColors.value,
                                               observerWarnings:
@@ -1750,10 +1759,7 @@ class HomeMapScreen extends HookConsumerWidget {
                                                 // 0隻のときは押せる見た目にしない。
                                                 // 押しても何も起きない操作を
                                                 // 有効に見せない。
-                                                onPressed: coachWatch
-                                                        .boatStatuses
-                                                        .value
-                                                        .isEmpty
+                                                onPressed: watchedBoats.isEmpty
                                                     ? null
                                                     : fitAllWatchedBoats,
                                               ),

@@ -9,7 +9,8 @@ import 'package:rowing_navigator/theme/app_theme.dart';
 import 'package:rowing_navigator/types/boat_type.dart';
 
 void main() {
-  Boat makeBoat({String boatId = 'boat-1234', String displayName = '後藤'}) =>
+  Boat makeBoat(
+          {int? spm, String boatId = 'boat-1234', String displayName = '後藤'}) =>
       Boat(
         boatId: boatId,
         displayName: displayName,
@@ -18,6 +19,7 @@ void main() {
         lng: 140.0,
         heading: 180,
         speed: 2.5,
+        spm: spm,
         timestamp: DateTime.utc(2026, 7, 20),
         battery: 80,
       );
@@ -52,6 +54,41 @@ void main() {
     if (decorations.isEmpty) return null;
     return (decorations.first.border! as Border).top.color;
   }
+
+  testWidgets('地図と一覧は次のスキャン前にも同じ艇速とレートを使い、古い値を隠す', (tester) async {
+    final boat = makeBoat(spm: 28);
+    final live = liveCoachStatuses(
+        [BoatStatus(boat: makeBoat(), ageSec: 5)], [boat], boat.timestamp);
+    expect(
+        coachMetrics(live.single.boat, live.single.ageSec), '2.5 m/s  28 spm');
+    await pumpPanel(tester, live);
+    expect(find.text('2.5 m/s  28 spm'), findsOneWidget);
+    await pumpPanel(tester, [BoatStatus(boat: boat, ageSec: 13)]);
+    expect(find.text('— m/s  — spm'), findsOneWidget);
+    await pumpPanel(tester, [BoatStatus(boat: makeBoat(), ageSec: 1)]);
+    expect(find.text('2.5 m/s  — spm'), findsOneWidget);
+  });
+  testWidgets('狭い画面でも長い艇名と数値、電池、グラフ操作を残す', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(MaterialApp(
+        theme: buildAppTheme(),
+        home: Scaffold(
+            body: BoatListPanel(
+          statuses: [
+            BoatStatus(
+                boat: makeBoat(spm: 31, displayName: '非常に長い艇名の表示テスト'),
+                ageSec: 2)
+          ],
+          onShowStrokeTrace: (_, __) {},
+        ))));
+    expect(tester.takeException(), isNull);
+    expect(find.text('2.5 m/s  31 spm'), findsOneWidget);
+    expect(find.text('80%'), findsOneWidget);
+    expect(find.byIcon(Icons.show_chart), findsOneWidget);
+  });
 
   testWidgets('監視一覧は艇種と名前を並べて表示する', (tester) async {
     final four = Boat(

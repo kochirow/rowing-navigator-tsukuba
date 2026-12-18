@@ -8,7 +8,7 @@ import '../../../services/observer_background_alert_policy.dart';
 import '../../../widgets/app_state_views.dart';
 
 /// コーチ(観察者)モードで表示する艇一覧パネル。
-/// 各艇の艇種・速度・電池残量・最終更新・異常を一覧できる。
+/// 各艇の艇種・艇速・レート・電池残量・最終更新・異常を一覧できる。
 ///
 /// 強調度は**異常の重さに合わせる**。
 /// - 長時間停止(沈の疑い) → 行ごと赤系で強調し、岸から一目で気づける
@@ -176,15 +176,63 @@ class BoatListPanel extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  boat.label,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                    color: colors.textPrimary,
-                  ),
-                  overflow: TextOverflow.ellipsis,
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 12,
+                  runSpacing: 2,
+                  children: [
+                    Text(
+                      boat.label,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
+                        color: colors.textPrimary,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    Text(coachMetrics(boat, status.ageSec),
+                        style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                            color: colors.textPrimary)),
+                  ],
                 ),
+                const SizedBox(height: 2),
+                Wrap(
+                    spacing: 12,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (boat.battery != null)
+                        Row(mainAxisSize: MainAxisSize.min, children: [
+                          Icon(
+                            lowBattery
+                                ? Icons.battery_alert
+                                : Icons.battery_full,
+                            size: 16,
+                            color: lowBattery
+                                ? colors.danger
+                                : colors.textSecondary,
+                          ),
+                          Text(
+                            '${boat.battery}%',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: lowBattery
+                                  ? FontWeight.bold
+                                  : FontWeight.normal,
+                              color: lowBattery
+                                  ? colors.danger
+                                  : colors.textPrimary,
+                            ),
+                          ),
+                        ]),
+                      Text(
+                        '${status.ageSec.round()}秒前',
+                        style: TextStyle(
+                            fontSize: 12, color: colors.textSecondary),
+                      ),
+                    ]),
                 // IDは人には読めないので、同じ札の艇が並んで見分けが
                 // 要るときだけ出す(同名は許している)。
                 if (showId)
@@ -234,31 +282,6 @@ class BoatListPanel extends StatelessWidget {
                   ),
               ],
             ),
-          ),
-          Text(
-            '${boat.speed.toStringAsFixed(1)} m/s',
-            style: TextStyle(fontSize: 13, color: colors.textPrimary),
-          ),
-          const SizedBox(width: 10),
-          if (boat.battery != null) ...[
-            Icon(
-              lowBattery ? Icons.battery_alert : Icons.battery_full,
-              size: 16,
-              color: lowBattery ? colors.danger : colors.textSecondary,
-            ),
-            Text(
-              '${boat.battery}%',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: lowBattery ? FontWeight.bold : FontWeight.normal,
-                color: lowBattery ? colors.danger : colors.textPrimary,
-              ),
-            ),
-            const SizedBox(width: 10),
-          ],
-          Text(
-            '${status.ageSec.round()}秒前',
-            style: TextStyle(fontSize: 12, color: colors.textSecondary),
           ),
           if (onShowStrokeTrace != null)
             IconButton(

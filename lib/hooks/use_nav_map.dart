@@ -20,7 +20,7 @@ UseNavMap useNavMap() {
   final polylines = useState<Set<Polyline>>({});
   final polygons = useState<Set<Polygon>>({});
   final isReady = useState(false);
-  final nameLabelIcons = useRef(<String, BitmapDescriptor>{});
+  final nameLabelIcons = useRef(<(String, String?, bool), BitmapDescriptor>{});
   final boatIcons = useRef(<String, Future<BitmapDescriptor>>{});
   final cameraUpdateGate = useMemoized(MapCameraUpdateGate.new);
   final markerRenderGate = useMemoized(LatestMapRenderGate.new);
@@ -198,16 +198,20 @@ UseNavMap useNavMap() {
     double lng,
     String displayName, {
     String? warningLabel,
+    String? metricsLabel,
   }) async {
     // 監視端末で漕手に警告の音が鳴っている艇は、種類を添えた赤い札にする。
     final label =
         warningLabel == null ? displayName : '$warningLabel｜$displayName';
-    final icon = nameLabelIcons
-            .value[warningLabel == null ? label : 'warning:$label'] ??=
-        await getNameLabelBitmapDescriptor(
+    // 艇速とレートの全組み合わせを航行終了まで保持しない。
+    final cache = nameLabelIcons.value;
+    final key = (label, metricsLabel, warningLabel != null);
+    final icon = cache[key] ??= await getNameLabelBitmapDescriptor(
       label,
+      metrics: metricsLabel,
       warning: warningLabel != null,
     );
+    if (cache.length > 64) cache.remove(cache.keys.first);
     return Marker(
       markerId: MarkerId('${markerId}_name'),
       position: LatLng(lat, lng),
@@ -281,6 +285,7 @@ UseNavMap useNavMap() {
               spec.lng,
               nameLabel,
               warningLabel: spec.warningLabel,
+              metricsLabel: spec.metricsLabel,
             ));
           }
           return MapEntry(
@@ -537,8 +542,11 @@ class BoatMarkerRenderSpec {
   final String title;
   final String snippet;
 
-  /// `null`の場合は名前ラベルを作らない。監視モードだけ指定する。
+  /// `null`の場合は名前ラベルを作らない。
   final String? nameLabel;
+
+  /// 監視モードだけで艇名の右側に添える艇速・レート。
+  final String? metricsLabel;
 
   /// 艇印の色。`null`なら [MarkerType] から決める(航行モード)。
   ///
@@ -562,6 +570,7 @@ class BoatMarkerRenderSpec {
     required this.title,
     required this.snippet,
     this.nameLabel,
+    this.metricsLabel,
     this.color,
     this.warningLabel,
   });
@@ -578,6 +587,7 @@ class BoatMarkerRenderSpec {
         title == other.title &&
         snippet == other.snippet &&
         nameLabel == other.nameLabel &&
+        metricsLabel == other.metricsLabel &&
         color == other.color &&
         warningLabel == other.warningLabel;
   }
@@ -593,6 +603,7 @@ class BoatMarkerRenderSpec {
         title,
         snippet,
         nameLabel,
+        metricsLabel,
         color,
         warningLabel,
       );
