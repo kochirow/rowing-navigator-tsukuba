@@ -12,6 +12,7 @@ class Boat {
   double _lng;
   double _heading;
   double _speed;
+  final int? spm; // 監視画面の表示専用
   DateTime _timestamp;
   int? _battery; // 電池残量 [%]
   double? _accuracy; // GPS推定誤差半径 [m](取得できない場合はnull)
@@ -52,6 +53,7 @@ class Boat {
     required double lng,
     required double heading,
     required double speed,
+    this.spm,
     required DateTime timestamp,
     int? battery,
     double? accuracy,
@@ -79,6 +81,7 @@ class Boat {
       lng: _lng,
       heading: _heading,
       speed: _speed,
+      spm: spm,
       timestamp: _timestamp,
       battery: _battery,
       accuracy: _accuracy,
@@ -97,6 +100,7 @@ class Boat {
       lng: message.lng,
       heading: message.heading,
       speed: message.speed,
+      spm: message.spm,
       timestamp: message.timestamp,
       battery: message.battery,
       accuracy: message.accuracy,
@@ -120,6 +124,7 @@ class Boat {
       lng: lng,
       heading: _heading,
       speed: _speed,
+      spm: spm,
       timestamp: timestamp ?? _timestamp,
       battery: _battery,
       accuracy: _accuracy,

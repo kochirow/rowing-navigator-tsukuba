@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rowing_navigator/models/message_model.dart';
+import 'package:rowing_navigator/models/boat_model.dart';
+import 'package:rowing_navigator/models/remote_boat_message.dart';
 import 'package:rowing_navigator/models/presentation_state_protocol.dart';
 import 'package:rowing_navigator/types/boat_type.dart';
 
@@ -69,6 +71,7 @@ void main() {
     final message = Message(
       boatId: 'anonymous-user-id',
       displayName: '後藤',
+      spm: 27.7,
       sessionId: 'h5k9xz4p-2',
       sequence: 123456,
       boatType: BoatType.r_4x,
@@ -93,6 +96,7 @@ void main() {
     expect(encodedBytes.length, lessThan(200));
     expect(compact, isNot(contains('displayName')));
     expect(compact, isNot(contains('boatType')));
+    expect(compact['r'], 28);
     expect(compact['w'], '2o');
     expect(compact['m'], 'd');
     expect(compact['a'], 1);
@@ -102,6 +106,21 @@ void main() {
       compact: compact,
       profile: message.toRtdbProfileJson(updatedAt: 1),
     );
+    for (final rate in [28, null, -1, 1000, 'bad', double.nan]) {
+      final payload = Message.expandCompactRtdbJson(
+          boatId: message.boatId,
+          compact: {...compact, 'r': rate}..removeWhere((k, v) => v == null),
+          profile: message.toRtdbProfileJson(updatedAt: 1));
+      final result =
+          RemoteBoatMessage.tryParse(payload, estimatedServerNow: observedAt);
+      expect(result.isValid, isTrue, reason: '${result.failure}');
+      final decoded = Message.fromRtdbJson(
+          Map<String, dynamic>.from(result.message!.toJson()));
+      final boat = Boat.fromMessage(decoded);
+      expect(boat.spm, rate == 28 ? 28 : null);
+      expect(boat.speed, 6.25);
+      expect(decoded.toCompactRtdbJson().containsKey('r'), rate == 28);
+    }
     expect(expanded['boatId'], message.boatId);
     expect(expanded['displayName'], '後藤');
     expect(expanded['boatType'], 'r_4x');

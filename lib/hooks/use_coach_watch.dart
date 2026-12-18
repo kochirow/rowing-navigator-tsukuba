@@ -68,6 +68,36 @@ class BoatAnomaly {
   }
 }
 
+/// 停止中の送信間隔（10秒）には少し余裕を持たせ、古い値を現在値として見せない。
+String coachMetrics(Boat boat, double ageSec) {
+  final fresh = ageSec <= 12;
+  final speed = fresh && boat.speed.isFinite && boat.speed >= 0
+      ? boat.speed.toStringAsFixed(1)
+      : '—';
+  final rate = fresh ? boat.spm : null;
+  return '$speed m/s  ${rate ?? '—'} spm';
+}
+
+/// 一覧も次の異常スキャンを待たず、地図と同じ受信値で更新する。
+List<BoatStatus> liveCoachStatuses(
+    List<BoatStatus> statuses, List<Boat> boats, DateTime now) {
+  final previous = {for (final s in statuses) s.boat.boatId: s};
+  final latest = {
+    for (final s in statuses) s.boat.boatId: s.boat,
+    for (final boat in boats) boat.boatId: boat,
+  };
+  return latest.values.map((boat) {
+    final status = previous[boat.boatId];
+    return BoatStatus(
+      boat: boat,
+      ageSec: coachBoatUpdateAge(boat, now).inMilliseconds / 1000,
+      anomaly:
+          status?.boat.sessionId == boat.sessionId ? status?.anomaly : null,
+    );
+  }).toList()
+    ..sort((a, b) => a.boat.boatId.compareTo(b.boat.boatId));
+}
+
 /// コーチ画面の艇ステータス(一覧パネル表示用)
 class BoatStatus {
   final Boat boat;

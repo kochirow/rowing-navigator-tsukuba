@@ -129,6 +129,7 @@ Future<BitmapDescriptor> getBitmapDescriptorFromAssetBytes(
 /// 音が鳴っている艇の札だけに使う(表示専用。不変条件12)。
 Future<BitmapDescriptor> getNameLabelBitmapDescriptor(
   String label, {
+  String? metrics,
   bool warning = false,
 }) async {
   final textPainter = TextPainter(
@@ -148,8 +149,25 @@ Future<BitmapDescriptor> getNameLabelBitmapDescriptor(
   const horizontalPadding = 18.0;
   const verticalPadding = 10.0;
   const bottomPadding = 58.0;
-  final width = (textPainter.width + horizontalPadding * 2).ceil();
-  final labelHeight = textPainter.height + verticalPadding * 2;
+  // 名前は従来の幅で省略し、値と単位は必ず別枠に収める。
+  final readings = metrics == null
+      ? null
+      : (TextPainter(
+          text: TextSpan(
+              text: metrics,
+              style: const TextStyle(
+                fontSize: 24,
+                fontWeight: FontWeight.w600,
+                color: Colors.white,
+                fontFeatures: [ui.FontFeature.tabularFigures()],
+              )),
+          textDirection: ui.TextDirection.ltr,
+          maxLines: 1,
+        )..layout());
+  final extra = readings == null ? 0.0 : readings.width + 32;
+  final width = (textPainter.width + horizontalPadding * 2 + extra).ceil();
+  final labelHeight = math.max(textPainter.height, readings?.height ?? 0.0) +
+      verticalPadding * 2;
   final height = (labelHeight + bottomPadding).ceil();
   final recorder = ui.PictureRecorder();
   final canvas = Canvas(recorder);
@@ -169,7 +187,21 @@ Future<BitmapDescriptor> getNameLabelBitmapDescriptor(
       ..style = PaintingStyle.stroke
       ..strokeWidth = warning ? 4 : 2,
   );
-  textPainter.paint(canvas, const Offset(horizontalPadding, verticalPadding));
+  textPainter.paint(canvas,
+      Offset(horizontalPadding, (labelHeight - textPainter.height) / 2));
+  if (readings != null) {
+    final divider = horizontalPadding + textPainter.width + 16;
+    canvas.drawLine(
+        Offset(divider, 12),
+        Offset(divider, labelHeight - 12),
+        Paint()
+          ..color = Colors.white54
+          ..strokeWidth = 2);
+    readings.paint(
+        canvas, Offset(divider + 16, (labelHeight - readings.height) / 2));
+    readings.dispose();
+  }
+  textPainter.dispose();
 
   final picture = recorder.endRecording();
   try {
