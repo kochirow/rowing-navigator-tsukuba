@@ -63,6 +63,36 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
+  testWidgets('ending during startup ignores a late promotion', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final delayed = Completer<Object?>();
+    final calls = <String>[];
+    binding.defaultBinaryMessenger.setMockMethodCallHandler(channel,
+        (call) async {
+      calls.add(call.method);
+      if (call.method == 'start') return delayed.future;
+      return null;
+    });
+    final lease = NavigationLease((_, __) {});
+    final pending = lease.begin('cancel', () => fail('unexpected reconnect'));
+    await tester.pump();
+    lease.end();
+    delayed.complete({
+      'foreground': true,
+      'held': true,
+      'permission': true,
+      'enabled': true
+    });
+    await tester.pump();
+    await pending;
+    await tester.pump(const Duration(seconds: 16));
+    expect(calls, ['begin', 'start', 'stop']);
+    expect(lease.canReconnect, isFalse);
+    expect(lease.independent, isFalse);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
   for (final timeout in [false, true]) {
     testWidgets(
         'T18 failed start (timeout=$timeout) selects plugin for this session',
@@ -71,6 +101,7 @@ void main() {
       binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       final delayed = Completer<Object?>();
       final calls = <String>[];
+      bool? pluginForeground = true;
       final events = <Map<String, dynamic>>[];
       binding.defaultBinaryMessenger.setMockMethodCallHandler(channel,
           (call) async {
@@ -80,7 +111,9 @@ void main() {
           throw PlatformException(
               code: 'navigation', message: 'SecurityException');
         }
-        return call.method == 'snapshot' ? {'pluginForeground': true} : null;
+        return call.method == 'snapshot'
+            ? {'pluginForeground': pluginForeground}
+            : null;
       });
       final lease = NavigationLease((_, details) => events.add(details));
       final pending = lease.begin('b', () {});
@@ -102,6 +135,9 @@ void main() {
       lease.lifecycle(() {});
       await tester.pump();
       expect(lease.unavailable.value, isFalse);
+      pluginForeground = null;
+      await tester.pump(const Duration(seconds: 15));
+      expect(lease.unavailable.value, isTrue);
       expect(lease.independent, isFalse);
       expect(lease.canReconnect, isFalse);
       lease.end();
