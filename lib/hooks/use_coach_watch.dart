@@ -7,6 +7,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../config/coach_config.dart';
+import '../utils/rowing_navigation.dart';
 import '../models/boat_model.dart';
 import '../services/channel_centerline.dart';
 import '../services/channel_lane_resolver.dart';
@@ -69,13 +70,13 @@ class BoatAnomaly {
 }
 
 /// 停止中の送信間隔（10秒）には少し余裕を持たせ、古い値を現在値として見せない。
+const _readingLifetimeSec = 12;
+String coachPace(Boat boat, double ageSec) =>
+    livePaceLabel(ageSec <= _readingLifetimeSec ? boat.speed : null);
+
 String coachMetrics(Boat boat, double ageSec) {
-  final fresh = ageSec <= 12;
-  final speed = fresh && boat.speed.isFinite && boat.speed >= 0
-      ? boat.speed.toStringAsFixed(1)
-      : '—';
-  final rate = fresh ? boat.spm : null;
-  return '$speed m/s  ${rate ?? '—'} spm';
+  final rate = ageSec <= _readingLifetimeSec ? boat.spm : null;
+  return "${coachPace(boat, ageSec)}  ${rate ?? '—'} spm";
 }
 
 /// 一覧も次の異常スキャンを待たず、地図と同じ受信値で更新する。

@@ -7,6 +7,7 @@ import '../../config/coach_config.dart';
 import '../../config/risk_evaluator_config.dart' as risk_config;
 import '../../config/store_config.dart';
 import '../../theme/app_theme.dart';
+import '../../utils/rowing_navigation.dart';
 import 'guide_widgets.dart';
 
 /// 故障かな？と思ったら。
@@ -22,9 +23,8 @@ class TroubleshootingGuidePage extends StatelessWidget {
 
   static const title = '故障かな？と思ったら';
 
-  /// 1.667m/s → "分速100m"。
   static String get lowSpeedText =>
-      '分速${(lowSpeedAudioMuteSpeedMetersPerSecond * 60).round()}m';
+      livePaceLabel(lowSpeedAudioMuteSpeedMetersPerSecond);
 
   /// 180秒 → "3分"、90秒 → "90秒"。
   static String _duration(int seconds) =>

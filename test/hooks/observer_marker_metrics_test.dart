@@ -19,8 +19,8 @@ void main() {
         snippet: '',
         nameLabel: '1x',
         metricsLabel: metrics);
-    expect(spec('3.2 m/s  29 spm'), isNot(spec('3.2 m/s  28 spm')));
-    expect(spec('3.2 m/s  29 spm'), isNot(spec(null)));
+    expect(spec('2:36 /500m  29 spm'), isNot(spec('2:36 /500m  28 spm')));
+    expect(spec('2:36 /500m  29 spm'), isNot(spec(null)));
     expect(spec(null), spec(null));
   });
   testWidgets('警告と長い艇名でも数値用の幅を追加し、艇との縦位置を保つ', (tester) async {
@@ -32,7 +32,7 @@ void main() {
       }
 
       final before = await png(null);
-      final after = await png('3.2 m/s  28 spm');
+      final after = await png('2:36 /500m  28 spm');
       // PNG IHDR の幅と高さ。
       expect(after.getUint32(16), greaterThan(before.getUint32(16)));
       expect(after.getUint32(20), before.getUint32(20));

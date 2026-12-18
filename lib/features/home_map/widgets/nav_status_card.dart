@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../theme/app_theme.dart';
+import '../../../utils/rowing_navigation.dart';
 import '../../../theme/nav_palette.dart';
 import '../../../models/workout_plan.dart';
 import '../../../services/workout_engine.dart';
@@ -119,10 +120,7 @@ class NavStatusCard extends StatelessWidget {
   /// 値として意味のない表示のために、漕いでいる間の可読性を払っていた。
   ///
   /// 桁数の型は [_paceSlot] が持つ。ここを緩めるときは型も一緒に見ること。
-  String _formatPace(int seconds) {
-    if (seconds <= 0 || seconds > _paceDisplayLimitSeconds) return '--:--';
-    return _formatTime(seconds);
-  }
+  String _formatPace(int seconds) => livePaceClock(seconds);
 
   String _formatDistance(int meters) {
     if (meters >= 1000) {
@@ -283,9 +281,6 @@ class NavStatusCard extends StatelessWidget {
   /// なので、そこだけ小さくなってよい)。
   static const String _paceSlot = '0:00';
   static const String _spmSlot = '00';
-
-  /// ペース表示の上限。これを超えたら '--:--'([_formatPace] 参照)。
-  static const int _paceDisplayLimitSeconds = 600;
 
   /// 主計器の行を、ペースとレートで分ける比。
   ///
