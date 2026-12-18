@@ -276,14 +276,9 @@ class NavigationLease {
       // Plugin ownership is not visible through the independent service.
       data['foreground'] = data['pluginForeground'];
       data.remove('held');
-      if (data['foreground'] == true) {
-        unavailable.value = false;
-      }
-      if (data['foreground'] == false &&
-          _subscriptions > 0 &&
-          action != 'verify') {
-        unavailable.value = true;
-      }
+      // A missing plugin service or a failed query cannot renew a previous
+      // confirmation. Keep this indicator independent of reconnect eligibility.
+      unavailable.value = data['foreground'] != true || !_allowed;
     }
     _native = {
       for (final key in [

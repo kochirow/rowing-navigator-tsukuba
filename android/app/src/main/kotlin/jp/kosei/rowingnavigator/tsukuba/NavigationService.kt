@@ -56,7 +56,13 @@ class NavigationService : Service() {
                     if (allowed && enabled) {
                         requested = id
                         failure = null
-                        ContextCompat.startForegroundService(app, intent)
+                        // Dart requests this only while resumed. Use a normal start so a
+                        // cancellation or a rejected promotion cannot leave an outstanding
+                        // foreground-start deadline. Promote immediately in onStartCommand.
+                        if (app.startService(intent) == null) {
+                            requested = null
+                            failure = "service_unavailable"
+                        }
                     } else failure = "location_unavailable"
                 }
                 val service = active?.takeIf { it.owner == id }
