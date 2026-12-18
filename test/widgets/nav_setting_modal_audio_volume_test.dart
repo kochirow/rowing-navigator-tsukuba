@@ -46,17 +46,20 @@ void main() {
       )
       .first;
 
-  testWidgets('設定をスクロールしても開始音量とスライダーが常に見える', (tester) async {
+  testWidgets('音声確認の直上でアプリの警告音量だけを調節できる', (tester) async {
     final volume = WarningAudioVolume()..value = 0.7;
     await pumpModal(tester,
         volume: volume, onChanged: (v) async => volume.value = v);
     final slider = find.byType(Slider);
+    final check = find.widgetWithText(OutlinedButton, '音声を確認する');
+    await tester.scrollUntilVisible(check, 200,
+        scrollable: verticalScrollable());
+    await tester.pumpAndSettle();
     expect(slider.hitTestable(), findsOneWidget);
     expect(find.text('70%'), findsOneWidget);
-    final top = tester.getTopLeft(slider);
-    await tester.scrollUntilVisible(find.text('音声を確認する'), 200,
-        scrollable: verticalScrollable());
-    expect(tester.getTopLeft(slider), top);
+    expect(find.textContaining('スマホ本体の音量 × 下の設定'), findsOneWidget);
+    final gap = tester.getTopLeft(check).dy - tester.getBottomLeft(slider).dy;
+    expect(gap, inInclusiveRange(0, 32));
     await tester.tap(find.byIcon(Icons.volume_up));
     await tester.pumpAndSettle();
     expect(find.text('0%'), findsOneWidget);
