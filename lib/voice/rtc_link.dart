@@ -6,6 +6,23 @@ import '../config/warning_audio_config.dart';
 import 'pilot_api.dart';
 import 'voice_session.dart';
 
+// Passing null asks flutter_webrtc for extra audio/video receivers.
+// Publish only the send-only transceiver. SFU offers add receivers later.
+const _transceiversOnly = <String, dynamic>{};
+
+Future<RTCSessionDescription> voiceOffer(RTCPeerConnection pc) async {
+  final offer = await pc.createOffer(_transceiversOnly);
+  final lines = offer.sdp?.split(RegExp(r'\r?\n')) ?? const <String>[];
+  final media = lines.where((line) => line.startsWith('m='));
+  if (media.length != 1 ||
+      !media.single.startsWith('m=audio ') ||
+      !lines.contains('a=sendonly') ||
+      !lines.contains('a=mid:0')) {
+    throw const VoiceError('音声経路を確認');
+  }
+  return offer;
+}
+
 class RtcLink implements VoiceLink {
   RtcLink(String uid, String team, this.failed)
       : api = PilotApi(uid, team, failed);
@@ -63,7 +80,7 @@ class RtcLink implements VoiceLink {
     await pc.addTransceiver(
         track: _mic!,
         init: RTCRtpTransceiverInit(direction: TransceiverDirection.SendOnly));
-    final offer = await _local(pc, await pc.createOffer());
+    final offer = await _local(pc, await voiceOffer(pc));
     if (_closed) return;
     final data = await api.call({'op': 'join', 'sdp': offer});
     if (_closed) return;
@@ -109,7 +126,7 @@ class RtcLink implements VoiceLink {
       final pc = _pc!;
       await pc
           .setRemoteDescription(RTCSessionDescription(data['sdp'], 'offer'));
-      final answer = await _local(pc, await pc.createAnswer());
+      final answer = await _local(pc, await pc.createAnswer(_transceiversOnly));
       if (!_closed) await command({'op': 'answer', 'sdp': answer});
     }
     return data;
