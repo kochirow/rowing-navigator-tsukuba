@@ -69,7 +69,10 @@ function validateTracks(result, count) {
 
 export async function step(peers, user, data, api, now, until) {
   const { op, sdp, key } = data;
-  const me = peers.find((p) => p.uid === user.uid);
+  // Retired sessions still count against the budget until SFU closure.
+  const me = peers.find(
+    (p) => p.uid === user.uid && !p.closing && p.until > now,
+  );
   if (op === "join") {
     check(!me && peers.length < 14, 409);
     check(

@@ -99,40 +99,62 @@ export class Room {
           "Content-Type": "application/json",
         },
         body: body && JSON.stringify(body),
-        signal: AbortSignal.timeout(4000),
+        signal: AbortSignal.timeout(method === "GET" ? 15000 : 4000),
         redirect: "manual",
       },
     );
+    if (r.status === 410 && method === "GET") return { gone: true };
     check(r.ok, 502);
     const result = await r.json();
     check(!result.errorCode, 502);
     return result;
   }
 
-  async cleanup(state) {
-    const expired = state.peers.filter(
-      (p) => p.closing || p.until <= Date.now(),
-    );
-    await Promise.all(
-      expired.map(async (p) => {
-        p.closing = true;
-        try {
-          const result = await this.api(
-            p.sessionId + "/tracks/close",
-            { force: true, tracks: p.mids.map((mid) => ({ mid })) },
-            "PUT",
-          );
-          check(
-            result.tracks?.length === p.mids.length &&
-              !result.tracks.some((t) => t.errorCode),
-            502,
-          );
-          state.peers = state.peers.filter((peer) => peer !== p);
-        } catch {
-          console.error("Voice track closure unconfirmed. Check SFU.");
-        }
-      }),
-    );
+  async save(state) {
+    const db = this.ctx.storage;
+    const now = Date.now();
+    for (const p of state.peers) {
+      if (p.until <= now) p.closing = true;
+      if (p.closing) p.retryAt ??= now;
+    }
+    await db.put("state", state);
+    if (state.peers.length) {
+      await db.setAlarm(
+        Math.min(...state.peers.map((p) => (p.closing ? p.retryAt : p.until))),
+      );
+    } else {
+      await db.deleteAlarm();
+    }
+  }
+
+  async closePeer(p) {
+    try {
+      if (p.failures || p.until < Date.now() - 30000) {
+        const session = await this.api(p.sessionId, undefined, "GET");
+        if (session.gone === true) return true;
+      }
+    } catch {
+      // A failed inspection does not prove closure. Still try force-close.
+    }
+    try {
+      const result = await this.api(
+        p.sessionId + "/tracks/close",
+        { force: true, tracks: p.mids.map((mid) => ({ mid })) },
+        "PUT",
+      );
+      return (
+        result.tracks?.length === p.mids.length &&
+        p.mids.every((mid) =>
+          result.tracks.some(
+            (t) =>
+              String(t.mid) === mid &&
+              (!t.errorCode || t.errorCode === "close_track_error"),
+          ),
+        )
+      );
+    } catch {
+      return false;
+    }
   }
 
   async run(request) {
@@ -163,7 +185,6 @@ export class Room {
         for (const p of state.peers) {
           if (p.talk && now >= p.deadline) p.stoppedBy ??= "時間制限";
         }
-        if (data.op === "join") await this.cleanup(state);
         const result = await step(
           state.peers,
           user,
@@ -181,28 +202,47 @@ export class Room {
       }
       return reply({}, status);
     } finally {
-      await db.put("state", state);
-      if (state.peers.length) {
-        await db.setAlarm(Date.now() + 5000);
-        await this.cleanup(state);
-        await db.put("state", state);
-        if (state.peers.length)
-          await db.setAlarm(
-            Math.min(
-              ...state.peers.map((p) =>
-                p.closing ? Date.now() + 5000 : p.until,
-              ),
-            ),
-          );
-        else await db.deleteAlarm();
-      }
+      await this.save(state);
     }
   }
 
   fetch(request) {
     return this.ctx.blockConcurrencyWhile(() => this.run(request));
   }
-  alarm() {
-    return this.ctx.blockConcurrencyWhile(() => this.run());
+
+  async alarm() {
+    const db = this.ctx.storage;
+    // Make expiry irreversible before releasing the lock for SFU network I/O.
+    const due = await this.ctx.blockConcurrencyWhile(async () => {
+      const state = (await db.get("state")) ?? { peers: [] };
+      const now = Date.now();
+      const pending = state.peers.filter(
+        (p) => (p.closing ? (p.retryAt ?? 0) : p.until) <= now,
+      );
+      for (const p of pending) {
+        p.closing = true;
+        p.retryAt = now + 22000;
+      }
+      await this.save(state);
+      return pending;
+    });
+    if (!due.length) return;
+    const closed = await Promise.all(due.map((p) => this.closePeer(p)));
+    await this.ctx.blockConcurrencyWhile(async () => {
+      // A new join may have reused the user ID while close was in flight.
+      const state = await db.get("state");
+      state.peers = state.peers.filter((p) => {
+        const i = due.findIndex(
+          (q) => q.key === p.key && q.sessionId === p.sessionId,
+        );
+        if (i < 0 || !p.closing) return true;
+        if (closed[i]) return false;
+        p.failures = Math.min((p.failures ?? 0) + 1, 6);
+        p.retryAt = Date.now() + 5000 * 2 ** (p.failures - 1);
+        console.warn("Voice track closure deferred");
+        return true;
+      });
+      await this.save(state);
+    });
   }
 }
