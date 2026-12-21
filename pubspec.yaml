@@ -61,6 +61,7 @@ dependencies:
   crypto: ^3.0.7
   url_launcher: ^6.3.2
   archive: ^3.6.1
+  flutter_webrtc: 1.8.0
 
 dev_dependencies:
   flutter_test:

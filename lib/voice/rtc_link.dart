@@ -1,0 +1,160 @@
+import 'dart:async';
+
+import 'package:flutter_webrtc/flutter_webrtc.dart';
+
+import '../config/warning_audio_config.dart';
+import 'pilot_api.dart';
+import 'voice_session.dart';
+
+class RtcLink implements VoiceLink {
+  RtcLink(String uid, String team, this.failed)
+      : api = PilotApi(uid, team, failed);
+  final void Function() failed;
+  final PilotApi api;
+  RTCPeerConnection? _pc;
+  MediaStream? _stream;
+  MediaStreamTrack? _mic;
+  bool _closed = false;
+
+  @override
+  Future<void> microphone(bool enabled) async {
+    if (enabled && _closed) return;
+    // One platform call per edge. Helper.setMicrophoneMute also writes
+    // track.enabled *after* an await, which could undo a later release.
+    await WebRTC.invokeMethod(
+            'setMicrophoneMute', {'trackId': _mic!.id, 'mute': !enabled})
+        .timeout(const Duration(seconds: 1));
+  }
+
+  @override
+  Future<void> open() async {
+    final pc = await createPeerConnection(
+        {'sdpSemantics': 'unified-plan', 'iceServers': []});
+    if (_closed) return pc.dispose();
+    _pc = pc;
+    voiceAudioActive = true;
+    await Helper.setAppleAudioIOMode(AppleAudioIOMode.localAndRemote,
+        preferSpeakerOutput: true);
+    if (_closed) return;
+    MediaStream stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        'video': false,
+        'audio': {
+          'echoCancellation': true,
+          'noiseSuppression': true,
+          'autoGainControl': true
+        }
+      });
+    } catch (_) {
+      throw const VoiceError('マイク設定を確認');
+    }
+    if (_closed) {
+      for (final track in stream.getTracks()) {
+        await track.stop();
+      }
+      return stream.dispose();
+    }
+    _stream = stream;
+    _mic = stream.getAudioTracks().single;
+    _mic!.enabled = false;
+    await microphone(false);
+    if (_closed) return;
+    await pc.addTransceiver(
+        track: _mic!,
+        init: RTCRtpTransceiverInit(direction: TransceiverDirection.SendOnly));
+    final offer = await _local(pc, await pc.createOffer());
+    if (_closed) return;
+    final data = await api.call({'op': 'join', 'sdp': offer});
+    if (_closed) return;
+    api.key = data['key'] as String;
+    await pc.setRemoteDescription(
+        RTCSessionDescription(opusAnswer(data['sdp']), 'answer'));
+    for (int i = 0; i < 100 && !_closed; i++) {
+      if (await pc.getConnectionState() ==
+          RTCPeerConnectionState.RTCPeerConnectionStateConnected) {
+        pc.onConnectionState = (state) {
+          if (!_closed &&
+              (state == RTCPeerConnectionState.RTCPeerConnectionStateFailed ||
+                  state ==
+                      RTCPeerConnectionState
+                          .RTCPeerConnectionStateDisconnected)) {
+            failed();
+          }
+        };
+        return;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    throw TimeoutException('RTC');
+  }
+
+  Future<String> _local(
+      RTCPeerConnection pc, RTCSessionDescription desc) async {
+    await pc.setLocalDescription(desc);
+    for (int i = 0; i < 60 && !_closed; i++) {
+      if (await pc.getIceGatheringState() ==
+          RTCIceGatheringState.RTCIceGatheringStateComplete) {
+        return (await pc.getLocalDescription())!.sdp!;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    throw TimeoutException('ICE');
+  }
+
+  @override
+  Future<Json> poll() async {
+    final data = await api.call({'op': 'poll'});
+    if (!_closed && data['sdp'] != null) {
+      final pc = _pc!;
+      await pc
+          .setRemoteDescription(RTCSessionDescription(data['sdp'], 'offer'));
+      final answer = await _local(pc, await pc.createAnswer());
+      if (!_closed) await command({'op': 'answer', 'sdp': answer});
+    }
+    return data;
+  }
+
+  @override
+  Future<void> command(Json data) async {
+    if (!_closed) await api.call(data);
+  }
+
+  @override
+  Future<void> close() async {
+    _closed = true;
+    voiceAudioActive = false;
+    Future<void> attempt(Future<void> Function() f) async {
+      try {
+        await f().timeout(const Duration(seconds: 2));
+      } catch (_) {
+        // Continue releasing remaining resources even if a plugin fails.
+      }
+    }
+
+    final leave = attempt(api.close);
+    if (_mic != null) {
+      unawaited(attempt(() => microphone(false)));
+      unawaited(attempt(_mic!.stop));
+    }
+    if (_pc != null) {
+      await attempt(_pc!.close);
+      await attempt(_pc!.dispose);
+    }
+    if (_stream != null) await attempt(_stream!.dispose);
+    await attempt(
+        () => Helper.setAppleAudioIOMode(AppleAudioIOMode.remoteOnly));
+    await leave;
+  }
+}
+
+String opusAnswer(String sdp) {
+  final id = RegExp(r'a=rtpmap:(\d+) opus/48000', caseSensitive: false)
+      .firstMatch(sdp)?[1];
+  if (id == null) throw const FormatException('Opus required');
+  return sdp.replaceFirstMapped(RegExp('a=fmtp:$id [^\\r\\n]*'), (m) {
+    final base = m[0]!
+        .replaceAll(RegExp(r';?(usedtx|maxaveragebitrate|stereo)=\d+'), '');
+    return '$base;usedtx=1;maxaveragebitrate=32000;stereo=0';
+  });
+}
