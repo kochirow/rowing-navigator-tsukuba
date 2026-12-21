@@ -33,8 +33,12 @@ class PilotApi {
       throw const VoiceError('所属を再確認');
     }
     final token = await voiceStep('ログイン認証', () => user.getIdToken());
-    final proof = await voiceStep(
-        'App Check認証', () => FirebaseAppCheck.instance.getToken());
+    final proof = pilotLaunchProof(
+          profilePilot: useVoiceProfileDebugProvider,
+          environment: Platform.environment,
+        ) ??
+        await voiceStep(
+            'App Check認証', () => FirebaseAppCheck.instance.getToken());
     if (token == null || proof == null) throw const VoiceError('認証を確認');
     final bytes = utf8
         .encode(jsonEncode({...body, 'uid': uid, 'team': team, 'key': key}));
