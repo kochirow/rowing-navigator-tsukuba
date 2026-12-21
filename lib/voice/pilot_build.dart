@@ -26,3 +26,14 @@ bool get useVoiceProfileDebugProvider =>
     kProfileMode &&
     voicePilotEnabled &&
     (Platform.environment['FIRAAppCheckDebugToken']?.isNotEmpty ?? false);
+
+// The local launcher exchanges the debug credential with Firebase on the Mac.
+// Only the pilot Worker receives this short-lived proof and verifies its JWT.
+String? pilotLaunchProof({
+  required bool profilePilot,
+  required Map<String, String> environment,
+}) {
+  if (!profilePilot) return null;
+  final proof = environment['VOICE_P1_APP_CHECK'];
+  return proof == null || proof.isEmpty ? null : proof;
+}
