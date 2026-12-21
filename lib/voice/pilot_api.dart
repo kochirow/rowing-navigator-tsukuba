@@ -20,8 +20,8 @@ class PilotApi {
   String? key;
   bool closed = false;
 
-  Future<Json> call(Json body) =>
-      _request(body).timeout(const Duration(seconds: 9));
+  Future<Json> call(Json body) => voiceStep(
+      '通信応答エラー', () => _request(body).timeout(const Duration(seconds: 9)));
 
   Future<Json> _request(Json body) async {
     final user = FirebaseAuth.instance.currentUser;
@@ -32,13 +32,15 @@ class PilotApi {
         member?.userId != uid) {
       throw const VoiceError('所属を再確認');
     }
-    final token = await user.getIdToken();
-    final proof = await FirebaseAppCheck.instance.getToken();
+    final token = await voiceStep('ログイン認証', () => user.getIdToken());
+    final proof = await voiceStep(
+        'App Check認証', () => FirebaseAppCheck.instance.getToken());
     if (token == null || proof == null) throw const VoiceError('認証を確認');
     final bytes = utf8
         .encode(jsonEncode({...body, 'uid': uid, 'team': team, 'key': key}));
     final start = _clock.elapsed;
-    final request = await _client.postUrl(Uri.parse(pilotUrl).resolve('/call'));
+    final request = await voiceStep(
+        'サーバー接続', () => _client.postUrl(Uri.parse(pilotUrl).resolve('/call')));
     request.followRedirects = false;
     request.headers.set('Authorization', 'Bearer $token');
     request.headers.set('X-Firebase-AppCheck', proof);
@@ -57,7 +59,7 @@ class PilotApi {
       case 200:
         break;
       default:
-        throw StateError('Voice connection failed');
+        throw VoiceError('HTTP ${response.statusCode}', retry: true);
     }
     final data = jsonDecode(raw) as Json;
     final until = start + Duration(milliseconds: data['lease'] as int);

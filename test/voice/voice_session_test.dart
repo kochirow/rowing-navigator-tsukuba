@@ -56,6 +56,23 @@ void main() {
   });
   tearDown(() => s.dispose());
 
+  testWidgets('retry shows only the safe stage and clears it on leave',
+      (tester) async {
+    link.pending = Completer<void>();
+    final join = s.join();
+    await tester.pump();
+    try {
+      await voiceStep('App Check認証', () async => throw StateError('private'));
+    } catch (e) {
+      link.pending!.completeError(e);
+    }
+    await join;
+    expect(s.status, '再接続待ち');
+    expect(s.notice, 'App Check認証');
+    s.leave();
+    expect(s.notice, isNull);
+  });
+
   testWidgets('first pointer owns transmission, background cancels it',
       (tester) async {
     await s.join();
