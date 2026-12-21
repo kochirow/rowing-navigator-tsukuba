@@ -95,6 +95,11 @@ jobs:
           cache: npm
           cache-dependency-path: firebase_rules_test/package-lock.json
 
+      - name: Test voice pilot with simulated SFU
+        timeout-minutes: 3
+        working-directory: tool/voice_worker
+        run: npm ci --ignore-scripts && npm test
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

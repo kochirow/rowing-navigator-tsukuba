@@ -52,6 +52,8 @@
 			</array>
 		</dict>
 	</dict>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>チーム通話に参加し、全体ボタンを押している間だけ音声を送信します。</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>現在地と進行方向の表示、航行開始後の接近警告・艇間位置共有・練習記録のために位置情報を使用します。</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>

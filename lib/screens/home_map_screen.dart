@@ -2209,6 +2209,10 @@ class HomeMapScreen extends HookConsumerWidget {
                                       ]),
                                 ),
                               ),
+                              VoiceMapControl(
+                                right:
+                                    navigator.mode.value == NavMode.navigator,
+                              ),
                             ]);
                       }),
                     ),

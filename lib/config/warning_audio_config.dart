@@ -108,6 +108,9 @@ const warningAudioAssets = <String>[
 // 使っていないこの5本も、鳴っている音の音圧の幅を縛っている。
 // 使うと決めたら上の一覧へ足し、使わないと決めたら `tool/audio_src/` の原本ごと消す。
 
+// 通話中も警告の再生要求でマイク用セッションを playback に戻さない。
+bool voiceAudioActive = false;
+
 /// 航行警告の音声セッション設定。
 ///
 /// iOS では [AudioContextConfigFocus.mixWithOthers] が `mixWithOthers` を
@@ -116,6 +119,9 @@ const warningAudioAssets = <String>[
 /// mode で許可し、Android でも他アプリの音声フォーカスを奪わない。
 AudioContextConfig createWarningAudioContextConfig() {
   return AudioContextConfig(
+    route: voiceAudioActive
+        ? AudioContextConfigRoute.speaker
+        : AudioContextConfigRoute.system,
     // 警告音はiPhoneのサイレントスイッチ中も必要である。
     respectSilence: false,
     // Androidでは、画面ロック中も再生を継続できるようにする。
