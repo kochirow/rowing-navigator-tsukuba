@@ -26,7 +26,7 @@ export default {
       });
       check(payload.sub === env.IOS_APP, 403);
     } catch {
-      return reply({}, 403);
+      return reply({ stage: "appCheck" }, 403);
     }
     return env.ROOM.get(env.ROOM.idFromName("pilot")).fetch(request);
   },
@@ -151,6 +151,12 @@ export class Room {
         );
         const user = await this.member(request.headers, data.uid);
         const now = Date.now();
+        if (data.op === "preflight") {
+          // Validate the window without reserving bandwidth or starting the SFU.
+          budget({ ...state }, this.env, now);
+          check(!state.team || state.team === data.team, 503);
+          return reply({ ready: true });
+        }
         const lease = budget(state, this.env, now);
         check(!state.team || state.team === data.team, 503);
         state.team = data.team;
