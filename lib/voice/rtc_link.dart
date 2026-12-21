@@ -45,13 +45,17 @@ class RtcLink implements VoiceLink {
 
   @override
   Future<void> open() async {
-    final pc = await createPeerConnection(
-        {'sdpSemantics': 'unified-plan', 'iceServers': []});
+    final pc = await voiceStep(
+        '通話準備',
+        () => createPeerConnection(
+            {'sdpSemantics': 'unified-plan', 'iceServers': []}));
     if (_closed) return pc.dispose();
     _pc = pc;
     voiceAudioActive = true;
-    await Helper.setAppleAudioIOMode(AppleAudioIOMode.localAndRemote,
-        preferSpeakerOutput: true);
+    await voiceStep(
+        '音声設定',
+        () => Helper.setAppleAudioIOMode(AppleAudioIOMode.localAndRemote,
+            preferSpeakerOutput: true));
     if (_closed) return;
     MediaStream stream;
     try {
@@ -75,18 +79,24 @@ class RtcLink implements VoiceLink {
     _stream = stream;
     _mic = stream.getAudioTracks().single;
     _mic!.enabled = false;
-    await microphone(false);
+    await voiceStep('マイク消音', () => microphone(false));
     if (_closed) return;
-    await pc.addTransceiver(
-        track: _mic!,
-        init: RTCRtpTransceiverInit(direction: TransceiverDirection.SendOnly));
-    final offer = await _local(pc, await voiceOffer(pc));
+    await voiceStep(
+        '送信設定',
+        () => pc.addTransceiver(
+            track: _mic!,
+            init: RTCRtpTransceiverInit(
+                direction: TransceiverDirection.SendOnly)));
+    final offer =
+        await voiceStep('音声経路作成', () async => _local(pc, await voiceOffer(pc)));
     if (_closed) return;
     final data = await api.call({'op': 'join', 'sdp': offer});
     if (_closed) return;
     api.key = data['key'] as String;
-    await pc.setRemoteDescription(
-        RTCSessionDescription(opusAnswer(data['sdp']), 'answer'));
+    await voiceStep(
+        '音声応答設定',
+        () => pc.setRemoteDescription(
+            RTCSessionDescription(opusAnswer(data['sdp']), 'answer')));
     for (int i = 0; i < 100 && !_closed; i++) {
       if (await pc.getConnectionState() ==
           RTCPeerConnectionState.RTCPeerConnectionStateConnected) {
@@ -103,7 +113,7 @@ class RtcLink implements VoiceLink {
       }
       await Future<void>.delayed(const Duration(milliseconds: 100));
     }
-    throw TimeoutException('RTC');
+    throw const VoiceError('RTC接続時間超過', retry: true);
   }
 
   Future<String> _local(

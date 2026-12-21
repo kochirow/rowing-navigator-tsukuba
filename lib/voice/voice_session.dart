@@ -6,8 +6,20 @@ typedef Json = Map<String, dynamic>;
 typedef Speaker = ({String key, String name, int? talk});
 
 class VoiceError implements Exception {
-  const VoiceError(this.message);
+  const VoiceError(this.message, {this.retry = false});
+  final bool retry;
   final String message;
+}
+
+// Only display fixed labels. SDK exceptions can include credentials or SDP.
+Future<T> voiceStep<T>(String label, Future<T> Function() run) async {
+  try {
+    return await run();
+  } on VoiceError {
+    rethrow;
+  } catch (_) {
+    throw VoiceError(label, retry: true);
+  }
 }
 
 abstract interface class VoiceLink {
@@ -153,11 +165,15 @@ class VoiceSession extends ChangeNotifier {
   void _fail(VoiceLink link, [Object? error]) {
     if (link != _link) return;
     leave(error is VoiceError ? error.message : '切断・再参加');
-    if (error is VoiceError || !foreground || _disposed || _attempt >= 3) {
+    if ((error is VoiceError && !error.retry) ||
+        !foreground ||
+        _disposed ||
+        _attempt >= 3) {
       return;
     }
     _attempt++;
     status = '再接続待ち';
+    if (error is VoiceError) notice = error.message;
     _retry = Timer(Duration(seconds: 5 * _attempt), () {
       _retry = null;
       if (foreground) {
