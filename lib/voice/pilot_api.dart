@@ -33,13 +33,9 @@ class PilotApi {
       throw const VoiceError('所属を再確認');
     }
     final token = await voiceStep('ログイン認証', () => user.getIdToken());
-    final proof = pilotLaunchProof(
-          profilePilot: useVoiceProfileDebugProvider,
-          environment: Platform.environment,
-        ) ??
-        await voiceStep(
-            'App Check認証', () => FirebaseAppCheck.instance.getToken());
-    if (token == null || proof == null) throw const VoiceError('認証を確認');
+    if (token == null) throw const VoiceError('ログインを確認');
+    final proof = await voiceProof(() => FirebaseAppCheck.instance.getToken());
+    if (closed && body['op'] != 'leave') throw const VoiceError('退出済み');
     final bytes = utf8
         .encode(jsonEncode({...body, 'uid': uid, 'team': team, 'key': key}));
     final start = _clock.elapsed;
@@ -55,7 +51,10 @@ class PilotApi {
     final raw = await utf8.decoder.bind(response).join();
     switch (response.statusCode) {
       case 403:
-        throw const VoiceError('所属・氏名・認証を確認');
+        if (jsonDecode(raw) case {'stage': 'appCheck'}) {
+          throw const VoiceError('App Check拒否');
+        }
+        throw const VoiceError('所属・氏名を確認');
       case 429:
         throw const VoiceError('上限停止・翌期再確認');
       case 503:
@@ -66,6 +65,10 @@ class PilotApi {
         throw VoiceError('HTTP ${response.statusCode}', retry: true);
     }
     final data = jsonDecode(raw) as Json;
+    if (body['op'] == 'preflight') {
+      if (data['ready'] != true) throw const VoiceError('受付を確認');
+      return data;
+    }
     final until = start + Duration(milliseconds: data['lease'] as int);
     if (!closed && until > _until) {
       _until = until;
@@ -85,5 +88,28 @@ class PilotApi {
     } finally {
       _client.close(force: true);
     }
+  }
+}
+
+// Never display raw SDK errors. They can include request details.
+Future<String> voiceProof(Future<String?> Function() load) async {
+  try {
+    final proof = await load().timeout(const Duration(seconds: 8));
+    if (proof == null || proof.isEmpty) throw const VoiceError('端末認証なし');
+    return proof;
+  } on FirebaseException catch (e) {
+    throw switch (e.code) {
+      'server-unreachable' => const VoiceError('認証通信エラー', retry: true),
+      'invalid-configuration' => const VoiceError('端末認証設定'),
+      'code-keychain' => const VoiceError('認証の保存エラー'),
+      'code-unsupported' => const VoiceError('端末認証非対応'),
+      _ => const VoiceError('端末認証失敗'),
+    };
+  } on TimeoutException {
+    throw const VoiceError('認証時間超過', retry: true);
+  } on VoiceError {
+    rethrow;
+  } catch (_) {
+    throw const VoiceError('認証初期化失敗');
   }
 }

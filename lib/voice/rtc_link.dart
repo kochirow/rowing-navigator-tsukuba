@@ -45,6 +45,8 @@ class RtcLink implements VoiceLink {
 
   @override
   Future<void> open() async {
+    await api.call({'op': 'preflight'});
+    if (_closed) return;
     final pc = await voiceStep(
         '通話準備',
         () => createPeerConnection(
@@ -150,7 +152,7 @@ class RtcLink implements VoiceLink {
   @override
   Future<void> close() async {
     _closed = true;
-    voiceAudioActive = false;
+    if (_pc != null) voiceAudioActive = false;
     Future<void> attempt(Future<void> Function() f) async {
       try {
         await f().timeout(const Duration(seconds: 2));
@@ -169,8 +171,10 @@ class RtcLink implements VoiceLink {
       await attempt(_pc!.dispose);
     }
     if (_stream != null) await attempt(_stream!.dispose);
-    await attempt(
-        () => Helper.setAppleAudioIOMode(AppleAudioIOMode.remoteOnly));
+    if (_pc != null) {
+      await attempt(
+          () => Helper.setAppleAudioIOMode(AppleAudioIOMode.remoteOnly));
+    }
     await leave;
   }
 }

@@ -120,3 +120,20 @@ test("failed closure remains queued until confirmed", async () => {
   await room.cleanup(state);
   assert.equal(state.peers.length, 0);
 });
+
+test("preflight checks membership and window without SFU or reservation", async () => {
+  const state = { peers: [] };
+  const storage = { get: async () => state, put: async () => {} };
+  const time = Date.now();
+  const room = new Room({ storage }, {
+    TEAM: "test", APP_SECRET: "stub", APP_ID: "stub", OTHER_BYTES: "0",
+    PERIOD_START: time - 1000, PERIOD_END: time + 120000, UNTIL: time + 60000,
+  });
+  const probe = () => room.run({ headers: new Headers(), json: async () => ({ team: "test", op: "preflight" }) });
+  assert.equal((await probe()).status, 403);
+  room.member = async () => ({ uid: "test" });
+  assert.deepEqual(await (await probe()).json(), { ready: true });
+  assert.deepEqual(state, { peers: [] });
+  room.env.UNTIL = time - 1;
+  assert.equal((await probe()).status, 503);
+});

@@ -4,7 +4,7 @@
 
 ## 試験前の管理者作業
 
-1. 専用の Serverless SFU アプリと Worker を用意する。P0 と混用しない。既存の Firebase プロジェクト内で試験用チームを一つ選び、実機とシミュレーターを別の利用者として登録する。氏名を保存し、各端末の Firebase App Check デバッグ登録を確認する。
+1. 専用の Serverless SFU アプリと Worker を用意する。P0 と混用しない。既存の Firebase プロジェクト内で試験用チームを一つ選び、実機とシミュレーターを別の利用者として登録する。氏名を保存し、シミュレーターの Firebase App Check デバッグ登録を確認する。実機は Firebase の Apple Team ID と署名の一致を確認し、App Attest を有効化する。
 2. `tool/voice_worker` で Node 22 以上を使い `npm ci --ignore-scripts && npm test`。Wrangler 4 で `npx wrangler@4 deploy --dry-run`。外部設定の承認後に限り `npx wrangler@4 deploy`。初回の設定前は受付不可。以後、同じ Worker と Durable Object を維持する。
 3. 以下を Worker の Settings → Variables and Secrets でまとめて **Secret** として設定する。API Token、Firebase の認証情報、名簿、実際の設定値を Git やチャットに入れない。
 
@@ -17,9 +17,8 @@
 | OTHER_BYTES | 同一枠の既利用量、未集計分、他環境・他サービスの試験終了までの見込みを含む保守的な上限。整数バイト |
 | UNTIL | 試験終了の Unix ミリ秒。設定時から最大1時間、期間末まで。短時間を推奨 |
 
-4. 既存の [iOS 設定](ios_build.md) を済ませ、リポジトリ直下で `flutter run --debug -d 端末ID --dart-define=VOICE_P1_URL=https://専用Workerのホスト名`。端末 ID は `flutter devices` で調べる。URL に /call や鍵を付けない。各端末に同じ設定を使う。
-   実機でデバッガーが接続できない場合は、Xcode の Run を Profile、Debug executable をオフにする。シミュレーターは Debug のまま使う。実機の試験用 Profile では、非共有スキームの起動環境に登録済みの FIRAAppCheckDebugToken を設定したときだけデバッグ認証を使う。ホーム画面からの直接起動では通常の認証に戻る。
-5. 「通話に参加」を押しマイクを許可する。待機中もマイクは準備される。押していない間の音声が他端末に届かないことを確認。2人表示を待ち「押して全体」を長押しする。人数・発話者のボタンで一覧と退出を開く。表示は操作状態で、音が届いた証明にはならない。
+4. [iOS 設定](ios_build.md) を済ませ、両端末に同じ試験用 VOICE_P1_URL を設定する。実機の Run は Profile（VoiceP1-iPhone）、シミュレーターは Debug（VoiceP1）。実機にはデバッグ用のトークンを渡さない。Profile と Release は App Attest（非対応時は DeviceCheck）を使う。Firebase では App Attest の署名環境を production にする必要がある。これはストア配布を意味しない。事前確認対応の Worker を先に反映する。
+5. 「通話に参加」を押す。ログイン・端末認証・所属と試験枠の確認が通ってからマイクを許可する。待機中もマイクは準備される。押していない間の音声が他端末に届かないことを確認。2人表示を待ち「押して全体」を長押しする。人数・発話者のボタンで一覧と退出を開く。表示は操作状態で、音が届いた証明にはならない。
 
 ## 判定表
 
