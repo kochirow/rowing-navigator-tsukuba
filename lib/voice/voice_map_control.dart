@@ -1,11 +1,10 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../services/team_service.dart';
-import 'pilot_api.dart';
+import 'pilot_build.dart';
 import 'rtc_link.dart';
 import 'voice_session.dart';
 
@@ -14,12 +13,7 @@ class VoiceMapControl extends StatelessWidget {
   final bool right;
   @override
   Widget build(BuildContext context) {
-    if (!kDebugMode ||
-        kIsWeb ||
-        defaultTargetPlatform != TargetPlatform.iOS ||
-        !pilotUrl.startsWith('https://')) {
-      return const SizedBox.shrink();
-    }
+    if (!voicePilotEnabled) return const SizedBox.shrink();
     final m = TeamService.activeMembership;
     if (m == null) return const SizedBox.shrink();
     return Align(

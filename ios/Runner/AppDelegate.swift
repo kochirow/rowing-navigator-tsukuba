@@ -32,7 +32,7 @@ import UserNotifications
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     let messenger = engineBridge.applicationRegistrar.messenger()
-    #if DEBUG
+    #if DEBUG || PROFILE
     let voice = FlutterMethodChannel(name: "rowing/voice-interruption", binaryMessenger: messenger)
     NotificationCenter.default.addObserver(
       forName: AVAudioSession.interruptionNotification, object: nil, queue: .main

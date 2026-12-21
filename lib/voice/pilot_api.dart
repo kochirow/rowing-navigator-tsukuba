@@ -6,9 +6,8 @@ import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../services/team_service.dart';
+import 'pilot_build.dart';
 import 'voice_session.dart';
-
-const pilotUrl = String.fromEnvironment('VOICE_P1_URL');
 
 class PilotApi {
   PilotApi(this.uid, this.team, this.failed);

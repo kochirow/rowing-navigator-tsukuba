@@ -7,6 +7,7 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:rowing_navigator/config/credits_config.dart';
 import 'package:rowing_navigator/firebase_options.dart';
+import 'package:rowing_navigator/voice/pilot_build.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:rowing_navigator/screens/app_entry_gate.dart';
 import 'package:rowing_navigator/theme/app_theme.dart';
@@ -94,7 +95,7 @@ class _FirebaseBootstrapState extends State<FirebaseBootstrap> {
       providerAndroid: kDebugMode
           ? const AndroidDebugProvider()
           : const AndroidPlayIntegrityProvider(),
-      providerApple: kDebugMode
+      providerApple: kDebugMode || useVoiceProfileDebugProvider
           ? const AppleDebugProvider()
           : const AppleAppAttestWithDeviceCheckFallbackProvider(),
     );
