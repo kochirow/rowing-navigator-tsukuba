@@ -6,8 +6,9 @@ typedef Json = Map<String, dynamic>;
 typedef Speaker = ({String key, String name, int? talk});
 
 class VoiceError implements Exception {
-  const VoiceError(this.message, {this.retry = false});
+  const VoiceError(this.message, {this.retry = false, this.status});
   final bool retry;
+  final int? status;
   final String message;
 }
 
@@ -22,28 +23,55 @@ Future<T> voiceStep<T>(String label, Future<T> Function() run) async {
   }
 }
 
+typedef VoiceEvents = ({
+  void Function(Json) room,
+  void Function(bool) online,
+  void Function(Object) failed,
+});
+
+/// One SFU session with its control channel.
 abstract interface class VoiceLink {
-  Future<void> open();
-  Future<Json> poll();
+  String? get key;
+  Future<void> open({String? replaces});
   Future<void> command(Json data);
-  Future<void> microphone(bool enabled);
+
+  /// Stops signaling but keeps the native connection until [close].
+  void detach();
   Future<void> close();
 }
 
-/// One instance per map. A new transport cannot inherit a held pointer.
+/// Microphone and audio session. Outlives links, because iOS may refuse to
+/// start a microphone again while the screen is locked.
+abstract interface class VoiceAudio {
+  Future<void> microphone(bool enabled);
+
+  /// Silences the microphone now, then releases audio once [links] are closed.
+  Future<void> close(Future<void> links);
+}
+
+/// One instance per map. A new link cannot inherit a held pointer.
 class VoiceSession extends ChangeNotifier {
-  VoiceSession(this.create, this.vibrate);
-  final VoiceLink Function(void Function() failed) create;
+  VoiceSession(this.create, this.audio, this.vibrate);
+  final VoiceLink Function(VoiceEvents) create;
+  final VoiceAudio audio;
   final VoidCallback vibrate;
+
+  // Keeps trying for as long as the user stays in the call.
+  static const _delays = [0, 1, 2, 5, 10, 20, 30];
+
   VoiceLink? _link;
-  Timer? _tick, _poll, _retry;
+
+  /// A lost link kept open until its replacement works, so audio never stops.
+  VoiceLink? _old;
+  Timer? _tick, _retry;
   int? _pointer;
   int _seq = 0;
   int _attempt = 0;
   bool _disposed = false;
+  bool _opened = false;
+  bool _online = true;
   bool foreground = true;
   bool sending = false;
-  bool ready = false;
   int seconds = 0;
   String status = '通話に参加';
   String? notice;
@@ -51,54 +79,82 @@ class VoiceSession extends ChangeNotifier {
   Future<void>? _closing;
 
   bool get joined => _link != null || _retry != null;
+  bool get ready => _link != null && _opened && _online;
   void _update() {
     if (!_disposed) notifyListeners();
   }
 
   Future<void> join() async {
     if (joined || _disposed || !foreground) return;
-    status = _attempt == 0 ? '接続中' : '再接続中';
+    _attempt = 0;
     notice = null;
+    await _start();
+  }
+
+  Future<void> _start() async {
+    _retry = null;
+    _opened = false;
+    _online = true;
+    status = _attempt == 0 ? '接続中' : '再接続中';
     late final VoiceLink link;
-    link = create(() => _fail(link));
+    bool current() => link == _link;
+    link = create((
+      room: (data) => current() ? _room(data) : null,
+      online: (value) => current() ? _setOnline(value) : null,
+      failed: (error) => _fail(link, error),
+    ));
     _link = link;
     _update();
     try {
       await _closing;
-      if (link != _link) return;
-      await link.open().timeout(const Duration(seconds: 40));
-      await _refresh(link);
+      if (!current()) return;
+      await link.open(replaces: _old?.key).timeout(const Duration(seconds: 40));
+      if (!current()) return;
+      unawaited(_quiet(_old?.close()));
+      _old = null;
+      _opened = true;
+      _attempt = 0;
+      status = _online ? '全体' : '再接続中';
+      if (_online) notice = null;
+      _update();
     } catch (e) {
       _fail(link, e);
     }
   }
 
-  Future<void> _refresh(VoiceLink link) async {
-    if (link != _link) return;
-    try {
-      final data = await link.poll();
-      if (link != _link) return;
-      people = [
-        for (final p in data['people'])
-          (
-            key: p['key'] as String,
-            name: p['name'] as String,
-            talk: p['talk'] as int?
-          )
-      ];
-      if (sending && people.isEmpty) _stop('相手が退出しました');
-      if (sending && data['seq'] == _seq && data['stoppedBy'] != null) {
-        _stop('${data['stoppedBy']} が送信を停止');
-      }
-      if (data['near'] == true) notice = '残量少・別の連絡手段へ';
-      ready = true;
-      _attempt = 0;
-      status = '全体';
-      _poll = Timer(const Duration(seconds: 1), () => _refresh(link));
-      _update();
-    } catch (e) {
-      _fail(link, e);
+  void _room(Json data) {
+    people = [
+      for (final p in data['people'] as List)
+        (
+          key: p['key'] as String,
+          name: p['name'] as String,
+          talk: p['talk'] as int?
+        )
+    ];
+    if (sending && people.isEmpty) _stop('相手が退出しました');
+    if (sending && data['seq'] == _seq && data['stoppedBy'] != null) {
+      _stop('${data['stoppedBy']} が送信を停止');
     }
+    if (data['near'] == true) notice = '残量少・別の連絡手段へ';
+    _update();
+  }
+
+  // Listening continues while signaling or media recovers. Sending does not:
+  // a stop order could not reach this phone.
+  void _setOnline(bool value) {
+    if (_online == value) return;
+    _online = value;
+    if (!_opened) return;
+    if (value) {
+      status = '全体';
+      notice = null;
+      // The release may have been lost with the old connection.
+      _command({'op': 'press', 'seq': ++_seq, 'down': false});
+    } else {
+      status = '再接続中';
+      _stop('送信停止・再押下が必要です');
+    }
+    _update();
   }
 
   void down(int pointer) {
@@ -134,23 +190,27 @@ class VoiceSession extends ChangeNotifier {
   }
 
   void _gate(bool enabled) {
-    final link = _link!;
-    // Issue native mute immediately, never queue it behind an HTTP request.
-    _guard(link, link.microphone(enabled));
-    _guard(link, link.command({'op': 'press', 'seq': ++_seq, 'down': enabled}));
+    // Issue native mute immediately, never queue it behind the network.
+    final link = _link;
+    audio.microphone(enabled).catchError((Object e) {
+      if (link != null) _fail(link, const VoiceError('マイク制御', retry: true));
+    });
+    _command({'op': 'press', 'seq': ++_seq, 'down': enabled});
   }
 
   void stopOther(Speaker p) {
     if (!ready || p.talk == null) return;
-    final link = _link!;
-    _guard(link, link.command({'op': 'stop', 'target': p.key, 'talk': p.talk}));
+    _command({'op': 'stop', 'target': p.key, 'talk': p.talk});
   }
 
-  Future<void> _guard(VoiceLink link, Future<void> action) async {
+  // The link itself reports a lost connection. A refused command is harmless.
+  void _command(Json data) => unawaited(_quiet(_link?.command(data)));
+
+  static Future<void> _quiet(Future<void>? action) async {
     try {
       await action;
-    } catch (e) {
-      _fail(link, e);
+    } catch (_) {
+      // Reported through VoiceEvents, or already closing.
     }
   }
 
@@ -162,44 +222,50 @@ class VoiceSession extends ChangeNotifier {
     }
   }
 
-  void _fail(VoiceLink link, [Object? error]) {
+  void _fail(VoiceLink link, Object error) {
     if (link != _link) return;
-    leave(error is VoiceError ? error.message : '切断・再参加');
-    if ((error is VoiceError && !error.retry) ||
-        !foreground ||
-        _disposed ||
-        _attempt >= 3) {
-      return;
+    final known = error is VoiceError ? error : null;
+    if (_disposed || (known != null && !known.retry)) {
+      return leave(known?.message ?? '切断・再参加');
     }
-    _attempt++;
+    _pointer = null;
+    _stop(null);
+    _link = null;
+    link.detach();
+    if (_opened) {
+      unawaited(_quiet(_old?.close()));
+      _old = link;
+    } else {
+      unawaited(_quiet(link.close()));
+    }
+    _opened = false;
+    people = const [];
     status = '再接続待ち';
-    if (error is VoiceError) notice = error.message;
-    _retry = Timer(Duration(seconds: 5 * _attempt), () {
-      _retry = null;
-      if (foreground) {
-        join();
-      } else {
-        status = '切断・再参加';
-        _update();
-      }
-    });
+    notice = known?.message ?? '切断・再接続します';
+    final delay = _delays[_attempt.clamp(0, _delays.length - 1)];
+    _attempt++;
+    _retry = Timer(Duration(seconds: delay), _start);
     _update();
   }
 
   void leave([String label = '通話に参加']) {
-    final link = _link;
-    _link = null;
+    final links = [_link, _old].nonNulls.toList();
+    final active = joined;
+    _link = _old = null;
     _retry?.cancel();
     _retry = null;
-    _poll?.cancel();
     _tick?.cancel();
     _pointer = null;
-    ready = sending = false;
+    _opened = sending = false;
     status = label;
     people = const [];
     notice = null;
-    if (link != null) {
-      _closing = link.close().catchError((Object _) {});
+    if (active) {
+      final previous = _closing;
+      _closing = _quiet(audio.close(Future.wait([
+        if (previous != null) previous,
+        for (final link in links) _quiet(link.close()),
+      ])));
     }
     _update();
   }

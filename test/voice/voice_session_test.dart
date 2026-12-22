@@ -6,65 +6,81 @@ import 'package:rowing_navigator/voice/rtc_link.dart';
 import 'package:rowing_navigator/config/warning_audio_config.dart';
 import 'package:audioplayers/audioplayers.dart';
 
-class FakeLink implements VoiceLink {
+class FakeAudio implements VoiceAudio {
   final gates = <bool>[];
-  final commands = <Json>[];
-  final data = <String, dynamic>{
-    'people': [
-      {'key': 'a', 'name': 'A', 'talk': 1},
-      {'key': 'b', 'name': 'B', 'talk': 2}
-    ]
-  };
-  bool closed = false;
-  Completer<void>? pending;
+  int closed = 0;
   @override
-  Future<void> open() async {
-    await pending?.future;
-  }
-
+  Future<void> microphone(bool on) async => gates.add(on);
   @override
-  Future<void> microphone(bool on) async {
-    gates.add(on);
-  }
-
-  @override
-  Future<Json> poll() async => data;
-  @override
-  Future<void> command(Json data) async {
-    commands.add(data);
-  }
-
-  @override
-  Future<void> close() async {
-    closed = true;
+  Future<void> close(Future<void> links) async {
     gates.add(false);
+    await links;
+    closed++;
   }
 }
 
+class FakeLink implements VoiceLink {
+  FakeLink(this.name, this.events);
+  final String name;
+  final VoiceEvents events;
+  final commands = <Json>[];
+  String? replaced;
+  bool closed = false, detached = false;
+  Completer<void>? pending;
+  @override
+  String? get key => name;
+  void room([Json extra = const {}]) => events.room({
+        'people': [
+          {'key': 'a', 'name': 'A', 'talk': 1},
+          {'key': 'b', 'name': 'B', 'talk': 2}
+        ],
+        ...extra
+      });
+  @override
+  Future<void> open({String? replaces}) async {
+    replaced = replaces;
+    await pending?.future;
+    room();
+  }
+
+  @override
+  Future<void> command(Json data) async => commands.add(data);
+  @override
+  void detach() => detached = true;
+  @override
+  Future<void> close() async => closed = true;
+}
+
+const lost = VoiceError('途切れ', retry: true);
+
 void main() {
-  late FakeLink link;
+  late List<FakeLink> links;
+  late FakeAudio audio;
   late VoiceSession s;
-  late void Function() fail;
+  Completer<void>? pending;
   int buzz = 0;
+  FakeLink link() => links.last;
   setUp(() {
     buzz = 0;
-    link = FakeLink();
-    s = VoiceSession((f) {
-      fail = f;
-      return link;
-    }, () => buzz++);
+    pending = null;
+    links = [];
+    audio = FakeAudio();
+    s = VoiceSession((events) {
+      links.add(FakeLink('k${links.length}', events)..pending = pending);
+      return links.last;
+    }, audio, () => buzz++);
   });
   tearDown(() => s.dispose());
 
   testWidgets('retry shows only the safe stage and clears it on leave',
       (tester) async {
-    link.pending = Completer<void>();
+    pending = Completer<void>();
     final join = s.join();
     await tester.pump();
     try {
       await voiceStep('App Check認証', () async => throw StateError('private'));
     } catch (e) {
-      link.pending!.completeError(e);
+      pending!.completeError(e);
     }
     await join;
     expect(s.status, '再接続待ち');
@@ -80,15 +96,15 @@ void main() {
     s.down(1);
     s.down(2);
     s.up(2);
-    expect(link.gates, [true]);
+    expect(audio.gates, [true]);
     s.visible(false);
     s.down(3);
     s.visible(true);
-    expect(link.gates, [true, false]);
+    expect(audio.gates, [true, false]);
     expect(s.sending, isFalse);
     s.down(4);
     s.up(4);
-    expect(link.gates, [true, false, true, false]);
+    expect(audio.gates, [true, false, true, false]);
     s.leave();
   });
 
@@ -102,7 +118,7 @@ void main() {
     expect(buzz, 2);
     await tester.pump(const Duration(seconds: 60));
     s.down(8);
-    expect(link.gates, [true, false]);
+    expect(audio.gates, [true, false]);
     s.up(4);
     s.down(5);
     expect(s.sending, isTrue);
@@ -114,11 +130,9 @@ void main() {
     s.down(1);
     s.up(1);
     s.down(2);
-    link.data.addAll({'seq': 1, 'stoppedBy': 'A'});
-    await tester.pump(const Duration(seconds: 1));
+    link().room({'seq': 1, 'stoppedBy': 'A'});
     expect(s.sending, isTrue);
-    link.data['seq'] = 3;
-    await tester.pump(const Duration(seconds: 1));
+    link().room({'seq': 3, 'stoppedBy': 'A'});
     expect(s.sending, isFalse);
     expect(s.notice, contains('A'));
     s.down(9);
@@ -129,31 +143,95 @@ void main() {
     s.leave();
   });
 
-  testWidgets('old transport cannot reopen mic after reconnect',
+  testWidgets(
+      'short outage keeps the link, stops sending and needs a new press',
       (tester) async {
     await s.join();
-    final old = link;
-    final stale = fail;
     s.down(1);
-    fail();
-    expect(old.closed, isTrue);
-    link = FakeLink();
-    await tester.pump(const Duration(seconds: 5));
-    stale();
+    link().events.online(false);
+    expect(audio.gates, [true, false]);
+    expect(s.ready, isFalse);
+    expect(s.people, hasLength(2));
+    link().events.online(true);
     expect(s.ready, isTrue);
-    expect(link.gates, isEmpty);
+    expect(s.sending, isFalse);
+    // The release is repeated, because the first one may have been lost.
+    expect(link().commands.last, {'op': 'press', 'seq': 3, 'down': false});
+    s.down(1);
+    expect(s.sending, isFalse);
+    s.up(1);
+    s.down(2);
+    expect(s.sending, isTrue);
+    expect(links, hasLength(1));
+    expect(link().closed, isFalse);
     s.leave();
   });
 
+  testWidgets('a lost link is replaced before it closes, even while locked',
+      (tester) async {
+    await s.join();
+    s.down(1);
+    final old = link();
+    s.visible(false);
+    pending = Completer<void>();
+    old.events.failed(lost);
+    expect(old.detached, isTrue);
+    await tester.pump();
+    await tester.pump(Duration.zero);
+    expect(links, hasLength(2));
+    expect(link().replaced, 'k0');
+    expect(old.closed, isFalse);
+    expect(audio.closed, 0);
+    pending!.complete();
+    await tester.pump();
+    expect(s.ready, isTrue);
+    expect(old.closed, isTrue);
+    old.events.failed(lost);
+    old.events.online(false);
+    expect(s.ready, isTrue);
+    expect(s.sending, isFalse);
+    expect(audio.gates, [true, false]);
+    s.leave();
+  });
+
+  testWidgets('keeps retrying a long outage until leave', (tester) async {
+    await s.join();
+    link().events.failed(lost);
+    pending = Completer<void>()..future.ignore();
+    pending!.completeError(lost);
+    await tester.pump(const Duration(minutes: 5));
+    expect(links.length, greaterThan(8));
+    expect(s.joined, isTrue);
+    expect(links.first.closed, isFalse);
+    expect(links.skip(1).every((l) => l.closed), isTrue);
+    s.leave();
+    await tester.pump();
+    expect(links.first.closed, isTrue);
+    expect(audio.closed, 1);
+    final count = links.length;
+    await tester.pump(const Duration(minutes: 5));
+    expect(links, hasLength(count));
+  });
+
+  testWidgets('a refusal ends the call and releases audio', (tester) async {
+    await s.join();
+    link().events.failed(const VoiceError('上限停止・翌期再確認'));
+    await tester.pump(const Duration(minutes: 1));
+    expect(s.joined, isFalse);
+    expect(s.status, '上限停止・翌期再確認');
+    expect(audio.closed, 1);
+    expect(links, hasLength(1));
+  });
+
   testWidgets('leave during setup ignores late completion', (tester) async {
-    link.pending = Completer();
+    pending = Completer();
     final joined = s.join();
     await tester.pump();
     s.leave();
-    link.pending!.complete();
+    pending!.complete();
     await joined;
     expect(s.ready, isFalse);
-    expect(link.closed, isTrue);
+    expect(link().closed, isTrue);
     s.leave();
   });
 

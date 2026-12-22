@@ -1,6 +1,6 @@
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:rowing_navigator/voice/pilot_api.dart';
+import 'package:rowing_navigator/voice/voice_signal.dart';
 import 'package:rowing_navigator/voice/voice_session.dart';
 
 void main() {

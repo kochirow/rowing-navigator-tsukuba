@@ -1,63 +1,132 @@
 import { createRemoteJWKSet, jwtVerify } from "jose";
-import { budget, check, Failure, step } from "./room.mjs";
+import {
+  budget,
+  check,
+  checkOffer,
+  Failure,
+  isLive,
+  maxPeers,
+  maxSubs,
+  missing,
+  press,
+  snapshot,
+  stop,
+  trackOk,
+} from "./room.mjs";
 
 const keys = createRemoteJWKSet(
   new URL("https://firebaseappcheck.googleapis.com/v1/jwks"),
 );
-const reply = (body, status = 200) =>
-  Response.json(body, {
-    status,
-    headers: { "Cache-Control": "no-store" },
-  });
+const maxMessage = 98304;
+const answerMs = 15000;
+const memberMs = 30000;
+
+async function attest(token, env) {
+  try {
+    const { payload } = await jwtVerify(token, keys, {
+      algorithms: ["RS256"],
+      issuer: "https://firebaseappcheck.googleapis.com/" + env.NUMBER,
+      audience: "projects/" + env.NUMBER,
+      requiredClaims: ["exp", "sub"],
+    });
+    return payload.sub === env.IOS_APP;
+  } catch {
+    return false;
+  }
+}
+
+const refuse = (status) =>
+  new Response(null, { status, headers: { "Cache-Control": "no-store" } });
 
 export default {
   async fetch(request, env) {
-    if (request.method !== "POST" || new URL(request.url).pathname !== "/call")
-      return reply({}, 404);
-    const size = Number(request.headers.get("content-length"));
-    if (!(size > 0 && size <= 98304)) return reply({}, 413);
-    try {
-      const token = request.headers.get("X-Firebase-AppCheck");
-      const { payload } = await jwtVerify(token, keys, {
-        algorithms: ["RS256"],
-        issuer: "https://firebaseappcheck.googleapis.com/" + env.NUMBER,
-        audience: "projects/" + env.NUMBER,
-        requiredClaims: ["exp", "sub"],
-      });
-      check(payload.sub === env.IOS_APP, 403);
-    } catch {
-      return reply({ stage: "appCheck" }, 403);
-    }
+    if (new URL(request.url).pathname !== "/call") return refuse(404);
+    if (request.headers.get("Upgrade") !== "websocket") return refuse(426);
+    // 401 means the app attestation only. Membership failures are 403.
+    if (!(await attest(request.headers.get("X-Firebase-AppCheck"), env)))
+      return refuse(401);
     return env.ROOM.get(env.ROOM.idFromName("pilot")).fetch(request);
   },
 };
 
+function send(ws, body) {
+  try {
+    ws.send(JSON.stringify(body));
+  } catch {
+    // The peer lease, not the socket, decides when a participant is gone.
+  }
+}
+function hangUp(ws, code) {
+  try {
+    ws.close(code);
+  } catch {
+    // Already closed.
+  }
+}
+
+// All state changes are synchronous on this.state. Network calls never hold a
+// room-wide lock: one slow phone must not delay the other thirteen.
 export class Room {
   constructor(ctx, env) {
     this.ctx = ctx;
     this.env = env;
-    this.cache = new Map();
+    ctx.blockConcurrencyWhile(async () => {
+      this.state = (await ctx.storage.get("state")) ?? { peers: [] };
+      this.alarmAt = await ctx.storage.getAlarm();
+      // An SFU call was cut off by a restart. Its outcome is unknown.
+      for (const p of this.state.peers) {
+        p.subs ??= [];
+        if (p.mutating) {
+          delete p.mutating;
+          p.closing = true;
+        }
+      }
+      await this.save();
+    });
   }
 
-  async member(headers, uid) {
+  // --- storage -----------------------------------------------------------
+
+  async save() {
+    const { storage } = this.ctx;
+    const now = Date.now();
+    const { peers } = this.state;
+    for (const p of peers) {
+      if (p.until <= now) this.retire(p);
+      if (p.closing) p.retryAt ??= now;
+    }
+    const jobs = [storage.put("state", this.state)];
+    if (peers.length) {
+      // Renewals move leases later. An early alarm just re-arms itself, which
+      // costs far fewer writes than moving the alarm on every renewal.
+      const next = Math.min(
+        ...peers.map((p) => (p.closing ? p.retryAt : p.until)),
+      );
+      if (this.alarmAt == null || next < this.alarmAt) {
+        this.alarmAt = next;
+        jobs.push(storage.setAlarm(next));
+      }
+    }
+    await Promise.all(jobs);
+    // Every retirement is followed by a save, so nobody keeps a ghost.
+    if (this.departed) {
+      this.departed = false;
+      this.broadcast();
+    }
+  }
+
+  // --- external services -------------------------------------------------
+
+  async member({ uid, team, auth, proof }) {
     const { PROJECT, TEAM } = this.env;
-    const auth = headers.get("authorization");
     check(
-      /^Bearer \S+$/.test(auth) &&
-        /^[\w-]{1,128}$/.test(uid) &&
-        typeof uid === "string" &&
-        TEAM &&
-        /^[\w-]+$/.test(TEAM),
+      TEAM &&
+        /^[\w-]+$/.test(TEAM) &&
+        team === TEAM &&
+        /^Bearer \S+$/.test(auth) &&
+        /^[\w-]{1,128}$/.test(uid),
       403,
     );
-    const cached = this.cache.get(uid);
-    if (
-      cached &&
-      cached.team === TEAM &&
-      cached.auth === auth &&
-      cached.until > Date.now()
-    )
-      return cached;
     // Firestore rules only allow the owner to GET users/{uid}. Also require
     // the canonical member document, since teamId alone is not membership.
     const read = async (path) => {
@@ -67,25 +136,20 @@ export class Room {
           "/databases/(default)/documents/" +
           path,
         {
-          headers: {
-            Authorization: auth,
-            "X-Firebase-AppCheck": headers.get("X-Firebase-AppCheck"),
-          },
-          signal: AbortSignal.timeout(2500),
+          headers: { Authorization: auth, "X-Firebase-AppCheck": proof },
+          signal: AbortSignal.timeout(4000),
           redirect: "manual",
         },
       );
-      check(r.ok, 403);
-      return (await r.json()).fields;
+      // Only a definite refusal ends a call. An outage is retried by the lease.
+      check(r.ok, [401, 403, 404].includes(r.status) ? 403 : 502);
+      return (await r.json()).fields ?? {};
     };
     check((await read("users/" + uid)).teamId?.stringValue === TEAM, 403);
     const member = await read("teams/" + TEAM + "/members/" + uid);
     const name = member.displayName?.stringValue?.trim().slice(0, 24);
     check(name, 403);
-    const user = { uid, auth, name, team: TEAM, until: Date.now() + 30000 };
-    if (this.cache.size >= 32) this.cache.clear();
-    this.cache.set(uid, user);
-    return user;
+    return name;
   }
 
   async api(path, body, method = "POST") {
@@ -110,24 +174,347 @@ export class Room {
     return result;
   }
 
-  async save(state) {
-    const db = this.ctx.storage;
-    const now = Date.now();
-    for (const p of state.peers) {
-      if (p.until <= now) p.closing = true;
-      if (p.closing) p.retryAt ??= now;
-    }
-    await db.put("state", state);
-    if (state.peers.length) {
-      await db.setAlarm(
-        Math.min(...state.peers.map((p) => (p.closing ? p.retryAt : p.until))),
-      );
-    } else {
-      await db.deleteAlarm();
+  // One SFU change at a time per session. A failure leaves the session in an
+  // unknown state, so it is replaced instead of retried.
+  async mutate(p, run) {
+    check(!p.mutating && !p.closing, 409);
+    p.mutating = true;
+    await this.save();
+    try {
+      const result = await run();
+      check(!p.closing, 409);
+      return result;
+    } catch (e) {
+      this.retire(p);
+      throw e;
+    } finally {
+      delete p.mutating;
     }
   }
 
+  // --- participants ------------------------------------------------------
+
+  sockets() {
+    return this.ctx
+      .getWebSockets()
+      .filter((ws) => ws.readyState === 1)
+      .map((ws) => ({ ws, at: ws.deserializeAttachment() ?? {} }));
+  }
+
+  socketOf(p) {
+    return this.sockets().find(({ at }) => at.key === p.key)?.ws;
+  }
+
+  // Stop using a session. The alarm confirms the SFU closure separately.
+  retire(p) {
+    if (p.closing) return;
+    p.closing = true;
+    p.talk = null;
+    this.departed = true;
+    for (const { ws, at } of this.sockets()) {
+      if (at.key !== p.key) continue;
+      ws.serializeAttachment({ ...at, key: null });
+      send(ws, { op: "reset" });
+    }
+  }
+
+  broadcast() {
+    const now = Date.now();
+    for (const { ws, at } of this.sockets()) {
+      const me = this.state.peers.find((p) => p.key === at.key);
+      if (!me?.active || !isLive(me, now)) continue;
+      send(ws, {
+        op: "room",
+        ...snapshot(this.state.peers, me, now),
+        near: this.near === true,
+      });
+    }
+  }
+
+  renew(p, now) {
+    const lease = budget(this.state, this.env, now);
+    this.near = lease.near;
+    if (p) p.until = lease.until;
+    return lease.until;
+  }
+
+  // Offer every missing speaker to one listener. Called after any change, and
+  // again on each renewal, so a skipped or failed offer heals by itself.
+  async sync(me) {
+    const now = Date.now();
+    if (!me.active || !isLive(me, now) || me.pending || me.mutating) return;
+    if (!this.socketOf(me)) return;
+    const add = missing(this.state.peers, me, now);
+    if (!add.length) return;
+    try {
+      if (me.subs.length + add.length > maxSubs) {
+        this.retire(me);
+        return;
+      }
+      const sdp = await this.mutate(me, async () => {
+        const result = await this.api(me.sessionId + "/tracks/new", {
+          tracks: add.map((p) => ({
+            location: "remote",
+            sessionId: p.sessionId,
+            trackName: "voice",
+          })),
+        });
+        check(result.tracks?.length === add.length, 502);
+        const got = add.filter((_, i) => trackOk(result.tracks[i]));
+        if (!got.length) return null;
+        check(result.sessionDescription?.type === "offer", 502);
+        me.mids.push(
+          ...result.tracks.filter(trackOk).map((t) => String(t.mid)),
+        );
+        me.pending = got.map((p) => p.key);
+        me.pendingAt = Date.now();
+        return result.sessionDescription.sdp;
+      });
+      const ws = this.socketOf(me);
+      if (sdp && ws) send(ws, { op: "offer", sdp });
+    } catch {
+      // mutate already replaced the session and told the phone to rejoin.
+    } finally {
+      await this.save();
+    }
+  }
+
+  syncAll() {
+    this.ctx.waitUntil(
+      Promise.all(this.state.peers.map((p) => this.sync(p))),
+    );
+  }
+
+  // --- connection --------------------------------------------------------
+
+  async fetch(request) {
+    const h = request.headers;
+    const uid = h.get("X-Voice-Uid");
+    const key = h.get("X-Voice-Key");
+    try {
+      const { APP_ID, APP_SECRET, TEAM } = this.env;
+      check(APP_ID && APP_SECRET, 503);
+      const name = await this.member({
+        uid,
+        team: h.get("X-Voice-Team"),
+        auth: h.get("Authorization"),
+        proof: h.get("X-Firebase-AppCheck"),
+      });
+      const now = Date.now();
+      check(!this.state.team || this.state.team === TEAM, 503);
+      let me;
+      if (key) {
+        me = this.state.peers.find((p) => p.key === key && p.uid === uid);
+        check(me && isLive(me, now), 409);
+        // The SDP exchange was cut off halfway. Only a new session is safe.
+        if (me.pending || me.mutating || !me.active) {
+          this.retire(me);
+          await this.save();
+          throw new Failure(409);
+        }
+        this.renew(me, now);
+        for (const { ws, at } of this.sockets()) {
+          if (at.key !== key) continue;
+          ws.serializeAttachment({ ...at, key: null });
+          hangUp(ws, 4000);
+        }
+      } else {
+        // Validate the window without reserving bandwidth or starting the SFU.
+        budget({ ...this.state }, this.env, now);
+      }
+      const [client, server] = Object.values(new WebSocketPair());
+      this.ctx.acceptWebSocket(server);
+      server.serializeAttachment({
+        uid,
+        name,
+        key: me?.key ?? null,
+        checked: now,
+      });
+      if (me) {
+        await this.save();
+        this.broadcast();
+        this.ctx.waitUntil(this.sync(me));
+      }
+      return new Response(null, { status: 101, webSocket: client });
+    } catch (e) {
+      const status = e instanceof Failure ? e.status : 502;
+      if (status === 429 || status === 503) await this.shutDown(status);
+      return refuse(status);
+    }
+  }
+
+  // Budget or trial window is over. Close every session, not just the caller's.
+  async shutDown(status) {
+    for (const p of this.state.peers) {
+      p.closing = true;
+      p.talk = null;
+    }
+    await this.save();
+    for (const { ws, at } of this.sockets()) {
+      ws.serializeAttachment({ ...at, key: null });
+      hangUp(ws, 4000 + status);
+    }
+  }
+
+  async webSocketMessage(ws, raw) {
+    let data;
+    try {
+      check(typeof raw === "string" && raw.length <= maxMessage);
+      data = JSON.parse(raw);
+      check(data && typeof data === "object");
+    } catch {
+      return hangUp(ws, 1008);
+    }
+    let status = 200;
+    let body;
+    try {
+      body = await this.handle(ws, data);
+    } catch (e) {
+      status = e instanceof Failure ? e.status : 502;
+    }
+    await this.save();
+    send(ws, { id: data.id, status, ...body });
+    if (status === 429 || status === 503) await this.shutDown(status);
+  }
+
+  webSocketClose(ws) {
+    // Not a leave. The phone may resume within its lease.
+    hangUp(ws, 1000);
+  }
+
+  async handle(ws, data) {
+    const at = ws.deserializeAttachment();
+    const now = Date.now();
+    const { peers } = this.state;
+    if (data.op === "join") return this.join(ws, at, data, now);
+
+    const me = peers.find((p) => p.key === at.key);
+    check(me && isLive(me, now), 409);
+    switch (data.op) {
+      case "beat":
+        return this.beat(ws, at, me, data);
+      case "ready":
+        me.active = true;
+        this.syncAll();
+        break;
+      case "answer": {
+        const { pending } = me;
+        check(
+          pending && typeof data.sdp === "string" && data.sdp.startsWith("v=0"),
+        );
+        await this.mutate(me, () =>
+          this.api(
+            me.sessionId + "/renegotiate",
+            { sessionDescription: { type: "answer", sdp: data.sdp } },
+            "PUT",
+          ),
+        );
+        me.subs.push(...pending);
+        me.pending = null;
+        // Someone may have joined during this exchange.
+        this.ctx.waitUntil(this.sync(me));
+        break;
+      }
+      case "press":
+        check(me.active, 409);
+        press(me, data, now);
+        break;
+      case "stop":
+        stop(peers, me, data, now);
+        break;
+      case "leave":
+        ws.serializeAttachment({ ...at, key: null });
+        this.retire(me);
+        break;
+      default:
+        check(false);
+    }
+    this.broadcast();
+    return {};
+  }
+
+  async join(ws, at, data, now) {
+    const { peers } = this.state;
+    check(!at.key, 409);
+    checkOffer(data.sdp);
+    const old = peers.find((p) => p.uid === at.uid && isLive(p, now));
+    if (old) {
+      // Replace the caller's own lost session, or one with no phone attached
+      // such as after a force quit. Never steal a working second device.
+      check(old.key === data.replaces || !this.socketOf(old), 409);
+      this.retire(old);
+    }
+    // Retired sessions still count until the SFU confirms their closure.
+    check(peers.length < maxPeers, 409);
+    const p = {
+      uid: at.uid,
+      name: at.name,
+      key: crypto.randomUUID(),
+      sessionId: null,
+      until: this.renew(null, now),
+      seq: 0,
+      subs: [],
+      mids: ["0"],
+      active: false,
+    };
+    this.state.team = this.env.TEAM;
+    peers.push(p);
+    // Attach before awaiting, so a failure or a restart can find this socket.
+    ws.serializeAttachment({ ...at, key: p.key });
+    try {
+      const sdp = await this.mutate(p, async () => {
+        const { sessionId } = await this.api("new");
+        check(typeof sessionId === "string" && /^[\w-]+$/.test(sessionId), 502);
+        p.sessionId = sessionId;
+        const result = await this.api(sessionId + "/tracks/new", {
+          sessionDescription: { type: "offer", sdp: data.sdp },
+          tracks: [{ location: "local", mid: "0", trackName: "voice" }],
+        });
+        check(result.tracks?.length === 1 && trackOk(result.tracks[0]), 502);
+        check(result.sessionDescription?.type === "answer", 502);
+        return result.sessionDescription.sdp;
+      });
+      return { key: p.key, sdp, lease: p.until - Date.now() };
+    } finally {
+      this.broadcast();
+    }
+  }
+
+  async beat(ws, at, me, data) {
+    if (at.checked + memberMs <= Date.now()) {
+      try {
+        check(await attest(data.proof, this.env), 403);
+        await this.member({ ...data, uid: at.uid, team: this.env.TEAM });
+      } catch (e) {
+        if (e instanceof Failure && e.status === 403) this.retire(me);
+        throw e;
+      }
+      // The key may have changed while waiting. Do not write it back.
+      ws.serializeAttachment({
+        ...ws.deserializeAttachment(),
+        checked: Date.now(),
+      });
+    }
+    const now = Date.now();
+    check(isLive(me, now), 409);
+    if (me.pending && me.pendingAt + answerMs <= now) {
+      this.retire(me);
+      check(false, 409);
+    }
+    const lease = this.renew(me, now) - now;
+    for (const p of this.state.peers) {
+      if (p.talk && now >= p.deadline) p.stoppedBy ??= "時間制限";
+    }
+    this.broadcast();
+    this.ctx.waitUntil(this.sync(me));
+    return { lease };
+  }
+
+  // --- closing -----------------------------------------------------------
+
   async closePeer(p) {
+    // No session ID was ever received, so no media could be negotiated.
+    if (!p.sessionId) return true;
     try {
       if (p.failures || p.until < Date.now() - 30000) {
         const session = await this.api(p.sessionId, undefined, "GET");
@@ -157,92 +544,27 @@ export class Room {
     }
   }
 
-  async run(request) {
-    const db = this.ctx.storage;
-    const state = (await db.get("state")) ?? { peers: [] };
-    let data;
-    try {
-      if (request) {
-        data = await request.json().catch(() => null);
-        check(
-          data &&
-            data.team === this.env.TEAM &&
-            this.env.APP_SECRET &&
-            this.env.APP_ID,
-          403,
-        );
-        const user = await this.member(request.headers, data.uid);
-        const now = Date.now();
-        if (data.op === "preflight") {
-          // Validate the window without reserving bandwidth or starting the SFU.
-          budget({ ...state }, this.env, now);
-          check(!state.team || state.team === data.team, 503);
-          return reply({ ready: true });
-        }
-        const lease = budget(state, this.env, now);
-        check(!state.team || state.team === data.team, 503);
-        state.team = data.team;
-        for (const p of state.peers) {
-          if (p.talk && now >= p.deadline) p.stoppedBy ??= "時間制限";
-        }
-        const result = await step(
-          state.peers,
-          user,
-          data,
-          this.api.bind(this),
-          now,
-          lease.until,
-        );
-        return reply({ ...result, near: lease.near, lease: lease.until - now });
-      }
-    } catch (e) {
-      const status = e instanceof Failure ? e.status : 502;
-      if (status === 429 || status === 503) {
-        for (const p of state.peers) p.closing = true;
-      }
-      return reply({}, status);
-    } finally {
-      await this.save(state);
-    }
-  }
-
-  fetch(request) {
-    return this.ctx.blockConcurrencyWhile(() => this.run(request));
-  }
-
   async alarm() {
-    const db = this.ctx.storage;
-    // Make expiry irreversible before releasing the lock for SFU network I/O.
-    const due = await this.ctx.blockConcurrencyWhile(async () => {
-      const state = (await db.get("state")) ?? { peers: [] };
-      const now = Date.now();
-      const pending = state.peers.filter(
-        (p) => (p.closing ? (p.retryAt ?? 0) : p.until) <= now,
-      );
-      for (const p of pending) {
-        p.closing = true;
-        p.retryAt = now + 22000;
-      }
-      await this.save(state);
-      return pending;
+    this.alarmAt = null;
+    await this.save();
+    const now = Date.now();
+    const due = this.state.peers.filter(
+      (p) => p.closing && (p.retryAt ?? 0) <= now,
+    );
+    const ready = due.filter((p) => !p.mutating);
+    for (const p of due) p.retryAt = now + (p.mutating ? 1000 : 22000);
+    await this.save();
+    if (!ready.length) return;
+    const closed = await Promise.all(ready.map((p) => this.closePeer(p)));
+    ready.forEach((p, i) => {
+      if (closed[i]) return;
+      p.failures = Math.min((p.failures ?? 0) + 1, 6);
+      p.retryAt = Date.now() + 5000 * 2 ** (p.failures - 1);
+      console.warn("Voice track closure deferred");
     });
-    if (!due.length) return;
-    const closed = await Promise.all(due.map((p) => this.closePeer(p)));
-    await this.ctx.blockConcurrencyWhile(async () => {
-      // A new join may have reused the user ID while close was in flight.
-      const state = await db.get("state");
-      state.peers = state.peers.filter((p) => {
-        const i = due.findIndex(
-          (q) => q.key === p.key && q.sessionId === p.sessionId,
-        );
-        if (i < 0 || !p.closing) return true;
-        if (closed[i]) return false;
-        p.failures = Math.min((p.failures ?? 0) + 1, 6);
-        p.retryAt = Date.now() + 5000 * 2 ** (p.failures - 1);
-        console.warn("Voice track closure deferred");
-        return true;
-      });
-      await this.save(state);
-    });
+    this.state.peers = this.state.peers.filter(
+      (p) => !closed[ready.indexOf(p)],
+    );
+    await this.save();
   }
 }

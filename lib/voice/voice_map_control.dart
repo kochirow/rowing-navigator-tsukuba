@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../services/team_service.dart';
 import 'pilot_build.dart';
+import 'rtc_audio.dart';
 import 'rtc_link.dart';
 import 'voice_session.dart';
 
@@ -35,8 +36,10 @@ class _Panel extends StatefulWidget {
 }
 
 class _PanelState extends State<_Panel> with WidgetsBindingObserver {
+  final audio = RtcAudio();
   late final session = VoiceSession(
-      (failed) => RtcLink(widget.uid, widget.team, failed),
+      (events) => RtcLink(widget.uid, widget.team, audio, events),
+      audio,
       () => unawaited(HapticFeedback.mediumImpact()));
   static const channel = MethodChannel('rowing/voice-interruption');
 
