@@ -16,7 +16,14 @@ export const maxPeers = 14;
 export const maxSubs = 64;
 
 const limit = 950e9;
-export function budget(state, env, now) {
+// Opus is capped at 32 kbps, about 60 kbps with packet headers. Assume twice
+// that for every stream, all the time, although silence sends far less.
+// An estimate to be checked against Cloudflare's measured usage.
+const streamBytesPerMinute = (128000 / 8) * 60;
+const roomBytes = (n) => n * (n - 1) * streamBytesPerMinute;
+
+// peers: every session that may still receive audio, including unclosed ones.
+export function budget(state, env, now, peers) {
   const start = Number(env.PERIOD_START),
     end = Number(env.PERIOD_END);
   const until = Number(env.UNTIL),
@@ -27,7 +34,7 @@ export function budget(state, env, now) {
       end - start <= 32 * 86400000 &&
       until > now &&
       until <= end &&
-      until <= now + 3600000 &&
+      until <= now + 3 * 3600000 &&
       /^\d+$/.test(env.OTHER_BYTES) &&
       Number.isSafeInteger(base),
     503,
@@ -37,15 +44,17 @@ export function budget(state, env, now) {
     Object.assign(state, { period: start, end, reserved: 0, stopped: false });
   }
   check(end === state.end, 503);
-  // Reserve every started minute for all 14x13 streams at 1 Mbps each,
-  // plus a minute for delayed shutdown. A trial estimate, not a billing cap.
+  // Reserve each started minute for the largest room seen in it, plus one full
+  // room minute for delayed shutdown. Not a billing cap.
   const minute = Math.floor(now / 60000);
-  const charge = 14 * 13 * 125000 * 60;
   if (state.minute !== minute) {
-    state.reserved += charge;
     state.minute = minute;
+    state.charged = 0;
   }
-  const projected = base + state.reserved + charge;
+  const charge = Math.max(state.charged ?? 0, roomBytes(peers));
+  state.reserved += charge - (state.charged ?? 0);
+  state.charged = charge;
+  const projected = base + state.reserved + roomBytes(maxPeers);
   if (projected >= limit) state.stopped = true;
   check(!state.stopped, 429);
   return { until: Math.min(now + leaseMs, until), near: projected >= 900e9 };

@@ -10,33 +10,45 @@ const env = {
   UNTIL: "2000000",
 };
 
-test("reserve once per minute, persist cutoff, require verified rollover", () => {
+const stream = 960000; // bytes per listener, speaker and minute
+
+test("reserve the largest room of each minute once", () => {
   const state = {};
-  budget(state, env, now);
-  const first = state.reserved;
-  budget(state, env, now);
-  assert.equal(state.reserved, first);
-  assert.throws(
-    () => budget(state, { ...env, OTHER_BYTES: "949000000000" }, now),
-    { status: 429 },
-  );
-  assert.throws(() => budget(structuredClone(state), env, now), {
+  const at = (time, peers) => budget(state, env, time, peers);
+  at(now, 2);
+  assert.equal(state.reserved, 2 * stream);
+  at(now, 2);
+  at(now, 14);
+  at(now, 3);
+  assert.equal(state.reserved, 14 * 13 * stream);
+  at(now + 60000, 3);
+  assert.equal(state.reserved, (14 * 13 + 6) * stream);
+});
+
+test("a month of full practices fits, the cutoff persists until rollover", () => {
+  assert.ok(60 * 60 * 14 * 13 * stream < 950e9);
+  const state = {};
+  // One minute of a full room must still fit below 950 GB.
+  const room = 14 * 13 * stream;
+  const edge = { ...env, OTHER_BYTES: String(950e9 - room - 1) };
+  budget(state, edge, now, 0);
+  assert.equal(state.stopped, false);
+  assert.throws(() => budget(state, edge, now, 2), { status: 429 });
+  assert.throws(() => budget(structuredClone(state), env, now, 2), {
     status: 429,
   });
-  assert.throws(() => budget(state, { ...env, OTHER_BYTES: "" }, now), {
+  assert.throws(() => budget(state, { ...env, OTHER_BYTES: "" }, now, 2), {
     status: 503,
   });
-  budget(
-    state,
-    {
-      ...env,
-      PERIOD_START: "5000000",
-      PERIOD_END: "9000000",
-      UNTIL: "7000000",
-    },
-    6000000,
-  );
+  const next = {
+    ...env,
+    PERIOD_START: "5000000",
+    PERIOD_END: "9000000",
+    UNTIL: "7000000",
+  };
+  budget(state, next, 6000000, 2);
   assert.equal(state.stopped, false);
+  assert.equal(state.reserved, 2 * stream);
 });
 
 test("only one send-only audio track can be published", () => {

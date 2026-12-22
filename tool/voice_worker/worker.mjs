@@ -232,7 +232,9 @@ export class Room {
   }
 
   renew(p, now) {
-    const lease = budget(this.state, this.env, now);
+    const { peers } = this.state;
+    // A joining phone has no entry yet.
+    const lease = budget(this.state, this.env, now, peers.length + (p ? 0 : 1));
     this.near = lease.near;
     if (p) p.until = lease.until;
     return lease.until;
@@ -320,7 +322,7 @@ export class Room {
         }
       } else {
         // Validate the window without reserving bandwidth or starting the SFU.
-        budget({ ...this.state }, this.env, now);
+        budget({ ...this.state }, this.env, now, this.state.peers.length);
       }
       const [client, server] = Object.values(new WebSocketPair());
       this.ctx.acceptWebSocket(server);

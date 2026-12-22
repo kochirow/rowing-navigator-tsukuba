@@ -165,9 +165,10 @@ test("end of the trial window closes every session and refuses new ones", async 
 
 test("budget cutoff closes every session and stays closed", async (t) => {
   const { phones, phone, sfu, sim } = await trio(t, {
-    OTHER_BYTES: "946500000000",
+    // Room for one full minute plus about two minutes of three phones.
+    OTHER_BYTES: String(950e9 - 14 * 13 * 960000 - 2.5 * 6 * 960000),
   });
-  for (let i = 0; i < 9 && phones[0].closeCode === null; i++) {
+  for (let i = 0; i < 24 && phones[0].closeCode === null; i++) {
     await sim(10000);
     await Promise.race([
       Promise.all(phones.map((p) => p.call("beat"))),
@@ -221,7 +222,7 @@ test("closure needs every track, or proof that the session is gone", async (t) =
 });
 
 test("14 phones join at once and stay for an hour within free limits", async (t) => {
-  // The trial window is capped at one hour. Compare double the use with limits.
+  // One simulated hour. Compare double the use with the daily limits.
   const { phone, sfu, sim, db } = await simulate(t, {
     UNTIL: String(Date.now() + 3590000),
   });
