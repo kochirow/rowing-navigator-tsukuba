@@ -321,8 +321,9 @@ export class Room {
           hangUp(ws, 4000);
         }
       } else {
-        // Validate the window without reserving bandwidth or starting the SFU.
-        budget({ ...this.state }, this.env, now, this.state.peers.length);
+        // Check the window before the phone opens its microphone. This must use
+        // the real state, or a cutoff found here would be forgotten.
+        budget(this.state, this.env, now, this.state.peers.length);
       }
       const [client, server] = Object.values(new WebSocketPair());
       this.ctx.acceptWebSocket(server);
