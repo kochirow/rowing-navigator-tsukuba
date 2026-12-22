@@ -9,8 +9,13 @@ import 'package:audioplayers/audioplayers.dart';
 class FakeAudio implements VoiceAudio {
   final gates = <bool>[];
   int closed = 0;
+  bool broken = false;
   @override
-  Future<void> microphone(bool on) async => gates.add(on);
+  Future<void> microphone(bool on) async {
+    if (broken) throw StateError('native');
+    gates.add(on);
+  }
+
   @override
   Future<void> close(Future<void> links) async {
     gates.add(false);
@@ -192,6 +197,57 @@ void main() {
     expect(s.sending, isFalse);
     expect(audio.gates, [true, false]);
     s.leave();
+  });
+
+  testWidgets('a failed mute cuts the microphone and link without waiting',
+      (tester) async {
+    await s.join();
+    s.down(1);
+    audio.broken = true;
+    pending = Completer<void>();
+    s.up(1);
+    await tester.pump();
+    // Released before any replacement exists, never kept for a fast recovery.
+    expect(links.first.closed, isTrue);
+    expect(audio.closed, 1);
+    expect(s.sending, isFalse);
+    expect(s.ready, isFalse);
+    s.down(2);
+    expect(s.sending, isFalse);
+    audio.broken = false;
+    await tester.pump(const Duration(seconds: 1));
+    expect(links, hasLength(2));
+    expect(link().replaced, isNull);
+    pending!.complete();
+    await tester.pump();
+    expect(s.ready, isTrue);
+    expect(s.sending, isFalse);
+    s.leave();
+  });
+
+  testWidgets('a failed mute during a lost connection also cuts the microphone',
+      (tester) async {
+    await s.join();
+    s.down(1);
+    audio.broken = true;
+    link().events.failed(lost);
+    await tester.pump();
+    expect(links.first.closed, isTrue);
+    expect(audio.closed, 1);
+    s.leave();
+  });
+
+  testWidgets('a late mute failure cannot restart a call after leave',
+      (tester) async {
+    await s.join();
+    s.down(1);
+    audio.broken = true;
+    s.up(1);
+    s.leave();
+    await tester.pump(const Duration(minutes: 1));
+    expect(s.joined, isFalse);
+    expect(links, hasLength(1));
+    expect(audio.closed, 1);
   });
 
   testWidgets('keeps retrying a long outage until leave', (tester) async {
