@@ -28,11 +28,25 @@ class RowingCourseGuidance {
   /// 描画に使う、現在のレーンと同じ水域の往復境界。
   final ChannelCenterline divider;
 
+  final ChannelLane lane;
+
+  /// 同じ中心線に沿って逆向きに進むレーンが1本のときに表示する。
+  final ChannelLane? oppositeLane;
+
+  String? get laneLabel => _legLabel(lane.displayLeg);
+  String? get oppositeLaneLabel => _legLabel(oppositeLane?.displayLeg);
+
+  static String? _legLabel(String? leg) => switch (leg) {
+        'outbound' => '往路',
+        'return' => '復路',
+        _ => null,
+      };
+
   /// 艇尾側から艇首側へ並べたレーン中央の線。
   final List<LatLng> route;
 
   const RowingCourseGuidance._(this.correctionDegrees, this.status, this.target,
-      this.divider, this.route);
+      this.divider, this.lane, this.oppositeLane, this.route);
 
   /// [available] は測位・方位の信頼性、ほかの警告、区域読込の状態を反映する。
   /// [excludedAreas] は港・転回区域や障害物など、案内線を通せない範囲。
@@ -83,7 +97,7 @@ class RowingCourseGuidance {
     final sign = lane.direction == LaneDirection.along ? 1 : -1;
     final laneBearing = frame.tangentBearingDegrees + (sign < 0 ? 180 : 0);
     final departure = relativeBearingDegrees(boat.heading, laneBearing).abs();
-    // 復路では中心線の頂点順を逆にたどる。横断中・逆走中は復帰先を決めない。
+    // against では中心線の頂点順を逆にたどる。横断中・逆走中は復帰先を決めない。
     if (math.cos(degreesToRadians(departure)) < minimumChannelAlongSpeedRatio) {
       return null;
     }
@@ -166,11 +180,18 @@ class RowingCourseGuidance {
             ? CourseStatus.caution
             : CourseStatus.onCourse;
     clip(behind);
+    final oppositeLane = laneResolver.lanes
+        .where((other) =>
+            other.centerlineId == lane.centerlineId &&
+            other.direction != lane.direction)
+        .singleOrNull;
     return RowingCourseGuidance._(
       correction,
       status,
       goal.center,
       line,
+      lane,
+      oppositeLane,
       List.unmodifiable([
         for (final p in behind.reversed) p.center,
         here.center,

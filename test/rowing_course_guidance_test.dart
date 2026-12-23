@@ -85,6 +85,64 @@ void main() {
     }
   });
 
+  test('往復表示は登録された leg に従い、河口では中心線を逆にたどる艇が往路になる', () {
+    ChannelLane registered(ChannelLane lane, Object? leg) =>
+        ChannelLane.fromJson({
+          'id': lane.id,
+          'kind': 'lane',
+          'name': '桜川河口',
+          'direction': lane.direction.name,
+          'centerlineId': lane.centerlineId,
+          'leg': leg,
+          'points': [
+            for (final p in lane.points) {'lat': p.latitude, 'lng': p.longitude}
+          ],
+        });
+
+    final north = registered(_north, 'return');
+    final south = registered(_both.lanes.last, 'outbound');
+    final boat = _boat(_at(120, -10), heading: 180);
+    final result = _resolve(boat, lanes: _resolver([north, south]))!;
+    expect(result.lane, same(south));
+    expect(result.laneLabel, '往路');
+    expect(result.oppositeLane, same(north));
+    expect(result.oppositeLaneLabel, '復路');
+    final unknown = _resolve(boat,
+        lanes: _resolver([
+          _north,
+          registered(south, 99),
+        ]))!;
+    expect(unknown.laneLabel, isNull);
+    expect(unknown.oppositeLaneLabel, isNull);
+    expect(unknown.route, result.route);
+    expect(unknown.status, result.status);
+  });
+
+  test('同じ中心線の逆向きレーンが1本のときだけ対向レーンを示す', () {
+    final boat = _boat(_at(120, 10));
+    final south = _both.lanes.last;
+    final second = ChannelLane(
+      id: 'second',
+      name: '別レーン',
+      direction: LaneDirection.against,
+      centerlineId: 'axis',
+      points: _box(0, 300, -40, -20),
+    );
+    final elsewhere = ChannelLane(
+      id: 'elsewhere',
+      name: '別水域',
+      direction: LaneDirection.against,
+      centerlineId: 'another',
+      points: _box(0, 300, -60, -40),
+    );
+    RowingCourseGuidance guidance(List<ChannelLane> lanes) => _resolve(boat,
+        lanes: ChannelLaneResolver([_north, elsewhere, ...lanes],
+            centerlines: {'axis': _line, 'another': _line}))!;
+    expect(guidance([]).oppositeLane, isNull);
+    expect(guidance([south]).oppositeLane, same(south));
+    expect(guidance([south, second]).oppositeLane, isNull);
+  });
+
   test('右舷へ戻す指示は正、左舷は負。北をまたぐ差は短い側を採用', () {
     final starboard = _resolve(_boat(_at(120, 3)))!;
     final port = _resolve(_boat(_at(120, 17)))!;

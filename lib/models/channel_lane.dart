@@ -1,5 +1,7 @@
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
+import 'navigable_water.dart';
+
 /// 航路中心線の頂点順に対する、レーンの規定進行方向。
 enum LaneDirection { along, against }
 
@@ -13,6 +15,9 @@ class ChannelLane {
   final LaneDirection direction;
   final String? centerlineId;
   final List<LatLng> points;
+
+  /// 一人称表示の往路・復路。桜川河口と霞ヶ浦で往路の [direction] が逆になる。
+  final String? displayLeg;
 
   /// このレーンで逆走判定を出してよいか。
   ///
@@ -35,6 +40,7 @@ class ChannelLane {
     required this.direction,
     this.centerlineId,
     required this.points,
+    this.displayLeg,
     this.reverseGuidanceEnabled = true,
   });
 
@@ -91,6 +97,7 @@ class ChannelLane {
       direction: direction,
       centerlineId: rawCenterlineId as String?,
       points: List.unmodifiable(points),
+      displayLeg: NavigableWater.parseLeg(map['leg']),
       // 未指定は従来どおり有効。
       reverseGuidanceEnabled:
           rawReverseGuidance is bool ? rawReverseGuidance : true,

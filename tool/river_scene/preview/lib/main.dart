@@ -123,7 +123,7 @@ class _SceneState extends State<Scene> {
       });
     }
     final compact = size.width < 700;
-    final overview = shot == 0 || shot == 3;
+    final overview = shot == 0 || shot == 3 || shot == 4;
     return Scaffold(
       backgroundColor: const Color(0xffdcecef),
       body: Stack(
@@ -136,9 +136,11 @@ class _SceneState extends State<Scene> {
             )
           else
             Center(child: Text('3D表示を開始できませんでした。\n$problem')),
-          if (engine != null && overview)
+          if (engine != null && shot < 5)
             IgnorePointer(
-              child: CustomPaint(painter: Passage(frame(shot, scale, angle))),
+              child: CustomPaint(
+                painter: Passage(frame(shot, scale, angle), shot),
+              ),
             ),
           if (engine != null)
             GestureDetector(
@@ -170,7 +172,7 @@ class _SceneState extends State<Scene> {
                                 : switch (shot) {
                                     1 => '1×　シングルスカル',
                                     2 => '4+　舵手付きフォア',
-                                    4 => '桜川　／　1× と 4+',
+
                                     _ => '土浦橋',
                                   },
                             style: const TextStyle(

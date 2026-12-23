@@ -11,6 +11,7 @@ import 'banks.dart';
 import 'buildings.dart';
 import 'camera.dart';
 import 'river_traffic.dart';
+import 'river_lanes.dart';
 import 'scull_marker.dart';
 import 'shell.dart';
 import 'structures.dart';
@@ -22,6 +23,7 @@ class RiverPainter extends CustomPainter {
       required this.camera,
       required this.contacts,
       required this.trafficBounds,
+      required this.laneBounds,
       required this.trafficStyle,
       required this.guidance,
       required this.divider,
@@ -36,7 +38,7 @@ class RiverPainter extends CustomPainter {
   final RiverCamera camera;
   final List<RiverContact> contacts;
   final RowingCourseGuidance guidance;
-  final Rect trafficBounds;
+  final Rect trafficBounds, laneBounds;
   final TextStyle? trafficStyle;
   final List<LatLng> divider;
   final List<StaticObstacle> nearby;
@@ -52,6 +54,13 @@ class RiverPainter extends CustomPainter {
     canvas.save();
     canvas.clipRect(Offset.zero & size);
     _surface(canvas, camera);
+    final lanes = RiverLane.visible(camera, guidance);
+    canvas.save();
+    canvas.clipRect(Rect.fromLTRB(0, camera.horizonY, size.width, size.height));
+    for (final lane in lanes) {
+      lane.paintWater(canvas);
+    }
+    canvas.restore();
     drawRiverBanks(canvas, camera, shores);
     if (buildings case final town?) drawTownscape(canvas, camera, town);
     final path = _line(camera, guidance.route);
@@ -100,8 +109,20 @@ class RiverPainter extends CustomPainter {
         (arrow.tip - arrow.start).distance < 104 * shell.scale) {
       _arrow(canvas, arrow.start, arrow.tip, guidance.status, tipOnly: true);
     }
-    drawRiverTraffic(
+    final occupied = drawRiverTraffic(
         canvas, camera, contacts, trafficBounds, arrow?.tip, trafficStyle);
+    if (arrow != null) {
+      occupied.add(Rect.fromPoints(arrow.start, arrow.tip).inflate(15));
+    }
+    if (laneBounds.height >= 26) {
+      for (final lane in lanes) {
+        final box = lane.labelBox(laneBounds, occupied);
+        if (box != null) {
+          lane.paintLabel(canvas, box, trafficStyle);
+          occupied.add(box);
+        }
+      }
+    }
     canvas.restore();
   }
 
@@ -118,6 +139,7 @@ class RiverPainter extends CustomPainter {
       oldDelegate.marker != marker ||
       oldDelegate.structures != structures ||
       oldDelegate.trafficBounds != trafficBounds ||
+      oldDelegate.laneBounds != laneBounds ||
       oldDelegate.predictions != predictions ||
       oldDelegate.domains != domains;
 }

@@ -2,7 +2,9 @@ import 'dart:ui';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:rowing_navigator/features/home_map/river_3d/camera.dart';
+import 'package:rowing_navigator/features/home_map/river_3d/river_lanes.dart';
 import 'package:rowing_navigator/features/home_map/river_3d/river_traffic.dart';
+import 'package:rowing_navigator/services/rowing_course_guidance.dart';
 import 'package:rowing_navigator/features/home_map/river_3d/scull_marker.dart';
 import 'package:rowing_navigator/models/boat_model.dart';
 import 'package:rowing_navigator/models/message_model.dart';
@@ -27,6 +29,7 @@ void main() {
       lng: home.longitude,
       heading: course,
       speed: 4,
+      accuracy: 2,
       timestamp: now);
 
   Boat contact(String id,
@@ -83,6 +86,45 @@ void main() {
     expect(target.bow.dy, lessThan(target.center.dy));
     expect(target.bow.dx, closeTo(target.center.dx, .01));
     expect(target.detailed, isTrue);
+  });
+  test('桜川の往復レーンで自艇側の印が下を向き、他艇と重なる標識は隠す', () async {
+    SharedPreferences.setMockInitialValues({});
+    final service = PresetObstacleService(
+        includeTestZones: false,
+        useLocalDangerZoneSettings: false,
+        useLocalFixedObstacleCalibrations: false);
+    final resolver = ChannelLaneResolver(await service.loadChannelLanes(),
+        centerlines: await service.loadChannelCenterlines());
+    for (final returning in [false, true]) {
+      final pos = returning ? opposite : home;
+      final vessel = Boat(
+          boatId: 'own',
+          boatType: returning ? BoatType.r_4p : BoatType.r_1x,
+          lat: pos.latitude,
+          lng: pos.longitude,
+          heading: returning ? course - 180 : course,
+          speed: 4,
+          timestamp: now,
+          accuracy: 2);
+      final guidance = RowingCourseGuidance.resolve(
+          boat: vessel,
+          laneResolver: resolver,
+          now: now,
+          available: true,
+          excludedAreas: const [])!;
+      final eye = RiverCamera(
+          origin: pos, heading: vessel.heading, size: const Size(844, 390));
+      final lanes = RiverLane.visible(eye, guidance);
+      expect(
+          lanes.map((l) => l.title), returning ? ['復路', '往路'] : ['往路', '復路']);
+      expect(lanes.first.direction.dy, greaterThan(.99));
+      expect(lanes.last.direction.dy, lessThan(-.99));
+      const area = Rect.fromLTRB(280, 218, 786, 300);
+      final own = lanes.first.labelBox(area, [])!;
+      final other = lanes.last.labelBox(area, [own])!;
+      expect(own.right, lessThan(other.left));
+      expect(lanes.first.labelBox(area, [area]), isNull);
+    }
   });
   test('同じ表示名の他艇を残し、自艇・画角外・非数値の測位を除く', () {
     final visible = RiverContact.visible(camera, self, [

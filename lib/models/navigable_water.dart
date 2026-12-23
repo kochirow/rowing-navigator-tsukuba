@@ -8,9 +8,8 @@ class NavigableWater {
 
   /// 往路(`outbound`)か復路(`return`)か。**表示専用。**
   ///
-  /// 地図で往路・復路を塗り分けるためだけに使う。安全判定用の
-  /// [ChannelLane] はこの値を一切見ない。表示の都合が安全判定へ
-  /// 漏れない構造を保つこと。
+  /// 地図のレーン名に使う。逆走判定や航路計算は引き続き
+  /// `ChannelLane.direction` を使う。
   ///
   /// **`direction`(along / against)から往路・復路を導いてはいけない。**
   /// `direction` は「中心線の頂点の並び順に対してどちら向きか」という
@@ -33,15 +32,17 @@ class NavigableWater {
     this.leg,
   });
 
+  /// 往復の登録値が欠けてもレーンの形と規定方向は使える。
+  static String? parseLeg(Object? value) =>
+      value is String && (value == 'outbound' || value == 'return')
+          ? value
+          : null;
+
   factory NavigableWater.fromJson(Map<String, dynamic> map) {
     final id = map['id'];
     final name = map['name'];
     final kind = map['kind'];
     final rawPoints = map['points'];
-    // 想定外の値は「向きが不明」として扱い、レーンそのものは残す。
-    final rawLeg = map['leg'];
-    final leg =
-        (rawLeg == 'outbound' || rawLeg == 'return') ? rawLeg as String : null;
     if (id is! String ||
         id.isEmpty ||
         id.length > 128 ||
@@ -74,7 +75,7 @@ class NavigableWater {
       id: id,
       name: name,
       kind: kind,
-      leg: leg,
+      leg: parseLeg(map['leg']),
       points: List.unmodifiable(points),
     );
   }

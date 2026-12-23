@@ -20,7 +20,7 @@ CameraShot frame(int index, double scale, double angle) {
     1 => (.0, .34, .0, 6.3, 4.2, 32.0, 1.32),
     2 => (otherX, .34, otherZ, 9.6, 7.7, 31.0, 1.22),
     3 => (10.5, .0, -5.5, 1.0, 41.0, 29.0, .0),
-    4 => (8.05, -.75, -4.03, 16.0, 3.45, 30.0, -.72),
+    4 => (8.05, -1.65, -2.45, 16.0, 4.35, 30.0, -.72),
     _ => (1.0, 3.3, -58.0, 28.0, 3.0, 30.0, .20),
   };
   return (
@@ -36,7 +36,8 @@ CameraShot frame(int index, double scale, double angle) {
 
 /// 舟艇と同じ透視投影で、水面の線と艇首位置を求める。
 class Passage extends CustomPainter {
-  const Passage(this.shot);
+  const Passage(this.shot, this.index);
+  final int index;
   final CameraShot shot;
 
   @override
@@ -57,14 +58,41 @@ class Passage extends CustomPainter {
 
     canvas.save();
     canvas.clipRect(Offset.zero & size);
-    final divider = Paint()
-      ..strokeWidth = 2
-      ..color = const Color(0xa7ffffff)
-      ..strokeCap = StrokeCap.round;
-    for (int i = -18; i < 14; i++) {
-      final p = project(dividerX, 2.2 * i);
-      final q = project(dividerX, 2.2 * i + 1.06);
-      if (p != null && q != null) canvas.drawLine(p, q, divider);
+    const blue = Color(0xff247bff), red = Color(0xffff5759);
+    const own = Color(0xff7ddfff), other = Color(0xffffb5ac);
+    final pair = index != 1 && index != 2;
+    final water = index == 4;
+    // 2艇の航跡を水面に沿って描き、往復境界は白の破線で示す。
+    void band(double x, double start, double end, Color color) {
+      final paint = Paint()..color = color.withValues(alpha: .13);
+      for (var i = start; i < end; i += 1) {
+        final corners = [
+          project(x - 2.8, i),
+          project(x + 2.8, i),
+          project(x + 2.8, i + 1),
+          project(x - 2.8, i + 1),
+        ];
+        if (!corners.contains(null)) {
+          canvas.drawPath(
+            Path()..addPolygon(corners.cast<Offset>(), true),
+            paint,
+          );
+        }
+      }
+    }
+
+    if (pair) {
+      band(0, -34, 14, own);
+      band(otherX, -34, 14, other);
+      final divider = Paint()
+        ..strokeWidth = 2
+        ..color = const Color(0xa7ffffff)
+        ..strokeCap = StrokeCap.round;
+      for (int i = -18; i < 14; i++) {
+        final p = project(dividerX, 2.2 * i);
+        final q = project(dividerX, 2.2 * i + 1.06);
+        if (p != null && q != null) canvas.drawLine(p, q, divider);
+      }
     }
     void path(double x, double start, double end, Color color) {
       final a = project(x, start), b = project(x, end);
@@ -88,8 +116,8 @@ class Passage extends CustomPainter {
       );
     }
 
-    path(0, -4.15, -35, const Color(0xff80eff9));
-    path(otherX, otherZ + 6.8, otherZ + 15, const Color(0xffffada8));
+    if (pair) path(0, -4.15, -35, own);
+    if (pair) path(otherX, otherZ + 6.8, otherZ + 15, other);
     void arrow(double x, double z, double length, Color color) {
       final a = project(x, z), b = project(x, z + length);
       if (a == null || b == null || (a - b).distance < 10) return;
@@ -118,11 +146,75 @@ class Passage extends CustomPainter {
       canvas.drawPath(mark, Paint()..color = color);
     }
 
-    arrow(0, 4.18, 1.92, const Color(0xff247bff));
-    arrow(otherX, otherZ - 6.79, -2.65, const Color(0xffff5759));
+    if (index != 2) {
+      arrow(
+        0,
+        4.18,
+        water
+            ? 1.33
+            : index == 1
+            ? .78
+            : 1.92,
+        blue,
+      );
+    }
+    if (index != 1) {
+      arrow(otherX, otherZ - 6.79, index == 2 ? -.93 : -2.65, red);
+    }
+    void label(double x, double z, String text, Color color, double sign) {
+      final p = project(x, z), next = project(x, z + sign);
+      if (p == null || next == null || (next - p).distance < .1) return;
+      final dir = (next - p) / (next - p).distance;
+      final side = Offset(-dir.dy, dir.dx);
+      final name = TextPainter(
+        text: TextSpan(
+          text: text,
+          style: TextStyle(
+            fontSize: size.height < 420 ? 12 : 14,
+            color: Colors.white,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      final w = name.width + 42, h = name.height + 10;
+      final center = pair ? p : Offset(size.width * .5, size.height - 92);
+      final box = Rect.fromCenter(center: center, width: w, height: h);
+      if (box.left > 4 &&
+          box.right < size.width - 4 &&
+          box.top > 60 &&
+          box.bottom < size.height - 60) {
+        final pill = RRect.fromRectAndRadius(box, const Radius.circular(16));
+        canvas.drawRRect(pill, Paint()..color = const Color(0xf0153044));
+        canvas.drawRRect(
+          pill,
+          Paint()
+            ..color = color
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.4,
+        );
+        final a = Offset(box.left + 16, center.dy);
+        canvas.drawPath(
+          Path()..addPolygon([
+            a + dir * 8,
+            a - dir * 6 + side * 6,
+            a - dir * 3,
+            a - dir * 6 - side * 6,
+          ], true),
+          Paint()..color = color,
+        );
+        name.paint(canvas, Offset(box.left + 29, center.dy - name.height / 2));
+      }
+      name.dispose();
+    }
+
+    if (index != 2) label(5.5, water ? 2 : -2, '往路', own, 1);
+    if (index != 1) label(water ? 21 : 16, water ? 3 : -2, '復路', other, -1);
+
     canvas.restore();
   }
 
   @override
-  bool shouldRepaint(Passage oldDelegate) => oldDelegate.shot != shot;
+  bool shouldRepaint(Passage oldDelegate) =>
+      oldDelegate.index != index || oldDelegate.shot != shot;
 }

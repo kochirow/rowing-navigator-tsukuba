@@ -65,9 +65,8 @@ class RiverContact {
   }
 }
 
-void drawRiverTraffic(Canvas canvas, RiverCamera camera,
+List<Rect> drawRiverTraffic(Canvas canvas, RiverCamera camera,
     List<RiverContact> contacts, Rect free, Offset? tip, TextStyle? style) {
-  if (contacts.isEmpty) return;
   final ink = Paint()..color = BoatPalette.otherBoat;
   final halo = Paint()..color = Colors.white;
   final occupied = <Rect>[
@@ -165,7 +164,9 @@ void drawRiverTraffic(Canvas canvas, RiverCamera camera,
     distance.dispose();
   }
   for (final c in contacts) {
+    occupied.add(Rect.fromCircle(center: c.center, radius: c.radius));
     canvas.drawCircle(c.center, 6, halo);
     canvas.drawCircle(c.center, 4.25, ink);
   }
+  return occupied;
 }

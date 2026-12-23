@@ -120,6 +120,11 @@ class RiverView extends HookWidget {
               camera: camera!,
               contacts: contacts,
               trafficStyle: Theme.of(context).textTheme.labelLarge,
+              laneBounds: Rect.fromLTRB(
+                  bounds.left,
+                  math.max(h * .56, safe.top + 208),
+                  w - safe.right - 14,
+                  math.min(h * .77, bounds.bottom - 45)),
               trafficBounds: Rect.fromLTRB(
                   bounds.left,
                   bounds.top,
