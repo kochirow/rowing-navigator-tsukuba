@@ -29,7 +29,7 @@ class _SceneState extends State<Scene> {
   double angle = 0, scale = 1;
   bool busy = false, requested = false;
   double aspect = 2;
-  static const labels = ['すれ違い', '1×', '4+', '俯瞰', '土浦橋'];
+  static const labels = ['すれ違い', '1×', '4+', '俯瞰', '水面', '土浦橋'];
 
   Future<t.ThermionViewer> create() async {
     t.ThermionViewer? viewer;
@@ -170,6 +170,7 @@ class _SceneState extends State<Scene> {
                                 : switch (shot) {
                                     1 => '1×　シングルスカル',
                                     2 => '4+　舵手付きフォア',
+                                    4 => '桜川　／　1× と 4+',
                                     _ => '土浦橋',
                                   },
                             style: const TextStyle(
