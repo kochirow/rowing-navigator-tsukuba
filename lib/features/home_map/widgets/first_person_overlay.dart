@@ -19,6 +19,7 @@ class FirstPersonOverlay extends StatelessWidget {
     required this.selfX,
     required this.status,
     required this.correctionDegrees,
+    this.spatial = false,
     this.paused,
   });
 
@@ -26,6 +27,7 @@ class FirstPersonOverlay extends StatelessWidget {
   final CourseStatus? status;
   final double? correctionDegrees;
   final String? paused;
+  final bool spatial;
 
   @override
   Widget build(BuildContext context) {
@@ -49,7 +51,7 @@ class FirstPersonOverlay extends StatelessWidget {
       final reach = size * 1.15 + 6;
       final badgeWidth = math.min(150.0, w * (landscape ? .23 : .48));
       return Stack(children: [
-        if (status != null && degrees != null && degrees.isFinite)
+        if (!spatial && status != null && degrees != null && degrees.isFinite)
           Positioned(
             left: x - math.sin(angle) * reach - size / 2,
             top: y + math.cos(angle) * reach - size / 2,
@@ -69,7 +71,14 @@ class FirstPersonOverlay extends StatelessWidget {
                 child: FittedBox(
               fit: BoxFit.scaleDown,
               child: _Badge(
-                icon: icon,
+                icon: spatial &&
+                        status != CourseStatus.onCourse &&
+                        degrees != null &&
+                        degrees.abs() > 1
+                    ? (degrees > 0
+                        ? Icons.south_west_rounded
+                        : Icons.south_east_rounded)
+                    : icon,
                 text: label,
                 iconColor: danger ? Colors.white : color,
                 background: danger ? const Color(0xFFBB0814) : _ink,

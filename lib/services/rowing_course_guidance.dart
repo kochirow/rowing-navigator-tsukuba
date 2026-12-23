@@ -25,11 +25,14 @@ class RowingCourseGuidance {
   final CourseStatus status;
   final LatLng target;
 
+  /// 描画に使う、現在のレーンと同じ水域の往復境界。
+  final ChannelCenterline divider;
+
   /// 艇尾側から艇首側へ並べたレーン中央の線。
   final List<LatLng> route;
 
-  const RowingCourseGuidance._(
-      this.correctionDegrees, this.status, this.target, this.route);
+  const RowingCourseGuidance._(this.correctionDegrees, this.status, this.target,
+      this.divider, this.route);
 
   /// [available] は測位・方位の信頼性、ほかの警告、区域読込の状態を反映する。
   /// [excludedAreas] は港・転回区域や障害物など、案内線を通せない範囲。
@@ -167,6 +170,7 @@ class RowingCourseGuidance {
       correction,
       status,
       goal.center,
+      line,
       List.unmodifiable([
         for (final p in behind.reversed) p.center,
         here.center,

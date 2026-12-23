@@ -1,0 +1,181 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
+
+import '../../../models/boat_model.dart';
+import '../../../models/static_obstacle_model.dart';
+import '../../../services/rowing_course_guidance.dart';
+import '../../../services/static_obstacle_index.dart';
+import 'river_painter.dart';
+import 'structures.dart';
+
+bool showRiverScene(Size size,
+        {required bool normalMap, required RowingCourseGuidance? guidance}) =>
+    normalMap &&
+    guidance != null &&
+    size.width >= 640 &&
+    size.height >= 320 &&
+    size.aspectRatio >= 1.6;
+
+/// GoogleMapの状態を保ち、立体表示と地図を切り替える。
+class RiverView extends HookWidget {
+  const RiverView(
+      {super.key,
+      required this.boat,
+      required this.others,
+      required this.guidance,
+      required this.obstacles,
+      required this.divider,
+      required this.predictions,
+      required this.domains,
+      required this.map,
+      this.onExpand});
+  final Boat? boat;
+  final List<Boat> others;
+  final RowingCourseGuidance? guidance;
+  final List<StaticObstacle> obstacles;
+  final List<LatLng> divider;
+  final Set<Polyline> predictions;
+  final Set<Polygon> domains;
+  final Widget map;
+  final VoidCallback? onExpand;
+
+  @override
+  Widget build(BuildContext context) {
+    final self = boat;
+    final course = guidance;
+    final active = self != null && course != null;
+    final index = useMemoized(
+        () => active
+            ? StaticObstacleIndex(
+                obstacles.where((o) => o.isVisibleOnNavigationMap).toList())
+            : null,
+        [active, obstacles]);
+    final objects = useMemoized(
+        () => active ? riverStructures(obstacles) : const <RiverStructure>[],
+        [active, obstacles]);
+    final origin = self == null ? null : LatLng(self.lat, self.lng);
+    final nearby = useMemoized(
+        () => index != null && origin != null
+            ? index.query(origin, 250)
+            : const <StaticObstacle>[],
+        [index, origin]);
+    final structures = useMemoized(
+        () => origin == null
+            ? const <NearbyStructure>[]
+            : structuresInRange(origin, objects),
+        [origin, objects]);
+    final safe = MediaQuery.paddingOf(context);
+    return LayoutBuilder(builder: (context, box) {
+      final w = box.maxWidth, h = box.maxHeight;
+      return Stack(fit: StackFit.expand, children: [
+        Offstage(offstage: active, child: map),
+        if (active) ...[
+          RepaintBoundary(
+            key: const ValueKey('riverScene'),
+            child: CustomPaint(
+                painter: RiverPainter(
+              boat: self,
+              others: others,
+              guidance: course,
+              divider: divider,
+              targetBounds: Rect.fromLTRB(
+                  safe.left +
+                      math.max(210.0, (w - safe.horizontal) * .305) +
+                      14,
+                  safe.top + 56,
+                  w - safe.right - 194,
+                  h - safe.bottom - 22),
+              nearby: nearby,
+              structures: structures,
+              predictions: predictions,
+              domains: domains,
+            )),
+          ),
+          Positioned(
+              right: safe.right + 16,
+              top: safe.top + 57,
+              child: _NearbyPanel(structures, onExpand)),
+        ]
+      ]);
+    });
+  }
+}
+
+class _NearbyPanel extends StatelessWidget {
+  const _NearbyPanel(this.structures, this.onExpand);
+  final List<NearbyStructure> structures;
+  final VoidCallback? onExpand;
+
+  @override
+  Widget build(BuildContext context) {
+    final bridges = structures
+        .where((s) => s.object.kind == StaticObstacleKind.bridge)
+        .take(2);
+    return Material(
+      color: const Color(0xef0c2031),
+      shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: const BorderSide(color: Colors.white24)),
+      clipBehavior: Clip.antiAlias,
+      elevation: 3,
+      child: SizedBox(
+          width: 156,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            if (bridges.isNotEmpty) ...[
+              const Padding(
+                  padding: EdgeInsets.fromLTRB(12, 11, 12, 5),
+                  child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text('$structureRadiusKm km圏の橋   ·   直線距離',
+                          style: TextStyle(
+                              color: Color(0xffb3cad9),
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600)))),
+              for (final b in bridges)
+                Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 3, 12, 4),
+                    child: Row(children: [
+                      Expanded(
+                          child: Text(b.object.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600))),
+                      Text('${b.meters.round()} m',
+                          style: const TextStyle(
+                              color: Color(0xff8ae6ee),
+                              fontFeatures: [FontFeature.tabularFigures()],
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13)),
+                    ])),
+              const SizedBox(height: 6),
+              const Divider(color: Colors.white24, height: 1),
+            ],
+            InkWell(
+                onTap: onExpand,
+                child: const SizedBox(
+                    height: 48,
+                    child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(Icons.map_outlined,
+                              color: Colors.white, size: 21),
+                          SizedBox(width: 8),
+                          Text('地図',
+                              style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.white)),
+                          SizedBox(width: 12),
+                          Icon(Icons.open_in_full_rounded,
+                              color: Colors.white70, size: 16)
+                        ])))
+          ])),
+    );
+  }
+}

@@ -8,7 +8,10 @@ import '../../../theme/nav_palette.dart';
 /// (2026-09-26 利用者)。誤タップで位置共有・警告が止まるのを防ぐため、
 /// **必ず確認ダイアログを挟む**。
 class EndNavigationButton extends StatelessWidget {
-  const EndNavigationButton({super.key, required this.onStop});
+  const EndNavigationButton(
+      {super.key, required this.onStop, this.spatial = false});
+
+  final bool spatial;
 
   /// 確認後に呼ぶ。資源解放を最優先で行うもの(`UseNavigator.stopNavigation`)。
   final Future<void> Function() onStop;
@@ -55,14 +58,14 @@ class EndNavigationButton extends StatelessWidget {
       label: '航行終了',
       excludeSemantics: true,
       child: Material(
-        color: NavPalette.surface,
+        color: spatial ? const Color(0xf3102232) : NavPalette.surface,
         shape: const StadiumBorder(side: BorderSide(color: Color(0xFF2A333D))),
         child: InkWell(
           customBorder: const StadiumBorder(),
           onTap: () => _confirmAndStop(context),
-          child: const SizedBox(
-            height: 40,
-            child: Padding(
+          child: SizedBox(
+            height: spatial ? 52 : 40,
+            child: const Padding(
               padding: EdgeInsets.symmetric(horizontal: 12),
               child: Row(
                 mainAxisSize: MainAxisSize.min,

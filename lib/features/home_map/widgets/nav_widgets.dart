@@ -8,6 +8,7 @@ export 'end_navigation_button.dart';
 export 'first_person_overlay.dart';
 export 'map_action_controls.dart';
 export '../first_person_map.dart' show firstPersonMapStyle;
+export '../river_3d/river_view.dart' show RiverView, showRiverScene;
 export 'nav_capability_badges.dart';
 export 'previous_nav_settings_label.dart';
 export 'workout_quick_sheet.dart';

@@ -10,6 +10,7 @@ class MapActionControls extends StatelessWidget {
     required this.navigating,
     required this.watching,
     required this.split,
+    this.spatial = false,
     required this.following,
     required this.showingBoats,
     required this.workoutRunning,
@@ -36,6 +37,7 @@ class MapActionControls extends StatelessWidget {
       openMenu;
   final VoidCallback? fitAll;
   final Widget? volume, end;
+  final bool spatial;
 
   @override
   Widget build(BuildContext context) {
@@ -76,23 +78,67 @@ class MapActionControls extends StatelessWidget {
           alignment: navigating && !split
               ? Alignment.bottomLeft
               : Alignment.bottomRight,
-          child: SingleChildScrollView(
-            reverse: true,
-            scrollDirection: axis,
-            child: Flex(
-                direction: axis,
-                mainAxisSize: MainAxisSize.min,
-                spacing: split ? 10 : 12,
-                children: controls),
-          ),
+          child: spatial && split && navigating
+              ? Material(
+                  key: const ValueKey('riverControls'),
+                  color: const Color(0xf3102232),
+                  shape: const StadiumBorder(
+                      side: BorderSide(color: Colors.white30)),
+                  elevation: 4,
+                  child: Padding(
+                      padding: const EdgeInsets.all(4),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        for (final (icon, title, active, action) in [
+                          (
+                            Icons.my_location_rounded,
+                            following ? '追従中' : '現在位置',
+                            following,
+                            toggleTracking
+                          ),
+                          (
+                            Icons.timer_outlined,
+                            'ワークアウト',
+                            workoutRunning,
+                            openWorkout
+                          ),
+                          (Icons.menu, 'メニュー', false, openMenu),
+                        ])
+                          IconButton(
+                              tooltip: title,
+                              onPressed: action,
+                              color: active
+                                  ? const Color(0xff0d2636)
+                                  : Colors.white,
+                              style: IconButton.styleFrom(
+                                  backgroundColor:
+                                      active ? const Color(0xff6de8e9) : null,
+                                  minimumSize: const Size.square(48)),
+                              icon: Icon(icon)),
+                      ])),
+                )
+              : SingleChildScrollView(
+                  reverse: true,
+                  scrollDirection: axis,
+                  child: Flex(
+                      direction: axis,
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: split ? 10 : 12,
+                      children: controls),
+                ),
         ),
         if (split)
           Align(
             alignment: Alignment.bottomLeft,
-            child: Row(mainAxisSize: MainAxisSize.min, spacing: 12, children: [
-              if (end != null) end!,
-              if (volume != null) volume!,
-            ]),
+            child: Row(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: spatial
+                    ? CrossAxisAlignment.end
+                    : CrossAxisAlignment.center,
+                spacing: 12,
+                children: [
+                  if (end != null) end!,
+                  if (volume != null) volume!,
+                ]),
           ),
       ]),
     );

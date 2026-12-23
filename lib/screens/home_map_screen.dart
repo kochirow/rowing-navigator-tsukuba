@@ -275,6 +275,12 @@ class HomeMapScreen extends HookConsumerWidget {
     final course = useFirstPersonNavigation(navigator, following: following);
     final lastTiltedView = useRef<CameraPosition?>(null);
     final showDeveloperSafetyShapeOverlay = useState(false);
+    final spatial = showRiverScene(MediaQuery.sizeOf(context),
+        normalMap: useNightMap && !showDeveloperSafetyShapeOverlay.value,
+        guidance: course.guidance);
+    final divider = useMemoized(
+        () => spatial ? course.guidance!.divider.vertices : const <LatLng>[],
+        [spatial, course.guidance?.divider]);
     useStrokeTraceSharing(
       // 監視への共有は計測と一体で、切替を持たない。航行中の画面には
       // 波形を出さない(2026-08-13に廃止)が、陸上で見る監視端末では
@@ -1373,12 +1379,9 @@ class HomeMapScreen extends HookConsumerWidget {
                   )
                 : Stack(alignment: Alignment.center, children: <Widget>[
                     // ################ マップ ################
-                    // 自艇を画面上端から selfY の
-                    // 位置へ置くためのパディングを、実際の地図の高さから
-                    // 計算する。LayoutBuilder は制約をそのまま子へ渡すため、
-                    // 地図の大きさは従来と変わらない。
+                    // 立体表示と地図で同じ自艇の測位を使う。
                     LayoutBuilder(builder: (context, mapConstraints) {
-                      return GoogleMap(
+                      final googleMap = GoogleMap(
                         // 通常時も許可済みならOS標準の現在地アイコンを表示する。
                         // 航行中の安全判定・位置共有とは別の地図表示専用レイヤーである。
                         // 航行中はOS標準の現在地(生GPS)を出さない。Kalman推定で
@@ -1454,10 +1457,26 @@ class HomeMapScreen extends HookConsumerWidget {
                               vertical: MediaQuery.paddingOf(context).top,
                             ),
                       );
+                      return RiverView(
+                        boat: navigator.myBoat.value,
+                        others: navigator.otherBoats.value,
+                        guidance: spatial ? course.guidance : null,
+                        obstacles: navigator.obstacles.value,
+                        divider:
+                            showChannelLanes.value ? divider : const <LatLng>[],
+                        predictions: stoppingDistanceLines.value,
+                        domains: shipDomains.value,
+                        map: googleMap,
+                        onExpand: () {
+                          cancelGestureAutoRecenter();
+                          tracking.setMode(TrackingMode.untrackedByUser);
+                        },
+                      );
                     }),
                     if (inFirstPerson)
                       Positioned.fill(
                         child: FirstPersonOverlay(
+                          spatial: spatial,
                           status: course.guidance?.status,
                           correctionDegrees: course.guidance?.correctionDegrees,
                           paused: course.paused,
@@ -1646,7 +1665,7 @@ class HomeMapScreen extends HookConsumerWidget {
                                         constraints: BoxConstraints(
                                             maxWidth: landscapeView
                                                 ? overlayConstraints.maxWidth *
-                                                    .40
+                                                    (spatial ? .305 : .40)
                                                 : double.infinity,
                                             maxHeight: topOverlayBudget),
                                         child: SingleChildScrollView(
@@ -1758,6 +1777,7 @@ class HomeMapScreen extends HookConsumerWidget {
                                     navigator.mode.value == NavMode.navigator,
                                 watching: navigator.isWatching.value,
                                 split: landscapeView,
+                                spatial: spatial,
                                 following:
                                     tracking.mode.value == TrackingMode.track,
                                 showingBoats: showBoatList.value,
@@ -1766,6 +1786,7 @@ class HomeMapScreen extends HookConsumerWidget {
                                         navigator.mode.value ==
                                             NavMode.navigator
                                     ? WarningAudioVolumeMapButton(
+                                        spatial: spatial,
                                         volume: navigator.warningAudioVolume,
                                         onChanged:
                                             navigator.setWarningAudioVolume,
@@ -1778,6 +1799,7 @@ class HomeMapScreen extends HookConsumerWidget {
                                         navigator.mode.value ==
                                             NavMode.navigator
                                     ? EndNavigationButton(
+                                        spatial: spatial,
                                         onStop: navigator.stopNavigation)
                                     : null,
                                 toggleBoatList: () =>

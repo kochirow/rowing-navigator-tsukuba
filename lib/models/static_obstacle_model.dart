@@ -165,6 +165,12 @@ class StaticObstacle {
   final String? name;
   final List<LatLng> points;
 
+  /// 護岸描画用の校正済み基準線。危険区域の余白を適用する前の両端を保持する。
+  final (LatLng, LatLng)? shoreline;
+
+  /// 表示用の橋の外周。警告帯へ広げる前の校正済み図形を橋ごとに一つ保持する。
+  final ({String name, List<LatLng> points})? bridgeDeck;
+
   /// アプリに同梱する固定危険区域かどうか。
   /// 固定区域は端末内データのため、編集画面から削除できない。
   final bool isDefault;
@@ -262,6 +268,8 @@ class StaticObstacle {
   StaticObstacle({
     required this.id,
     required this.points,
+    this.shoreline,
+    this.bridgeDeck,
     this.sourceId,
     this.bridgeId,
     this.name,

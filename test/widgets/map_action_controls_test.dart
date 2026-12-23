@@ -7,6 +7,56 @@ import 'package:rowing_navigator/services/warning_audio_volume_settings_service.
 import 'package:rowing_navigator/theme/app_theme.dart';
 
 void main() {
+  testWidgets('立体表示の音量と消音は横並びで個別に操作できる', (tester) async {
+    final volume = WarningAudioVolume()..value = .8;
+    await tester.pumpWidget(MaterialApp(
+        theme: buildAppTheme(),
+        home: Scaffold(
+            body: Align(
+                alignment: Alignment.bottomLeft,
+                child: WarningAudioVolumeMapButton(
+                    spatial: true,
+                    bottomAligned: true,
+                    volume: volume,
+                    onChanged: (value) async => volume.value = value)))));
+    final sound = find.byIcon(Icons.volume_up);
+    final level = find.text('80%');
+    expect(tester.getCenter(sound).dx, lessThan(tester.getCenter(level).dx));
+    await tester.tap(level);
+    await tester.pumpAndSettle();
+    expect(find.byType(Slider).hitTestable(), findsOneWidget);
+    await tester.tap(sound);
+    await tester.pumpAndSettle();
+    expect(volume.value, 0);
+    await tester.pump(const Duration(seconds: 4));
+  });
+  testWidgets('立体表示では右の操作をまとめ、アイコンの操作名を残す', (tester) async {
+    var toggled = false;
+    await tester.pumpWidget(MaterialApp(
+        theme: buildAppTheme(),
+        home: Scaffold(
+            body: MapActionControls(
+          navigating: true,
+          watching: false,
+          split: true,
+          spatial: true,
+          following: true,
+          showingBoats: false,
+          workoutRunning: false,
+          toggleBoatList: () {},
+          fitAll: null,
+          toggleTracking: () => toggled = true,
+          locate: () {},
+          openWorkout: () {},
+          openMenu: () {},
+        ))));
+    expect(find.byTooltip('ワークアウト'), findsOneWidget);
+    expect(find.byIcon(Icons.my_location_rounded), findsOneWidget);
+    await tester.tap(find.byTooltip('追従中'));
+    expect(toggled, isTrue);
+    expect(tester.getSize(find.byKey(const ValueKey('riverControls'))).width,
+        lessThan(180));
+  });
   for (final size in [const Size(667, 375), const Size(844, 390)]) {
     testWidgets('横画面で矢印と操作を分け、音量スライダーを画面内に収める $size', (tester) async {
       tester.view.physicalSize = size;
