@@ -8,9 +8,11 @@ import '../../../models/boat_model.dart';
 import '../../../models/static_obstacle_model.dart';
 import '../../../services/rowing_course_guidance.dart';
 import '../../../services/static_obstacle_index.dart';
+import '../../../types/boat_type.dart';
 import '../../../utils/geo_math.dart' show distanceMeters;
 import 'buildings.dart';
 import 'river_painter.dart';
+import 'scull_marker.dart';
 import 'structures.dart';
 
 bool showRiverScene(Size size,
@@ -52,6 +54,8 @@ class RiverView extends HookWidget {
     final buildingLoad =
         useMemoized(() => active ? RiverBuildings.load() : null, [active]);
     final town = useFuture(buildingLoad).data ?? RiverBuildings.cached;
+    final sculling = active && self.boatType == BoatType.r_1x;
+    final sprite = useFuture(sculling ? ScullMarker.load() : null).data;
     final index = useMemoized(
         () => active
             ? StaticObstacleIndex(
@@ -105,6 +109,7 @@ class RiverView extends HookWidget {
               nearby: nearby,
               shores: shores,
               buildings: town,
+              marker: sculling ? sprite ?? ScullMarker.cached : null,
               structures: structures,
               predictions: predictions,
               domains: domains,

@@ -1,0 +1,6 @@
+/.dart_tool/
+/build/
+/.flutter-plugins-dependencies
+/web/thermion_dart.js
+/web/thermion_dart.wasm
+/web/thermion_dart.wasm.map

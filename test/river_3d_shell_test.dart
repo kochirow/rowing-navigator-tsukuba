@@ -3,16 +3,47 @@ import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rowing_navigator/config/boat_config.dart';
+import 'package:rowing_navigator/features/home_map/river_3d/scull_marker.dart';
 import 'package:rowing_navigator/features/home_map/river_3d/shell.dart';
 import 'package:rowing_navigator/types/boat_type.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('1×の透過画像は艇央に重なり、両舷のオールが枠内に収まる', () async {
+    final marker = (await ScullMarker.load())!;
+    expect(await ScullMarker.load(), same(marker));
+    expect(marker.width, marker.height);
+    final data = (await marker.toByteData(format: ImageByteFormat.rawRgba))!;
+    final bytes =
+        data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+    final w = marker.width;
+    var left = w, right = 0, top = w, bottom = 0, bright = 0, colored = 0;
+    for (int i = 0; i < bytes.length; i += 4) {
+      if (bytes[i + 3] < 192) continue;
+      final x = (i ~/ 4) % w, y = i ~/ (4 * w);
+      left = math.min(left, x);
+      right = math.max(right, x);
+      top = math.min(top, y);
+      bottom = math.max(bottom, y);
+      if ((bytes[i] - bytes[i + 1]).abs() > 3 ||
+          (bytes[i] - bytes[i + 2]).abs() > 3) {
+        colored++;
+      }
+      if (bytes[i] >= 225) bright++;
+    }
+    expect(bytes[4 * ((w ~/ 2) * w + w ~/ 2) + 3], greaterThan(200));
+    expect(bright, greaterThan(w * w * .006));
+    expect(colored, 0);
+    expect(left, inInclusiveRange(2, w * .2));
+    expect(right, inInclusiveRange(w * .8, w - 3));
+    expect(top, inInclusiveRange(w * .13, w * .24));
+    expect(bottom, inInclusiveRange(w * .76, w * .87));
+  });
   for (final type in BoatType.values) {
     test('艇体・漕手・オールの描画を白と無彩色の陰影に統一する ${type.displayLabel}', () async {
       final recorder = PictureRecorder();
       final marker = RiverShellProjection(type, 390, const Offset(100, 100));
-      drawRiverShell(Canvas(recorder), marker.project, type);
+      ScullMarker.draw(Canvas(recorder), marker, type, null);
       final picture = recorder.endRecording();
       final image = await picture.toImage(200, 200);
       picture.dispose();

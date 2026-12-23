@@ -96,8 +96,16 @@ void drawStructures(
     indices.sort((a, b) => mid(a).compareTo(mid(b)));
     for (final i in indices) {
       final j = (i + 1) % points.length;
+      final pier = o.kind == StaticObstacleKind.bridgePier;
       face([floor[i], floor[j], roof[j], roof[i]],
-          i.isOdd ? dark : Color.lerp(dark, light, .28)!);
+          Color.lerp(dark, light, (i.isOdd ? 0 : .28) + (pier ? .37 : 0))!);
+      if (pier && item.meters <= 180) {
+        // 水際の帯と上端の縁を、登録済みの橋脚の輪郭に沿わせる。
+        Offset edge(int k, double t) => Offset.lerp(floor[k], roof[k], t)!;
+        face([floor[i], floor[j], edge(j, .10), edge(i, .10)],
+            const Color(0xff314d60));
+        face([edge(i, .89), edge(j, .89), edge(j, .97), edge(i, .97)], light);
+      }
     }
     face(roof, light);
     if (item.meters > 300) continue;
@@ -115,12 +123,19 @@ void drawStructures(
         final a = camera.project(points[i], z + .60);
         final b = camera.project(points[j], z + .60);
         if (a != null && b != null) {
-          canvas.drawLine(
-              a,
-              b,
-              paint
-                ..strokeWidth = 1.6
-                ..color = tint(const Color(0xff6a889b)));
+          paint
+            ..strokeWidth = 1.5
+            ..color = tint(const Color(0xff537085));
+          canvas.drawLine(a, b, paint);
+          if (item.meters <= 120) {
+            final count = ((a - b).distance / 15).ceil().clamp(2, 60);
+            paint.strokeWidth = 1;
+            for (var k = 0; k <= count; k++) {
+              final t = k / count;
+              canvas.drawLine(Offset.lerp(a, b, t)!,
+                  Offset.lerp(roof[i], roof[j], t)!, paint);
+            }
+          }
         }
       }
     }

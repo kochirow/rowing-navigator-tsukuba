@@ -11,6 +11,7 @@ import '../../../theme/hazard_palette.dart';
 import 'banks.dart';
 import 'buildings.dart';
 import 'camera.dart';
+import 'scull_marker.dart';
 import 'shell.dart';
 import 'structures.dart';
 import 'townscape.dart';
@@ -25,6 +26,7 @@ class RiverPainter extends CustomPainter {
       required this.nearby,
       required this.shores,
       required this.buildings,
+      this.marker,
       required this.structures,
       required this.predictions,
       required this.domains});
@@ -36,6 +38,7 @@ class RiverPainter extends CustomPainter {
   final List<StaticObstacle> nearby;
   final List<StaticObstacle> shores;
   final RiverBuildings? buildings;
+  final ui.Image? marker;
   final List<NearbyStructure> structures;
   final Set<Polyline> predictions;
   final Set<Polygon> domains;
@@ -93,7 +96,7 @@ class RiverPainter extends CustomPainter {
     drawShellWake(canvas, shell, boat.speed);
     // 矢印の起点は測位点。艇体を手前に重ねて甲板と漕手を見せる。
     if (arrow != null) _arrow(canvas, arrow.start, arrow.tip, guidance.status);
-    drawRiverShell(canvas, shell.project, boat.boatType);
+    ScullMarker.draw(canvas, shell, boat.boatType, marker);
     // 横ずれが大きく、オールと目標が重なる構図でも矢尻と白い輪を前面に出す。
     if (arrow != null &&
         (arrow.tip - arrow.start).distance < 104 * shell.scale) {
@@ -137,6 +140,7 @@ class RiverPainter extends CustomPainter {
       oldDelegate.nearby != nearby ||
       oldDelegate.shores != shores ||
       oldDelegate.buildings != buildings ||
+      oldDelegate.marker != marker ||
       oldDelegate.structures != structures ||
       oldDelegate.targetBounds != targetBounds ||
       oldDelegate.predictions != predictions ||
@@ -148,42 +152,20 @@ void _surface(Canvas canvas, RiverCamera camera) {
   final horizon = camera.horizonY;
   final top = Offset(0, horizon);
   final bottom = Offset(0, size.height);
-  canvas.drawRect(
-      Offset.zero & size,
-      Paint()
-        ..shader = ui.Gradient.linear(
-            Offset.zero,
-            top,
-            const [Color(0xffa9d6f0), Color(0xffe5f2f3), Color(0xfffff2da)],
-            const [0, .7, 1]));
+  canvas.drawRect(Offset.zero & size, Paint()..color = const Color(0xffe8f3f6));
+  // 水平線近くの明度だけを上げ、航路線と警告色の背景を静かに保つ。
   canvas.drawRect(
       Rect.fromLTRB(0, horizon, size.width, size.height),
       Paint()
         ..shader = ui.Gradient.linear(top, bottom, const [
-          Color(0xffdce8e8),
-          Color(0xff629ba9),
-          Color(0xff236783),
-          Color(0xff134665),
-          Color(0xff0b334e)
+          Color(0xffb6d5de),
+          Color(0xff316c86),
+          Color(0xff1f516e),
         ], const [
           0,
-          .18,
-          .43,
-          .74,
+          .40,
           1
         ]));
-  // 短い反射を遠景ほど細くする。水面の模様は固定し、方位や速度を表す線と分ける。
-  final glints = Path();
-  final random = math.Random(117);
-  for (var i = 0; i < 230; i++) {
-    final z = random.nextDouble();
-    final x = size.width * random.nextDouble();
-    final y = horizon + (size.height - horizon) * z * z;
-    glints
-      ..moveTo(x, y)
-      ..relativeLineTo((1 + z * 13) * random.nextDouble(), 0);
-  }
-  _stroke(canvas, glints, const Color(0x23e7ffff), .8);
 }
 
 /// 水面の線分をカメラ手前の平面で切る。視点の後ろへ回った端点を反転させない。
