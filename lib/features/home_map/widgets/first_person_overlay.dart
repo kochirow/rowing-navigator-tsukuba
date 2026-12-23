@@ -6,6 +6,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 
 import '../../../config/map_style_config.dart';
 import '../../../services/rowing_course_guidance.dart';
+import '../../../theme/river_hud.dart';
 
 const _ink = Color(0xF20A1119);
 const _cyan = Color(0xFF00E4ED);
@@ -73,6 +74,7 @@ class FirstPersonOverlay extends StatelessWidget {
                 child: FittedBox(
               fit: BoxFit.scaleDown,
               child: _Badge(
+                spatial: spatial,
                 icon: spatial &&
                         status != CourseStatus.onCourse &&
                         degrees != null &&
@@ -80,9 +82,15 @@ class FirstPersonOverlay extends StatelessWidget {
                     ? (degrees > 0
                         ? Icons.south_west_rounded
                         : Icons.south_east_rounded)
-                    : icon,
+                    : spatial && status == CourseStatus.onCourse
+                        ? Icons.check_circle_rounded
+                        : icon,
                 text: label,
-                iconColor: danger ? Colors.white : color,
+                iconColor: danger
+                    ? Colors.white
+                    : spatial && status == CourseStatus.onCourse
+                        ? RiverHud.accent
+                        : color,
                 background: danger ? const Color(0xFFBB0814) : _ink,
               ),
             )),
@@ -95,7 +103,7 @@ class FirstPersonOverlay extends StatelessWidget {
                 width: math.min(104.0, w * .14),
                 child: FittedBox(
                     fit: BoxFit.scaleDown,
-                    child: _Clock(clock ?? DateTime.now))),
+                    child: _Clock(clock ?? DateTime.now, spatial))),
           ),
       ]);
     }));
@@ -104,7 +112,8 @@ class FirstPersonOverlay extends StatelessWidget {
 
 /// 左の計器の経過時間と区別できるよう、時計にアイコンを付ける。
 class _Clock extends HookWidget {
-  const _Clock(this.clock);
+  const _Clock(this.clock, this.spatial);
+  final bool spatial;
   final DateTime Function() clock;
   @override
   Widget build(BuildContext context) {
@@ -120,7 +129,9 @@ class _Clock extends HookWidget {
     }, [clock]);
     return _Badge(
         icon: Icons.schedule_rounded,
-        iconColor: _amber,
+        spatial: spatial,
+        clock: true,
+        iconColor: spatial ? RiverHud.label : _amber,
         text:
             '${now.value.hour}:${now.value.minute.toString().padLeft(2, '0')}');
   }
@@ -131,7 +142,10 @@ class _Badge extends StatelessWidget {
       {required this.icon,
       required this.text,
       required this.iconColor,
+      this.spatial = false,
+      this.clock = false,
       this.background = _ink});
+  final bool spatial, clock;
   final IconData icon;
   final String text;
   final Color iconColor;
@@ -139,6 +153,28 @@ class _Badge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (spatial) {
+      return DecoratedBox(
+        decoration: ShapeDecoration(
+            color: background == _ink ? RiverHud.surface : background,
+            shape: RiverHud.capsule,
+            shadows: RiverHud.shadows),
+        child: Padding(
+            padding:
+                EdgeInsets.symmetric(horizontal: clock ? 13 : 15, vertical: 8),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(icon, color: iconColor, size: clock ? 19 : 22),
+              SizedBox(width: clock ? 5 : 8),
+              Text(text,
+                  style: TextStyle(
+                      fontFeatures: RiverHud.figures,
+                      color: Colors.white,
+                      fontSize: clock ? 17 : 18,
+                      height: 1.22,
+                      fontWeight: FontWeight.w700)),
+            ])),
+      );
+    }
     return DecoratedBox(
       decoration: ShapeDecoration(
           color: background,

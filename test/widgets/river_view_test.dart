@@ -11,6 +11,7 @@ import 'package:rowing_navigator/services/channel_centerline.dart';
 import 'package:rowing_navigator/services/channel_lane_resolver.dart';
 import 'package:rowing_navigator/services/rowing_course_guidance.dart';
 import 'package:rowing_navigator/types/boat_type.dart';
+import 'package:rowing_navigator/utils/geo_math.dart' show distanceMeters;
 
 void main() {
   final axis = ChannelCenterline.fromPolyline(
@@ -49,6 +50,8 @@ void main() {
     tester.view.physicalSize = const Size(844, 390);
     addTearDown(tester.view.reset);
     var tapped = false;
+    var now = boat.timestamp;
+    var horizon = 13.0;
     StaticObstacle bridge(String name, double south) {
       final corners = [
         for (final (x, y) in [(-20, 0), (20, 0), (20, 5), (-20, 5)])
@@ -67,6 +70,8 @@ void main() {
           RiverView(
               boat: boat,
               others: traffic,
+              predictionClock: () => now,
+              warningTimeSeconds: horizon,
               guidance: active ? guidance : null,
               obstacles: [
                 bridge('遠い橋', .022),
@@ -118,12 +123,33 @@ void main() {
     expect(current().contacts.single.boat.boatType, BoatType.r_4p);
     expect(find.text('近い橋'), findsNothing);
     expect(find.byTooltip('地図'), findsOneWidget);
-    final original = current().contacts.single.center;
+    final original = current().contacts.single.center!;
+    final expected = current().contacts.single.arrival!.center;
+    horizon = 18;
+    await show(true, [other]);
+    expect(current().contacts.single.arrival!.center.latitude,
+        lessThan(expected.latitude));
     final moved = at(91, -11);
     await show(true,
         [other.copyWithPosition(lat: moved.latitude, lng: moved.longitude)]);
-    expect(current().contacts.single.center.dy, lessThan(original.dy));
-    await show(true);
+    expect(current().contacts.single.center!.dy, lessThan(original.dy));
+    for (final ms in [3000, 5900]) {
+      now = boat.timestamp.add(Duration(milliseconds: ms));
+      await show(true, [other]);
+      final contact = current().contacts.single;
+      final currentPosition = LatLng(contact.boat.lat, contact.boat.lng);
+      expect(distanceMeters(right, currentPosition),
+          closeTo(other.speed * ms / 1000, .02));
+      expect(distanceMeters(currentPosition, contact.arrival!.center),
+          closeTo(other.speed * horizon, .02));
+      expect(contact.boat.timestamp, other.timestamp);
+    }
+    now = boat.timestamp.add(const Duration(seconds: 6));
+    await tester.pump(const Duration(seconds: 6));
+    expect(current().contacts.single.arrival, isNull);
+    expect(current().contacts.single.boat.lat, other.lat);
+    now = boat.timestamp.add(const Duration(seconds: 31));
+    await tester.pump(const Duration(seconds: 25));
     expect(current().contacts, isEmpty);
     expect(find.text('近い橋'), findsOneWidget);
     await show(false);

@@ -11,6 +11,7 @@ import 'package:rowing_navigator/config/map_style_config.dart';
 import 'package:rowing_navigator/config/risk_evaluator_config.dart';
 import 'package:rowing_navigator/features/home_map/prediction_shapes.dart';
 import 'package:rowing_navigator/features/home_map/river_3d/buildings.dart';
+import 'package:rowing_navigator/features/home_map/river_3d/river_painter.dart';
 import 'package:rowing_navigator/features/home_map/river_3d/shell_mesh.dart';
 import 'package:rowing_navigator/features/home_map/widgets/nav_widgets.dart';
 import 'package:rowing_navigator/features/home_map/widgets/navigation_status_panel.dart';
@@ -82,6 +83,8 @@ Widget preview(RiverPassFrame frame, WarningAudioVolume volume) {
       child: Scaffold(
           body: Stack(fit: StackFit.expand, children: [
         RiverView(
+          predictionClock: () => frame.now,
+          onExpand: () {},
           clock: () => now,
           boat: boat,
           others: others,
@@ -123,6 +126,7 @@ Widget preview(RiverPassFrame frame, WarningAudioVolume volume) {
                                               now.subtract(elapsed),
                                           clock: () => now,
                                           compact: true,
+                                          spatial: true,
                                           onLowerLeftChanged: (_) {},
                                           onLowerRightChanged: (_) {},
                                           onLowerReset: () {},
@@ -193,6 +197,16 @@ void main() {
           }
         });
         final g = frame.guidance, b = frame.boat, other = frame.others.single;
+        final paint = find.descendant(
+            of: find.byKey(const ValueKey('riverScene')),
+            matching: find.byType(CustomPaint));
+        final painter =
+            tester.widget<CustomPaint>(paint).painter! as RiverPainter;
+        final arrival = painter.contacts.single.arrival!;
+        final reach =
+            distanceMeters(LatLng(other.lat, other.lng), arrival.center);
+        expect(reach, closeTo(other.speed * advanceWarningLeadSeconds, .05));
+        expect(arrival.scope, hasLength(6));
         log[name] = {
           'time': frame.now.toIso8601String(),
           'own': b.boatType.displayLabel,
@@ -206,6 +220,11 @@ void main() {
           'contactLat': other.lat,
           'contactLng': other.lng,
           'contactHeading': other.heading,
+          'contactSpeed': other.speed,
+          'predictionSeconds': advanceWarningLeadSeconds,
+          'arrivalLat': arrival.center.latitude,
+          'arrivalLng': arrival.center.longitude,
+          'arrivalMeters': reach,
           'distance': distanceMeters(
               LatLng(b.lat, b.lng), LatLng(other.lat, other.lng)),
           'targetLat': g.target.latitude,

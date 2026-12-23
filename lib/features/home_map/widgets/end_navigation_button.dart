@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../theme/nav_palette.dart';
+import '../../../theme/river_hud.dart';
 
 /// 航行終了(左下の列の一番下、小さく灰色)。
 ///
@@ -58,25 +59,30 @@ class EndNavigationButton extends StatelessWidget {
       label: '航行終了',
       excludeSemantics: true,
       child: Material(
-        color: spatial ? const Color(0xf3102232) : NavPalette.surface,
-        shape: const StadiumBorder(side: BorderSide(color: Color(0xFF2A333D))),
+        color: spatial ? RiverHud.surface : NavPalette.surface,
+        elevation: spatial ? 3 : 0,
+        shadowColor: spatial ? RiverHud.ink : null,
+        shape: spatial
+            ? RiverHud.capsule
+            : const StadiumBorder(side: BorderSide(color: Color(0xFF2A333D))),
         child: InkWell(
           customBorder: const StadiumBorder(),
           onTap: () => _confirmAndStop(context),
           child: SizedBox(
-            height: spatial ? 52 : 40,
-            child: const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 12),
+            height: spatial ? 54 : 40,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(Icons.stop_circle_outlined,
-                      size: 18, color: NavPalette.label),
-                  SizedBox(width: 6),
+                      size: spatial ? 21 : 18,
+                      color: spatial ? RiverHud.label : NavPalette.label),
+                  const SizedBox(width: 6),
                   Text(
                     '終了',
                     style: TextStyle(
-                      color: NavPalette.label,
+                      color: spatial ? RiverHud.label : NavPalette.label,
                       fontSize: 14,
                       fontWeight: FontWeight.w800,
                     ),

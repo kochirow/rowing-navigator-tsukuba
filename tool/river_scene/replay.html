@@ -15,7 +15,7 @@ nav{gap:4px;background:#142834;padding:4px;border-radius:12px}
 button,a{color:inherit;font:inherit;text-decoration:none}
 button{border:0;padding:9px 15px;background:#193444;border-radius:9px;font-weight:600;cursor:pointer}
 nav button{background:none}
-button[aria-pressed=true],#play{color:#08202c;background:#7ee8ec}
+button[aria-pressed=true],#play{color:#0c2432;background:#70ebe3}
 button:disabled{opacity:.45;cursor:default}
 img{display:block;width:100%;height:auto;aspect-ratio:844/390;background:#112636;border-radius:10px}
 section{margin:16px 0}
@@ -30,7 +30,7 @@ footer a:first-of-type{margin-left:auto}
 <main>
 <header>
 <h1>桜川　<span style="color:#9dbccc">一人称ナビ</span></h1>
-<small>本体ウィジェット出力　／　模擬測位</small>
+<small>アプリ画面　／　模擬測位</small>
 <nav aria-label="自艇"><button id="outbound">往路　1×</button><button id="return">復路　4+</button></nav>
 <nav aria-label="場面"><button id="normal">すれ違い</button><button id="alert">進路修正</button></nav>
 </header>
@@ -41,7 +41,7 @@ footer a:first-of-type{margin-left:auto}
 <button id="abeam">真横</button>
 </section>
 <output id="readout"></output>
-<footer><span>Flutter 本体の画面を模擬測位で再生　｜　地形・建物　Microsoft Global ML Building Footprints</span>
+<footer><span>建物データ　Microsoft Global ML Building Footprints</span>
 <a id="save" download>原寸PNG</a><a id="json" download="frames.json">測位・計算値</a>
 <a href="data:text/plain;base64,LICENSE_DATA" download="CDLA-Permissive-2.0.txt">CDLA 2.0</a></footer>
 </main>
@@ -59,7 +59,8 @@ function show(){
  }
  el('play').disabled=step.disabled=warning;
  const angle=(d.correction>=0?'右舷 ':'左舷 ')+Math.abs(d.correction).toFixed(1)+'°';
- el('readout').textContent=[d.leg+' '+d.own.replace('x','×'),d.speed.toFixed(1)+' m/s','艇間 '+d.distance.toFixed(1)+' m','補正 '+angle,({onCourse:'針路良好',caution:'針路注意',correct:'進路修正'})[d.status],warning?'針路変更の試験':(Number(step.value)+1)+' / 27'].join('　｜　');
+ const future=d.contact.replace('x','×')+' の'+d.predictionSeconds+'秒後　前方'+d.arrivalMeters.toFixed(1)+' m';
+ el('readout').textContent=[d.leg+' '+d.own.replace('x','×'),d.speed.toFixed(1)+' m/s','艇間 '+d.distance.toFixed(1)+' m',future,'補正 '+angle,({onCourse:'針路良好',caution:'針路注意',correct:'進路修正'})[d.status],warning?'針路変更の試験':(Number(step.value)+1)+' / 27'].join('　｜　');
 }
 function stop(){ clearTimeout(timer);timer=undefined;el('play').textContent='▶ 再生'; }
 function advance(){

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../theme/river_hud.dart';
 import '../../../widgets/map_control_button.dart';
 
 /// 航行中は自艇の追従と練習操作、監視中は艇一覧と全艇表示を使う。
@@ -72,7 +73,13 @@ class MapActionControls extends StatelessWidget {
     ];
     final axis = split ? Axis.horizontal : Axis.vertical;
     return Padding(
-      padding: EdgeInsets.symmetric(vertical: split ? 4 : 48, horizontal: 17),
+      padding: EdgeInsets.symmetric(
+          vertical: spatial
+              ? 8
+              : split
+                  ? 4
+                  : 48,
+          horizontal: spatial ? 10 : 17),
       child: Stack(fit: StackFit.expand, children: [
         Align(
           alignment: navigating && !split
@@ -81,12 +88,12 @@ class MapActionControls extends StatelessWidget {
           child: spatial && split && navigating
               ? Material(
                   key: const ValueKey('riverControls'),
-                  color: const Color(0xf3102232),
-                  shape: const StadiumBorder(
-                      side: BorderSide(color: Colors.white30)),
-                  elevation: 4,
+                  color: RiverHud.surface,
+                  shape: RiverHud.capsule,
+                  elevation: 3,
+                  shadowColor: RiverHud.ink,
                   child: Padding(
-                      padding: const EdgeInsets.all(4),
+                      padding: const EdgeInsets.all(3),
                       child: Row(mainAxisSize: MainAxisSize.min, children: [
                         for (final (icon, title, active, action) in [
                           (
@@ -101,17 +108,15 @@ class MapActionControls extends StatelessWidget {
                             workoutRunning,
                             openWorkout
                           ),
-                          (Icons.menu, 'メニュー', false, openMenu),
+                          (Icons.menu_rounded, 'メニュー', false, openMenu),
                         ])
                           IconButton(
                               tooltip: title,
                               onPressed: action,
-                              color: active
-                                  ? const Color(0xff0d2636)
-                                  : Colors.white,
+                              color: active ? RiverHud.ink : Colors.white,
                               style: IconButton.styleFrom(
                                   backgroundColor:
-                                      active ? const Color(0xff6de8e9) : null,
+                                      active ? RiverHud.accent : null,
                                   minimumSize: const Size.square(48)),
                               icon: Icon(icon)),
                       ])),
@@ -134,7 +139,7 @@ class MapActionControls extends StatelessWidget {
                 crossAxisAlignment: spatial
                     ? CrossAxisAlignment.end
                     : CrossAxisAlignment.center,
-                spacing: 12,
+                spacing: spatial ? 8 : 12,
                 children: [
                   if (end != null) end!,
                   if (volume != null) volume!,

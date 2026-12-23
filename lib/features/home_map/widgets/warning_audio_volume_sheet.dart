@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../theme/app_theme.dart';
+import '../../../theme/river_hud.dart';
 import '../../../services/warning_audio_volume_settings_service.dart';
 import 'warning_audio_volume_control.dart';
 
@@ -164,17 +165,20 @@ class _MapVolumeState extends State<WarningAudioVolumeMapButton> {
                           ? Colors.white
                           : context.colors.primary;
                   return Material(
-                    elevation: context.dimens.elevationMd,
+                    elevation: widget.spatial ? 3 : context.dimens.elevationMd,
+                    shadowColor: widget.spatial ? RiverHud.ink : null,
                     color: muted
                         ? Colors.orange.shade300
                         : widget.spatial
-                            ? const Color(0xf3102232)
+                            ? RiverHud.surface
                             : context.colors.mapControlSurface,
-                    borderRadius: BorderRadius.circular(28),
+                    shape: widget.spatial ? RiverHud.capsule : null,
+                    borderRadius:
+                        widget.spatial ? null : BorderRadius.circular(28),
                     clipBehavior: Clip.antiAlias,
                     child: SizedBox(
                       width: widget.spatial ? 104 : 60,
-                      height: widget.spatial ? 52 : null,
+                      height: widget.spatial ? 54 : null,
                       child: Flex(
                           direction:
                               widget.spatial ? Axis.horizontal : Axis.vertical,
@@ -184,7 +188,7 @@ class _MapVolumeState extends State<WarningAudioVolumeMapButton> {
                               tooltip: muted ? '消音を解除' : '警告音を消音',
                               icon: Icon(
                                   muted ? Icons.volume_off : Icons.volume_up,
-                                  size: 28),
+                                  size: widget.spatial ? 25 : 28),
                               color: foreground,
                               onPressed: () {
                                 widget.onChanged(widget.volume.toggled);
@@ -196,7 +200,7 @@ class _MapVolumeState extends State<WarningAudioVolumeMapButton> {
                                   width: 1,
                                   indent: 10,
                                   endIndent: 10,
-                                  color: Colors.white30)
+                                  color: RiverHud.rule)
                             else
                               Divider(
                                   height: 1,
@@ -222,7 +226,9 @@ class _MapVolumeState extends State<WarningAudioVolumeMapButton> {
                                                         : '${(value * 100).round()}%',
                                                     style: TextStyle(
                                                         color: foreground,
-                                                        fontSize: 13,
+                                                        fontSize: widget.spatial
+                                                            ? 14
+                                                            : 13,
                                                         fontWeight:
                                                             FontWeight.bold)))),
                                         Icon(Icons.tune,

@@ -61,7 +61,7 @@ void main() {
     });
   }
 
-  test('対向艇の表示は緑の六角形と艇体の描画だけで構成する', () async {
+  test('対向艇の表示は現在・予測の六角形、破線、艇体だけで構成する', () async {
     const size = Size(844, 390);
     final f = (await RiverPassFixture.load()).frame(aft: 0);
     final camera = RiverCamera(
@@ -75,6 +75,7 @@ void main() {
     final actual = await render(
         size, (c) => drawRiverTraffic(c, camera, contacts, null, meshes));
     final expected = await render(size, (c) {
+      peer.arrival!.paint(c, camera);
       c.drawPath(
           Path()..addPolygon(peer.scope, true),
           Paint()
@@ -85,5 +86,18 @@ void main() {
       meshes[BoatType.r_4p]!.draw(c, peer.project, peer.depth, peer.axis);
     });
     expect(listEquals(actual, expected), isTrue);
+
+    // 画面の実ピクセルに、6頂点の明るい緑線が残る。
+    for (final vertex in peer.arrival!.scope) {
+      final p = camera.project(vertex)! * 2;
+      var lit = false;
+      for (var y = p.dy.floor() - 2; y <= p.dy.ceil() + 2; y++) {
+        for (var x = p.dx.floor() - 2; x <= p.dx.ceil() + 2; x++) {
+          final i = (y * size.width.toInt() * 2 + x) * 4;
+          if (actual[i + 1] > 210 && actual[i + 1] > actual[i] + 30) lit = true;
+        }
+      }
+      expect(lit, isTrue, reason: '到達六角形 $p');
+    }
   });
 }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -5,10 +6,12 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../../../config/map_style_config.dart';
+import '../../../config/risk_evaluator_config.dart';
 import '../../../models/boat_model.dart';
 import '../../../models/static_obstacle_model.dart';
 import '../../../services/rowing_course_guidance.dart';
 import '../../../services/static_obstacle_index.dart';
+import '../../../theme/river_hud.dart';
 import '../../../utils/geo_math.dart' show distanceMeters;
 import '../widgets/first_person_overlay.dart';
 import 'buildings.dart';
@@ -39,6 +42,8 @@ class RiverView extends HookWidget {
       required this.domains,
       required this.map,
       this.clock,
+      this.predictionClock,
+      this.warningTimeSeconds = advanceWarningLeadSeconds,
       this.onExpand});
   final Boat? boat;
   final List<Boat> others;
@@ -49,6 +54,9 @@ class RiverView extends HookWidget {
   final Set<Polygon> domains;
   final Widget map;
   final DateTime Function()? clock;
+  // 表示用の時計と受信データの経過時間を分け、再生時も測位時刻を使う。
+  final DateTime Function()? predictionClock;
+  final double warningTimeSeconds;
   final VoidCallback? onExpand;
 
   @override
@@ -56,6 +64,8 @@ class RiverView extends HookWidget {
     final self = boat;
     final course = guidance;
     final active = self != null && course != null;
+    final now = (predictionClock ?? DateTime.now)();
+    _useContactExpiry(active ? others : const [], now);
     final buildingLoad =
         useMemoized(() => active ? RiverBuildings.load() : null, [active]);
     final town = useFuture(buildingLoad).data ?? RiverBuildings.cached;
@@ -108,7 +118,8 @@ class RiverView extends HookWidget {
           : null;
       final contacts = camera == null
           ? const <RiverContact>[]
-          : RiverContact.visible(camera, self!, others);
+          : RiverContact.visible(camera, self!, others,
+              warningTimeSeconds: warningTimeSeconds, now: now);
       // すれ違い中は、相手の位置が変わっても地図ボタンの大きさを一定に保つ。
       final compact = contacts.isNotEmpty;
       return Stack(fit: StackFit.expand, children: [
@@ -144,12 +155,14 @@ class RiverView extends HookWidget {
             )),
           ),
           Positioned(
-              right: safe.right + 16,
+              right: safe.right + 10,
               top: safe.top + 57,
               child: compact
                   ? Material(
-                      color: const Color(0xef0c2031),
-                      shape: const CircleBorder(),
+                      color: RiverHud.surface,
+                      shape: const CircleBorder(side: RiverHud.rim),
+                      shadowColor: RiverHud.ink,
+                      elevation: 3,
                       child: IconButton(
                           tooltip: "地図",
                           onPressed: onExpand,
@@ -168,6 +181,30 @@ class RiverView extends HookWidget {
   }
 }
 
+// 測位の更新が止まった場合も、予測の期限と表示の期限で再描画する。
+void _useContactExpiry(List<Boat> boats, DateTime now) {
+  final tick = useState(0);
+  DateTime? next;
+  for (final boat in boats) {
+    final received = boat.serverUpdatedAt ?? boat.timestamp;
+    for (final delay in const [
+      Duration(seconds: boatPredictionTimeoutSeconds),
+      Duration(seconds: boatStaleTimeoutSeconds, milliseconds: 1),
+    ]) {
+      final expiry = received.add(delay);
+      if (expiry.isAfter(now) && (next == null || expiry.isBefore(next))) {
+        next = expiry;
+      }
+    }
+  }
+  final due = next;
+  useEffect(() {
+    if (due == null) return null;
+    final timer = Timer(due.difference(now), () => tick.value++);
+    return timer.cancel;
+  }, [due, tick.value]);
+}
+
 class _NearbyPanel extends StatelessWidget {
   const _NearbyPanel(this.structures, this.onExpand);
   final List<NearbyStructure> structures;
@@ -179,10 +216,9 @@ class _NearbyPanel extends StatelessWidget {
         .where((s) => s.object.kind == StaticObstacleKind.bridge)
         .take(2);
     return Material(
-      color: const Color(0xef0c2031),
-      shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
-          side: const BorderSide(color: Colors.white24)),
+      color: RiverHud.surface,
+      shape: RiverHud.panel,
+      shadowColor: RiverHud.ink,
       clipBehavior: Clip.antiAlias,
       elevation: 3,
       child: SizedBox(
@@ -195,7 +231,7 @@ class _NearbyPanel extends StatelessWidget {
                       alignment: Alignment.centerLeft,
                       child: Text('$structureRadiusKm km圏の橋   ·   直線距離',
                           style: TextStyle(
-                              color: Color(0xffb3cad9),
+                              color: RiverHud.label,
                               fontSize: 11,
                               fontWeight: FontWeight.w600)))),
               for (final b in bridges)
@@ -212,7 +248,7 @@ class _NearbyPanel extends StatelessWidget {
                                   fontWeight: FontWeight.w600))),
                       Text('${b.meters.round()} m',
                           style: const TextStyle(
-                              color: Color(0xff8ae6ee),
+                              color: RiverHud.accent,
                               fontFeatures: [FontFeature.tabularFigures()],
                               fontWeight: FontWeight.w700,
                               fontSize: 13)),

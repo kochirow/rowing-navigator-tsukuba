@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
@@ -13,6 +12,7 @@ import 'buildings.dart';
 import 'camera.dart';
 import 'course_arrow.dart';
 import 'river_palette.dart';
+import 'river_path.dart';
 import 'river_traffic.dart';
 import 'river_lanes.dart';
 import 'shell_mesh.dart';
@@ -69,20 +69,20 @@ class RiverPainter extends CustomPainter {
     canvas.restore();
     drawRiverBanks(canvas, camera, shores);
     if (buildings case final town?) drawTownscape(canvas, camera, town);
-    final path = _line(camera, guidance.route);
+    final path = riverPath(camera, guidance.route);
     _stroke(canvas, path, palette.route.withValues(alpha: .28), 14);
     _stroke(canvas, path, palette.route.withValues(alpha: .9), 3.0);
     canvas.save();
     canvas.clipRect(
         Rect.fromLTRB(0, camera.local(0, -210, 0).dy, size.width, size.height));
-    _stroke(canvas, _line(camera, divider), const Color(0xeaffffff), 2.4,
+    _stroke(canvas, riverPath(camera, divider), const Color(0xeaffffff), 2.4,
         dashed: true);
     canvas.restore();
     for (final area in nearby) {
       if (area.points.length < 3) continue;
       final shore = area.kind == StaticObstacleKind.shore;
       final points = shore ? area.points.take(2).toList() : area.points;
-      final outline = _line(camera, points, closed: !shore);
+      final outline = riverPath(camera, points, closed: !shore);
       final category = area.kind.name;
       if (!shore) {
         canvas.drawPath(
@@ -99,14 +99,15 @@ class RiverPainter extends CustomPainter {
       final color = palette.selfPrediction(
           area.polygonId.value, boat.boatId, area.strokeColor);
       if (color != null) {
-        _stroke(canvas, _line(camera, area.points, closed: true), color, 1.4);
+        _stroke(
+            canvas, riverPath(camera, area.points, closed: true), color, 1.4);
       }
     }
     for (final line in predictions) {
       final color = palette.selfPrediction(
           line.polylineId.value, boat.boatId, line.color);
       if (color != null) {
-        _stroke(canvas, _line(camera, line.points), color, 1.5,
+        _stroke(canvas, riverPath(camera, line.points), color, 1.5,
             dashed: line.patterns.isNotEmpty);
       }
     }
@@ -190,70 +191,6 @@ void _surface(Canvas canvas, RiverCamera camera) {
           .40,
           1
         ]));
-}
-
-/// 水面の線分をカメラ手前の平面で切る。視点の後ろへ回った端点を反転させない。
-Path _line(RiverCamera camera, List<LatLng> points, {bool closed = false}) {
-  final path = Path();
-  if (points.length < 2) return path;
-  const near = 3.0;
-  var a = closed ? points.last : points.first;
-  var da = camera.depth(a);
-  final bounds = (Offset.zero & camera.size).inflate(10);
-  Offset? pen;
-  for (final b in points.skip(closed ? 0 : 1)) {
-    final db = camera.depth(b);
-    if (da >= near || db >= near) {
-      var start = a, end = b;
-      if ((da < near) != (db < near)) {
-        final ratio = (near - da) / (db - da);
-        final edge = LatLng(a.latitude + (b.latitude - a.latitude) * ratio,
-            a.longitude + (b.longitude - a.longitude) * ratio);
-        if (da < near) {
-          start = edge;
-        } else {
-          end = edge;
-        }
-      }
-      final p = camera.project(start);
-      final q = camera.project(end);
-      if (p != null && q != null && p.isFinite && q.isFinite) {
-        final segment = closed ? (p, q) : _clip(p, q, bounds);
-        if (segment != null) {
-          final (from, to) = segment;
-          if (pen == null || (pen - from).distanceSquared > .01) {
-            path.moveTo(from.dx, from.dy);
-          }
-          path.lineTo(to.dx, to.dy);
-          pen = to;
-        }
-      }
-    }
-    if (db < near && !closed) pen = null;
-    a = b;
-    da = db;
-  }
-  return path;
-}
-
-/// 画面に入る線分だけを破線に分割する。
-(Offset, Offset)? _clip(Offset a, Offset b, Rect bounds) {
-  var low = 0.0, high = 1.0;
-  final d = b - a;
-  for (final (start, delta, min, max) in [
-    (a.dx, d.dx, bounds.left, bounds.right),
-    (a.dy, d.dy, bounds.top, bounds.bottom),
-  ]) {
-    if (delta.abs() < 1e-9) {
-      if (start < min || start > max) return null;
-      continue;
-    }
-    final u = (min - start) / delta, v = (max - start) / delta;
-    low = math.max(low, math.min(u, v));
-    high = math.min(high, math.max(u, v));
-    if (low > high) return null;
-  }
-  return (a + d * low, a + d * high);
 }
 
 void _stroke(Canvas canvas, Path path, Color color, double width,

@@ -17,6 +17,7 @@ class NavigationStatusPanel extends StatefulWidget {
   final double? spm;
   final bool spmMeasurementEnabled;
   final bool compact;
+  final bool spatial;
   final bool portraitCompact;
   final DateTime? sessionStartedAt;
 
@@ -52,6 +53,7 @@ class NavigationStatusPanel extends StatefulWidget {
     this.spm,
     this.spmMeasurementEnabled = false,
     this.compact = false,
+    this.spatial = false,
     this.portraitCompact = false,
     this.lowerValues,
     this.lowerLeftIndex = 0,
@@ -145,6 +147,7 @@ class _NavigationStatusPanelState extends State<NavigationStatusPanel> {
       spm: widget.spm,
       spmMeasurementEnabled: widget.spmMeasurementEnabled,
       compact: widget.compact,
+      spatial: widget.spatial,
       portraitCompact: widget.portraitCompact,
       lowerValues: widget.lowerValues,
       lowerLeftIndex: widget.lowerLeftIndex,

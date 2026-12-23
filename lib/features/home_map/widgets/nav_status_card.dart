@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../theme/app_theme.dart';
+import '../../../theme/river_hud.dart';
 import '../../../utils/rowing_navigation.dart';
 import '../../../theme/nav_palette.dart';
 import '../../../models/workout_plan.dart';
@@ -52,6 +53,7 @@ class NavStatusCard extends StatelessWidget {
   final int elapsedTimeSeconds;
   final double? spm; // ストロークレート(計測不能時はnull)
   final bool spmMeasurementEnabled; // ユーザーがSPM計測をONにしているか
+  final bool spatial;
   final bool compact; // 横向き用。左上へ寄せ、幅だけを絞る
   final bool portraitCompact; // 縦向き用。横幅9割を中央寄せで使う
 
@@ -82,6 +84,7 @@ class NavStatusCard extends StatelessWidget {
     this.spm,
     this.spmMeasurementEnabled = false,
     this.compact = false,
+    this.spatial = false,
     this.portraitCompact = false,
     this.lowerValues,
     this.lowerLeftIndex = 0,
@@ -482,25 +485,30 @@ class NavStatusCard extends StatelessWidget {
         constraints: width == null
             ? const BoxConstraints(maxWidth: _landscapeMaxWidth)
             : null,
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-        decoration: BoxDecoration(
-          // 文字の輪郭影(`_outlineShadows`)だけでは、地図の明るい部分
-          // (建物・砂地・白い橋)の上で数字が沈む。実機では日光下で読めない
-          // 場面があったため、面をほぼ不透明まで濃くする。地図はカードの
-          // 外側に十分残っており、ここを透かして得るものはない。
-          // 航行中は夜の配色に固定する(NavPalette)。純黒の面に白い数字。
-          // OLED で電池を抑え、直射日光でも数字の対比を最大にする。
-          color: NavPalette.surface,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: NavPalette.line, width: 1),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.25),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
+        padding: spatial
+            ? EdgeInsets.fromLTRB(
+                10, 7, 10, workoutPlan == null && onLowerReset != null ? 0 : 7)
+            : const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+        decoration: spatial
+            ? RiverHud.panelDecoration
+            : BoxDecoration(
+                // 文字の輪郭影(`_outlineShadows`)だけでは、地図の明るい部分
+                // (建物・砂地・白い橋)の上で数字が沈む。実機では日光下で読めない
+                // 場面があったため、面をほぼ不透明まで濃くする。地図はカードの
+                // 外側に十分残っており、ここを透かして得るものはない。
+                // 航行中は夜の配色に固定する(NavPalette)。純黒の面に白い数字。
+                // OLED で電池を抑え、直射日光でも数字の対比を最大にする。
+                color: NavPalette.surface,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: NavPalette.line, width: 1),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.25),
+                    blurRadius: 8,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
+              ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -518,78 +526,87 @@ class NavStatusCard extends StatelessWidget {
             // 大きさは動かない。7:3という配分は、ペース4桁・レート2桁を
             // それぞれの幅へ収めるとレートがペースの約75%になる比で、
             // 従来の「レートはペースの約77%」をそのまま引き継ぐ。
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final inner = constraints.maxWidth;
-                // **文字サイズはSPMの有無で変えない。** 面はSPMが無ければ
-                // 行いっぱいへ広がるが、数字は同じ7割の幅から逆算する。
-                // 計測をONにした日とOFFの日で計器の大きさが変わると、
-                // 「いつもの大きさ」で読めなくなる(原則: 主計器の大きさは
-                // 状況で変えない)。広がったぶんは面の余白になる。
-                final paceSlotWidth = (inner - _plateGap) * _paceWidthShare;
-                final paceFontSize = _valueFontSizeFor(
-                  context,
-                  slot: _paceSlot,
-                  availableWidth: paceSlotWidth - _platePaddingHorizontal * 2,
-                );
-                final spmFontSize = _valueFontSizeFor(
-                  context,
-                  slot: _spmSlot,
-                  availableWidth: (inner - _plateGap) * (1 - _paceWidthShare) -
-                      _platePaddingHorizontal * 2 -
-                      _plateBorderWidth * 2,
-                );
-                // 面の高さは大きいほう(=ペース)で決めて2枚を揃える。
-                // 単位の行は端末の文字サイズ設定で伸びるので、その実寸で計る
-                // (計らないと、文字を大きくする設定で単位が面からはみ出す)。
-                final unitLineHeight =
-                    MediaQuery.textScalerOf(context).scale(_plateUnitFontSize) *
-                        _plateUnitLineFactor;
-                final plateHeight =
-                    paceFontSize + unitLineHeight + _plateVerticalPadding * 2;
-                return Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Expanded(
-                      flex: spmMeasurementEnabled
-                          ? (_paceWidthShare * 100).round()
-                          : 1,
-                      child: _MetricPlate(
-                        plateColor: _plateColor,
-                        borderColor: null,
-                        value: _formatPace(paceSeconds),
-                        valueColor: onDark,
-                        valueFontSize: paceFontSize,
-                        height: plateHeight,
-                        unit: '/500m',
-                        unitColor: NavPalette.label,
-                      ),
-                    ),
-                    if (spmMeasurementEnabled) ...[
-                      const SizedBox(width: _plateGap),
+            if (spatial)
+              _RiverPace(
+                  pace: _formatPace(paceSeconds),
+                  rate: spmMeasurementEnabled ? spmValueText : null)
+            else
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final inner = constraints.maxWidth;
+                  // **文字サイズはSPMの有無で変えない。** 面はSPMが無ければ
+                  // 行いっぱいへ広がるが、数字は同じ7割の幅から逆算する。
+                  // 計測をONにした日とOFFの日で計器の大きさが変わると、
+                  // 「いつもの大きさ」で読めなくなる(原則: 主計器の大きさは
+                  // 状況で変えない)。広がったぶんは面の余白になる。
+                  final paceSlotWidth = (inner - _plateGap) * _paceWidthShare;
+                  final paceFontSize = _valueFontSizeFor(
+                    context,
+                    slot: _paceSlot,
+                    availableWidth: paceSlotWidth - _platePaddingHorizontal * 2,
+                  );
+                  final spmFontSize = _valueFontSizeFor(
+                    context,
+                    slot: _spmSlot,
+                    availableWidth:
+                        (inner - _plateGap) * (1 - _paceWidthShare) -
+                            _platePaddingHorizontal * 2 -
+                            _plateBorderWidth * 2,
+                  );
+                  // 面の高さは大きいほう(=ペース)で決めて2枚を揃える。
+                  // 単位の行は端末の文字サイズ設定で伸びるので、その実寸で計る
+                  // (計らないと、文字を大きくする設定で単位が面からはみ出す)。
+                  final unitLineHeight = MediaQuery.textScalerOf(context)
+                          .scale(_plateUnitFontSize) *
+                      _plateUnitLineFactor;
+                  final plateHeight =
+                      paceFontSize + unitLineHeight + _plateVerticalPadding * 2;
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
                       Expanded(
-                        flex: ((1 - _paceWidthShare) * 100).round(),
+                        flex: spmMeasurementEnabled
+                            ? (_paceWidthShare * 100).round()
+                            : 1,
                         child: _MetricPlate(
                           plateColor: _plateColor,
-                          borderColor: _ratePlateBorderColor,
-                          value: spmValueText,
-                          valueKey: const ValueKey('compact-spm'),
-                          valueColor: _rateValueColor,
-                          valueFontSize: spmFontSize,
+                          borderColor: null,
+                          value: _formatPace(paceSeconds),
+                          valueColor: onDark,
+                          valueFontSize: paceFontSize,
                           height: plateHeight,
-                          unit: 'spm',
+                          unit: '/500m',
                           unitColor: NavPalette.label,
                         ),
                       ),
+                      if (spmMeasurementEnabled) ...[
+                        const SizedBox(width: _plateGap),
+                        Expanded(
+                          flex: ((1 - _paceWidthShare) * 100).round(),
+                          child: _MetricPlate(
+                            plateColor: _plateColor,
+                            borderColor: _ratePlateBorderColor,
+                            value: spmValueText,
+                            valueKey: const ValueKey('compact-spm'),
+                            valueColor: _rateValueColor,
+                            valueFontSize: spmFontSize,
+                            height: plateHeight,
+                            unit: 'spm',
+                            unitColor: NavPalette.label,
+                          ),
+                        ),
+                      ],
                     ],
-                  ],
-                );
-              },
-            ),
+                  );
+                },
+              ),
             // 下半分はドラム式(2026-09-26 利用者)。左右それぞれ縦に回すと
             // 距離(m)・chrono・DPS・count が順に出る。既定は 左=距離・右=chrono。
             // 値はリセットからのもので、記録は練習全体のまま残る。
-            const SizedBox(height: _plateGap),
+            if (spatial)
+              RiverHud.divider
+            else
+              const SizedBox(height: _plateGap),
             if (workoutPlan != null)
               WorkoutPanel(
                 plan: workoutPlan!,
@@ -600,6 +617,7 @@ class NavStatusCard extends StatelessWidget {
               )
             else
               NavLowerDrums(
+                spatial: spatial,
                 values: lowerValues ??
                     NavLowerValues(
                       distanceMeters: distanceMeters,
@@ -744,5 +762,62 @@ class _InlineMetric extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+class _RiverPace extends StatelessWidget {
+  const _RiverPace({required this.pace, required this.rate});
+  final String pace;
+  final String? rate;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget metric(String value, String unit, {bool stroke = false}) => Expanded(
+          flex: stroke ? 35 : 65,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 5),
+            child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(
+                      height: 46,
+                      child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(value,
+                              key:
+                                  stroke ? const ValueKey('compact-spm') : null,
+                              maxLines: 1,
+                              style: TextStyle(
+                                  color:
+                                      stroke ? RiverHud.accent : Colors.white,
+                                  fontWeight: FontWeight.w700,
+                                  height: 1.05,
+                                  fontFeatures: RiverHud.figures,
+                                  fontSize: stroke ? 36 : 43,
+                                  letterSpacing: -1)))),
+                  const SizedBox(height: 3),
+                  FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerRight,
+                      child: Text(unit, maxLines: 1, style: RiverHud.unit)),
+                ]),
+          ),
+        );
+    return SizedBox(
+        height: 78,
+        child: Row(children: [
+          metric(pace, '/500m'),
+          if (rate != null) ...[
+            const VerticalDivider(
+                width: 1,
+                thickness: 1,
+                indent: 11,
+                endIndent: 11,
+                color: RiverHud.rule),
+            metric(rate!, 'spm', stroke: true)
+          ],
+        ]));
   }
 }

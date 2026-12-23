@@ -4,6 +4,7 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../../../models/channel_lane.dart';
 import '../../../services/rowing_course_guidance.dart';
+import '../../../theme/river_hud.dart';
 import 'camera.dart';
 import 'river_palette.dart';
 
@@ -97,13 +98,13 @@ class RiverLane {
 
   void paintLabel(Canvas canvas, Rect box, TextStyle? style) {
     final badge = RRect.fromRectAndRadius(box, const Radius.circular(14));
-    canvas.drawRRect(badge, Paint()..color = const Color(0xee102635));
+    canvas.drawRRect(badge, Paint()..color = RiverHud.surface);
     canvas.drawRRect(
         badge,
         Paint()
-          ..color = color
+          ..color = color.withValues(alpha: .72)
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.2);
+          ..strokeWidth = .95);
     final p = Offset(box.left + 13, box.center.dy);
     final side = Offset(-direction.dy, direction.dx);
     final arrow = Path()
@@ -120,7 +121,7 @@ class RiverLane {
               text: title,
               style: const TextStyle(
                   color: Colors.white,
-                  fontSize: 12,
+                  fontSize: 12.5,
                   fontWeight: FontWeight.bold))
         ]),
         textDirection: TextDirection.ltr,

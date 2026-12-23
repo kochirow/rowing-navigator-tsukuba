@@ -1459,6 +1459,7 @@ class HomeMapScreen extends HookConsumerWidget {
                             ),
                       );
                       return RiverView(
+                        warningTimeSeconds: navigator.warningTimeSeconds.value,
                         boat: navigator.myBoat.value,
                         others: navigator.otherBoats.value,
                         guidance: spatial ? course.guidance : null,
@@ -1684,6 +1685,7 @@ class HomeMapScreen extends HookConsumerWidget {
                                                     ?.strokeRateEnabled ??
                                                 false,
                                             compact: isLandscape,
+                                            spatial: spatial,
                                             portraitCompact: !isLandscape,
                                             lowerValues: lap.values,
                                             lowerLeftIndex: lap.leftIndex,
