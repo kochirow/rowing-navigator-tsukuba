@@ -12,7 +12,8 @@ const firstPersonMapStyle = '''
   {"featureType":"administrative","stylers":[{"visibility":"off"}]},
   {"featureType":"poi","stylers":[{"visibility":"off"}]},
   {"featureType":"transit","stylers":[{"visibility":"off"}]},
-  {"featureType":"landscape.man_made","elementType":"geometry","stylers":[{"color":"#e8dfcb"}]},
+  {"featureType":"landscape.man_made","elementType":"geometry.fill","stylers":[{"color":"#e5e8e5"}]},
+  {"featureType":"landscape.man_made","elementType":"geometry.stroke","stylers":[{"color":"#aebcbd"}]},
   {"featureType":"road","elementType":"geometry","stylers":[{"color":"#fff3dc"}]},
   {"featureType":"water","elementType":"geometry","stylers":[{"color":"#17405a"}]}
 ]

@@ -8,6 +8,8 @@ import '../../../models/boat_model.dart';
 import '../../../models/static_obstacle_model.dart';
 import '../../../services/rowing_course_guidance.dart';
 import '../../../services/static_obstacle_index.dart';
+import '../../../utils/geo_math.dart' show distanceMeters;
+import 'buildings.dart';
 import 'river_painter.dart';
 import 'structures.dart';
 
@@ -47,6 +49,9 @@ class RiverView extends HookWidget {
     final self = boat;
     final course = guidance;
     final active = self != null && course != null;
+    final buildingLoad =
+        useMemoized(() => active ? RiverBuildings.load() : null, [active]);
+    final town = useFuture(buildingLoad).data ?? RiverBuildings.cached;
     final index = useMemoized(
         () => active
             ? StaticObstacleIndex(
@@ -62,6 +67,15 @@ class RiverView extends HookWidget {
             ? index.query(origin, 250)
             : const <StaticObstacle>[],
         [index, origin]);
+    final shores = useMemoized(() {
+      if (index == null || origin == null) return const <StaticObstacle>[];
+      return index.obstacles.where((area) {
+        final segment = area.shoreline;
+        return segment != null &&
+            (distanceMeters(origin, segment.$1) <= structureRadiusKm * 1000 ||
+                distanceMeters(origin, segment.$2) <= structureRadiusKm * 1000);
+      }).toList();
+    }, [index, origin]);
     final structures = useMemoized(
         () => origin == null
             ? const <NearbyStructure>[]
@@ -89,6 +103,8 @@ class RiverView extends HookWidget {
                   w - safe.right - 194,
                   h - safe.bottom - 22),
               nearby: nearby,
+              shores: shores,
+              buildings: town,
               structures: structures,
               predictions: predictions,
               domains: domains,

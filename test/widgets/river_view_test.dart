@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:rowing_navigator/features/home_map/river_3d/buildings.dart';
+import 'package:rowing_navigator/features/home_map/river_3d/river_painter.dart';
 import 'package:rowing_navigator/features/home_map/river_3d/river_view.dart';
 import 'package:rowing_navigator/features/home_map/widgets/first_person_overlay.dart';
 import 'package:rowing_navigator/models/boat_model.dart';
@@ -84,8 +86,16 @@ void main() {
         ])));
     final finder = find.byKey(map.key!);
     await show(false);
+    final assets = await tester.runAsync(RiverBuildings.load);
+    expect(assets!.count, greaterThan(0));
     final previous = tester.element(finder);
     await show(true);
+    final scene = find.descendant(
+        of: find.byKey(const ValueKey('riverScene')),
+        matching: find.byType(CustomPaint));
+    expect(
+        (tester.widget<CustomPaint>(scene).painter as RiverPainter).buildings,
+        same(assets));
     expect(finder, findsNothing);
     expect(tester.element(find.byKey(map.key!, skipOffstage: false)),
         same(previous));

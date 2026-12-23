@@ -213,6 +213,16 @@ Stream<LicenseEntry> _appLicenses() async* {
   } catch (error) {
     debugPrint('Font license is unavailable: $error');
   }
+  try {
+    final text =
+        await rootBundle.loadString('assets/data/CDLA-Permissive-2.0.txt');
+    yield LicenseEntryWithLineBreaks(
+        ['Microsoft Global ML Building Footprints'],
+        '桜川・霞ヶ浦周辺の建物外形を抽出・簡略化\n'
+        'https://github.com/microsoft/GlobalMLBuildingFootprints\n\n$text');
+  } catch (error) {
+    debugPrint('Building data license is unavailable: $error');
+  }
   for (final asset in const ['NOTICE', 'LICENSE']) {
     try {
       final text = await rootBundle.loadString(asset);

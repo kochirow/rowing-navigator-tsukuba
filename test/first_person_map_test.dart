@@ -21,6 +21,12 @@ void main() {
         .single['color'];
     expect(color('water'), '#17405a');
     expect(color('road'), isNot(color('water')));
+    final buildings =
+        style.where((s) => s['featureType'] == 'landscape.man_made');
+    expect(buildings.map((s) => s['elementType']),
+        containsAll(['geometry.fill', 'geometry.stroke']));
+    expect(buildings.map((s) => s['stylers'].single['color']).toSet(),
+        hasLength(2));
   });
 
   test('推奨経路の芯と縁は同じ点を結び、中央線と危険区域より後ろに敷く', () {

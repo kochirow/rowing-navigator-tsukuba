@@ -8,6 +8,8 @@ import '../../../utils/geo_math.dart';
 import '../../../utils/heading.dart';
 import 'camera.dart';
 
+const bankTopMeters = 2.6;
+
 /// 校正済みの岸線をつないで護岸を描く。高さと法面の幅は表示用の寸法（m）。
 /// 湖のように岸線が途切れる場所は、登録された区間だけを描画する。
 void drawRiverBanks(
@@ -17,6 +19,7 @@ void drawRiverBanks(
   for (final obstacle in nearby) {
     final edge = obstacle.shoreline;
     if (edge == null || edge.$1 == edge.$2) continue;
+    if (camera.depth(edge.$1) < -200 && camera.depth(edge.$2) < -200) continue;
     // 基準線の進行方向に対して右側が陸。共有点では両側の法線を平均する。
     final bearing = degreesToRadians(getHeading(edge.$1, edge.$2));
     final normal = Offset(math.cos(bearing), -math.sin(bearing));
@@ -74,8 +77,8 @@ void drawRiverBanks(
 
 // 奥の草地から斜面、天端、壁面、水際へ。各色はこの頂点から次までの面に使う。
 const _profile = <(double, double, Color)>[
-  (180, 2.6, Color(0xffb4cdbd)),
-  (11, 2.6, Color(0xff99baa7)),
+  (180, bankTopMeters, Color(0xffb4cdbd)),
+  (11, bankTopMeters, Color(0xff99baa7)),
   (4, 1.4, Color(0xffc0d6b9)),
   (1.2, 1.4, Color(0xfff9f7ec)),
   (0, 1.4, Color(0xffb6c4c1)),

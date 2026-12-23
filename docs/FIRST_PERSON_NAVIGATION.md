@@ -4,7 +4,7 @@
 
 ## 漕手からの見え方
 
-艇首は下、艇尾と通過した区間は上。横画面での自艇の中心は左から55％、上から53％。通常地図で案内中に端末を横向きにすると、艇、岸、橋を立体表示する。対応画面は幅640・高さ320論理ピクセル以上、横縦比1.6以上。左上には既存の計器、右上には端末の現在時刻を表示する。通常地図は朝の川岸を明るく、水面を濃い青にする。航空写真と高コントラストの選択も維持する。
+艇首は下、艇尾と通過した区間は上。横画面での自艇の中心は左から55％、上から53％。通常地図で案内中に端末を横向きにすると、艇、岸、沿岸の建物、橋を立体表示する。対応画面は幅640・高さ320論理ピクセル以上、横縦比1.6以上。左上には既存の計器、右上には端末の現在時刻を表示する。通常地図は朝の川岸を明るく、水面を濃い青にする。航空写真と高コントラストの選択も維持する。
 
 白い破線は往路と復路の境界、水色の帯は自艇側のレーン中央、立体表示の矢印は自艇の現在位置からレーン上の目標点（白い輪）まで伸びる。自艇が横にずれると矢印が傾き、速度や航路の曲率に応じて先端が動く。右舷へ向けるときは画面の左下、左舷へ向けるときは右下を指す。
 
@@ -28,13 +28,36 @@
 
 ## 3km圏の橋と工作物
 
-桜川の登録データにある橋桁7本、橋脚14基、杭3区域のうち、自艇から輪郭までの最短直線距離が3km以内のものを測位ごとに抽出する。輪郭内の距離は0m。視野に入った構造物を遠い順に投影し、右上の欄に近い橋2本の名前と直線距離を表示する。艇の前後両方が対象。護岸と警告区域の詳細描画には250m以内の図形を使う。
+桜川の登録データにある橋桁7本、橋脚14基、杭3区域のうち、自艇から輪郭までの最短直線距離が3km以内のものを測位ごとに抽出する。輪郭内の距離は0m。視野に入った構造物を遠い順に投影し、右上の欄に近い橋2本の名前と直線距離を表示する。艇の前後両方が対象。護岸は端点のいずれかが3km以内の区間、警告区域の詳細描画は従来の250m以内の図形を使う。
 
 土浦橋付近（北緯36.0795164度、東経140.1874838度）の同梱データでは計22件。土浦橋254m、銭亀橋392mが欄に表示され、水郷橋も約1.75km先に入る。
 
 - 橋と護岸の平面形状にはアプリの校正済み基準線を使う。橋桁上面5m、橋脚4.2m、杭区域1mは表示用の仮の高さ。桁まで22m以内で徐々に透過させる。衝突判定には従来の警告区域を使う。
 - 右上の「地図」でGoogle Mapsを全面表示し、「現在位置」で追従を再開する。警告が優先される場合や案内休止中も地図を表示する。地図での一人称追従の傾きは真上から20度。
 - [Google Maps Platform 利用規約 3.2.3](https://cloud.google.com/maps-platform/terms) に沿って、Google Maps の表示と、アプリの登録図形から立体を作る処理を分けている。
+
+## 沿岸の建物とGoogle Maps
+
+「地図」ボタンで、同じ自艇の測位に追従していたGoogle Mapsを全面表示する。通常地図では建物表示を有効にし、人工地物の塗りと輪郭を分ける。「現在位置」で追従を再開すると、案内中の横画面で立体表示に戻る。地図の建物はGoogle Maps SDKの配信範囲・ズームに従う。
+
+立体表示は[Microsoft Global ML Building Footprints](https://github.com/microsoft/GlobalMLBuildingFootprints)の日本タイルから抽出した35,962棟を端末に同梱する。建物は測位と艇の方位に合わせ、護岸・橋と同じカメラで投影する。航路・警告・他艇・進路矢印を手前に描く。建物は景観専用で、進路と衝突の判定には既存の航路・危険区域を使う。
+
+- 対象は桜川上流・河口・霞ヶ浦の各登録中心線から3km以内。外周の最長辺に合わせて回転長方形に変換し、面積18～15,000m²、長辺200m以下、短辺2.5m以上、縦横比8以下に絞る。外接円に2m加えた範囲が登録水域、港、転回域、橋などに触れる棟を除く。
+- 表示時は建物の中心が自艇から3km以内のものに限る。128m区画の中心までの距離が320m未満なら全棟、320m以上1km未満なら32m四方ごとに最大の1棟、1km以上なら128m四方ごとに最大の1棟を候補にする。560mを超える棟は淡いシルエットにする。
+- 全棟で高さの記録が空のため、面積200m²未満は高さ6.5mの切妻屋根、200～800m²未満は8m、800m²以上は12mの陸屋根で表現する。住宅風の外観は寸法に基づく模式図。用途・住所・住人情報はデータに含めない。
+
+### 建物データの再生成
+
+[CDLA-Permissive-2.0](https://cdla.dev/permissive-2-0/) の全文は `assets/data/CDLA-Permissive-2.0.txt` に同梱し、アプリのライセンス一覧にも掲載する。元タイルは2026-11-12版の Japan / 133002111。プロジェクト直下で実行する。
+
+```sh
+curl -fL 'https://bfppub.z5.web.core.windows.net/2026-11-12/global-buildings.geojsonl/RegionName=Japan/quadkey=133002111/part-00157-4b4e6876-7466-49a9-940f-834dab87ccde.c000.csv.gz' -o 133002111.gz
+dart tool/build_river_buildings.dart 133002111.gz
+```
+
+- 元の圧縮ファイルのSHA-256は `8bbfb43b72a50cf1fbadc7be9badcd5cc6432a8426c5a0f4fb35863169e887f3`。
+- 出力 `assets/data/river_buildings.bin` は431,552バイト。SHA-256は `a6ab0b01c0968cb0574a368dab8df3c9004eaeec75c17b1829c3e4d25bb4fc15`。
+- 先頭はASCIIの `RBL1` と32ビットの件数。各棟は12バイトで、北緯36.08度・東経140.2度からの東・北距離（符号付き、25cm単位）、長辺・短辺（10cm単位）、東から北回りの角度（0.01度単位）、高さ（10cm単位、未収録は0）の順に16ビットで記録する。数値はリトルエンディアン。
 
 ## 実装
 
@@ -53,7 +76,7 @@
 ## 再現テスト
 
 ```sh
-flutter test test/river_camera_test.dart test/river_3d_banks_test.dart test/river_3d_shell_test.dart test/river_structures_test.dart test/widgets/river_view_test.dart
+flutter test test/river_camera_test.dart test/river_3d_banks_test.dart test/river_3d_shell_test.dart test/river_buildings_test.dart test/river_structures_test.dart test/widgets/river_view_test.dart
 flutter test test/rowing_course_guidance_test.dart test/first_person_navigation_test.dart test/first_person_map_test.dart test/widgets/first_person_overlay_test.dart
 flutter test --no-pub --dart-define=BENCHMARK_ROWING_COURSE=true test/services/rowing_course_profile_test.dart
 ```

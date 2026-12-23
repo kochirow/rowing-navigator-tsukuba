@@ -60,10 +60,24 @@ class RiverCamera {
 
   double depth(LatLng point) => _distance - _ahead.dot(_meters(point)) * _cos;
 
+  /// 自艇からの東・北方向の距離を、艇に固定した座標へ回転する。
+  Offset orient(double east, double north) => Offset(
+      _right.x * east + _right.y * north, _ahead.x * east + _ahead.y * north);
+
+  /// 外接円を使い、画面の左右とカメラ背面の街区を投影前に省く。
+  bool inFrustum(Offset p, double radius) {
+    final depth = _distance - p.dy * _cos + radius;
+    final half = math.max(center.dx, size.width - center.dx);
+    return depth >= _near && p.dx.abs() <= radius + depth * half / _focal;
+  }
+
+  bool canProject(double forward, double height) =>
+      _distance - forward * _cos - height * _sin >= _near;
+
   Offset? project(LatLng point, [double height = 0]) {
     final v = _meters(point);
     final forward = _ahead.dot(v);
-    if (_distance - forward * _cos - height * _sin < _near) return null;
+    if (!canProject(forward, height)) return null;
     return local(_right.dot(v), forward, height);
   }
 

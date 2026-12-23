@@ -9,9 +9,11 @@ import '../../../services/rowing_course_guidance.dart';
 import '../../../theme/boat_palette.dart';
 import '../../../theme/hazard_palette.dart';
 import 'banks.dart';
+import 'buildings.dart';
 import 'camera.dart';
 import 'shell.dart';
 import 'structures.dart';
+import 'townscape.dart';
 
 class RiverPainter extends CustomPainter {
   const RiverPainter(
@@ -21,6 +23,8 @@ class RiverPainter extends CustomPainter {
       required this.targetBounds,
       required this.divider,
       required this.nearby,
+      required this.shores,
+      required this.buildings,
       required this.structures,
       required this.predictions,
       required this.domains});
@@ -30,6 +34,8 @@ class RiverPainter extends CustomPainter {
   final Rect targetBounds;
   final List<LatLng> divider;
   final List<StaticObstacle> nearby;
+  final List<StaticObstacle> shores;
+  final RiverBuildings? buildings;
   final List<NearbyStructure> structures;
   final Set<Polyline> predictions;
   final Set<Polygon> domains;
@@ -45,7 +51,8 @@ class RiverPainter extends CustomPainter {
     canvas.save();
     canvas.clipRect(Offset.zero & size);
     _surface(canvas, camera);
-    drawRiverBanks(canvas, camera, nearby);
+    drawRiverBanks(canvas, camera, shores);
+    if (buildings case final town?) drawTownscape(canvas, camera, town);
     final path = _line(camera, guidance.route);
     _stroke(canvas, path, const Color(0x4303cbed), 14);
     _stroke(canvas, path, const Color(0xad45efff), 3.0);
@@ -128,6 +135,8 @@ class RiverPainter extends CustomPainter {
       oldDelegate.guidance != guidance ||
       oldDelegate.divider != divider ||
       oldDelegate.nearby != nearby ||
+      oldDelegate.shores != shores ||
+      oldDelegate.buildings != buildings ||
       oldDelegate.structures != structures ||
       oldDelegate.targetBounds != targetBounds ||
       oldDelegate.predictions != predictions ||

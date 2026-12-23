@@ -1396,6 +1396,7 @@ class HomeMapScreen extends HookConsumerWidget {
                           zoom: initialMapZoomLevel,
                         ),
                         mapType: navMap.mapType.value,
+                        buildingsEnabled: true,
                         // 航空写真ではスタイルが無視されるため、通常地図のときだけ
                         // 適用する。適用に失敗しても通常表示のまま航行は続く。
                         style: useNightMap
