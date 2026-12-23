@@ -7,7 +7,6 @@ class RiverPalette {
   const RiverPalette(this.status);
 
   final CourseStatus status;
-  static const other = Color(0xff15d487);
   static const otherLight = Color(0xff8bffbc);
   static const warning = Color(0xfff02638);
 
@@ -22,14 +21,14 @@ class RiverPalette {
   Color get lane =>
       status == CourseStatus.onCourse ? const Color(0xff75e4ff) : arrow;
 
-  Color prediction(String id, String selfId, Color original) {
-    for (final prefix in const ['ship_body_', 'sweep_outline_', 'stop_line_']) {
-      if (!id.startsWith(prefix)) continue;
-      final own = id == '$prefix$selfId';
-      if (own && status != CourseStatus.correct) return original;
-      final color = own ? warning : otherLight;
-      return color.withValues(alpha: prefix == 'sweep_outline_' ? .61 : .94);
+  // 他艇の船体領域は描画中の受信座標から直接投影する。
+  Color? selfPrediction(String id, String selfId, Color original) {
+    final swept = id == 'sweep_outline_$selfId';
+    if (!swept && id != 'ship_body_$selfId' && id != 'stop_line_$selfId') {
+      return null;
     }
-    return original;
+    return status == CourseStatus.correct
+        ? warning.withValues(alpha: swept ? .61 : .94)
+        : original;
   }
 }

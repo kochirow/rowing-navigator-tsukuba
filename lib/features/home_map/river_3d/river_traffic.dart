@@ -5,39 +5,55 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../../../config/boat_config.dart';
 import '../../../models/boat_model.dart';
+import '../../../services/ship_domain_service.dart';
+import '../../../types/boat_type.dart';
 import '../../../utils/geo_math.dart' show distanceMeters;
 import 'camera.dart';
 import 'river_palette.dart';
 import 'shell.dart';
+import 'shell_mesh.dart';
 
-/// 受信した測位点を中心に、他艇の針路に沿って艇種別のシルエットを描く。
+/// 測位点と針路を基準に、漕手の右・艇首・水面からの高さをカメラへ渡す。
 class RiverContact {
-  RiverContact._(this.boat, this.center, this.meters, this.axis, this.unit);
+  RiverContact._(
+      this.boat, this.camera, this.origin, this.center, this.meters, this.axis);
   final Boat boat;
-  final Offset center;
+  final RiverCamera camera;
+  final Offset origin, center, axis;
   final double meters;
-  final Offset axis;
-  final double unit;
-
   bool get detailed => meters <= 110 && axis != Offset.zero;
-  double get halfLength =>
-      boatConfigs.byBoatType(boat.boatType).shipDomainParams.shipBodyParam.h /
-      2;
-
-  // 船首方向と舷方向を別々に回転し、漕手の高さは常に画面上側へ取る。
-  Offset project(double side, double forward, double height) =>
-      center +
-      Offset(axis.dy * side + axis.dx * forward,
-              (-axis.dx * side + axis.dy * forward) * .58 - height * .84) *
-          unit;
-
+  late final _body =
+      boatConfigs.byBoatType(boat.boatType).shipDomainParams.shipBodyParam;
+  double get halfLength => _body.h / 2;
   Offset get bow => project(0, halfLength, 0);
-  double get radius =>
-      detailed ? math.max((bow - center).distance, unit * 3.5) : 8;
+  double _forward(double side, double forward) =>
+      origin.dy - axis.dx * side + axis.dy * forward;
+  double depth(double side, double forward, double height) =>
+      camera.depthAt(_forward(side, forward), height);
+  Offset project(double side, double forward, double height) => camera.local(
+      origin.dx + axis.dy * side + axis.dx * forward,
+      _forward(side, forward),
+      height);
+
+  // 船体と同じ時点の位置から、本体の船体領域6頂点を再投影する。
+  late final List<Offset> scope = _scope();
+  List<Offset> _scope() {
+    if (axis == Offset.zero) {
+      return [
+        for (var i = 0; i < 6; i++)
+          center + Offset.fromDirection(math.pi / 3 * i, 7)
+      ];
+    }
+    final points = ShipDomainService().getShipDomainPoints(
+        LatLng(boat.lat, boat.lng), boat.heading, _body.h, _body.w, _body.s);
+    return [
+      for (final point in points)
+        if (camera.project(point) case final p?) p
+    ];
+  }
 
   static List<RiverContact> visible(
       RiverCamera camera, Boat self, List<Boat> others) {
-    if (others.isEmpty) return const [];
     final contacts = <RiverContact>[];
     for (final other in others) {
       if (other.boatId == self.boatId ||
@@ -52,121 +68,42 @@ class RiverContact {
           !(Offset.zero & camera.size).inflate(8).contains(p)) {
         continue;
       }
-      final meters = distanceMeters(camera.origin, position);
       final angle = other.heading * math.pi / 180;
-      final axis = angle.isFinite
+      final axis = other.heading >= 0 && other.heading < 360
           ? camera.orient(math.sin(angle), math.cos(angle))
           : Offset.zero;
-      final unit =
-          (camera.size.height * 1.36 / camera.depth(position)).clamp(4.0, 13.0);
-      contacts.add(RiverContact._(other, p, meters, axis, unit));
+      contacts.add(RiverContact._(other, camera, camera.relative(position), p,
+          distanceMeters(camera.origin, position), axis));
     }
-    return contacts..sort((a, b) => a.meters.compareTo(b.meters));
+    // 同じ画面に複数艇が入るときはカメラの奥から描く。
+    return contacts
+      ..sort((a, b) => b.depth(0, 0, 0).compareTo(a.depth(0, 0, 0)));
   }
 }
 
 List<Rect> drawRiverTraffic(Canvas canvas, RiverCamera camera,
-    List<RiverContact> contacts, Rect free, Offset? tip, TextStyle? style) {
-  final ink = Paint()..color = RiverPalette.other;
-  final halo = Paint()..color = Colors.white;
+    List<RiverContact> contacts, Offset? tip, Map<BoatType, ShellMesh> meshes) {
   final occupied = <Rect>[
     Rect.fromCenter(center: camera.center, width: 142, height: 148),
     if (tip != null) Rect.fromCircle(center: tip, radius: 20),
-    for (final c in contacts) Rect.fromCircle(center: c.center, radius: 10),
   ];
-  for (final c in contacts.reversed) {
-    // 接近して艇の表示が重なる場合は自艇と矢尻を残し、相手の測位点を示す。
-    final clear = (c.center - camera.center).distance > c.radius + 50 &&
-        (tip == null || (c.center - tip).distance > c.radius + 18);
-    if (c.detailed && clear) {
+  final outline = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 1.5
+    ..strokeJoin = StrokeJoin.round
+    ..color = RiverPalette.otherLight;
+  for (final c in contacts) {
+    if (c.scope.length != 6) continue;
+    final ring = Path()..addPolygon(c.scope, true);
+    canvas.drawPath(ring, outline);
+    occupied.add(ring.getBounds().inflate(5));
+    if (!c.detailed) continue;
+    final mesh = meshes[c.boat.boatType];
+    if (mesh == null) {
       drawRiverShell(canvas, c.project, c.boat.boatType);
-      final d = c.bow - c.center;
-      final u = d / d.distance;
-      final right = Offset(u.dy, -u.dx);
-      final apex = c.bow + u * 10;
-      final marker = Path()
-        ..addPolygon(
-            [apex, c.bow + right * 5, c.bow + u * 2, c.bow - right * 5], true);
-      canvas.drawPath(
-          marker,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeJoin = StrokeJoin.round
-            ..strokeWidth = 2.5
-            ..color = Colors.white);
-      canvas.drawPath(marker, ink);
+    } else {
+      mesh.draw(canvas, c.project, c.depth, c.axis);
     }
-  }
-  for (final c in contacts) {
-    TextPainter line(String value, Color color, double maxWidth) => TextPainter(
-        text: TextSpan(style: style, children: [
-          TextSpan(
-              text: value,
-              style: TextStyle(
-                  color: color, fontWeight: FontWeight.w700, fontSize: 13))
-        ]),
-        maxLines: 1,
-        ellipsis: '…',
-        textDirection: TextDirection.ltr)
-      ..layout(maxWidth: maxWidth);
-    // 長い登録名でも距離を表示できるよう、先に距離の幅を取る。
-    final distance = line('${c.meters.round()} m', RiverPalette.otherLight, 80);
-    final width = math.max(90.0, math.min(165.0, free.width - 22));
-    final name = line(c.boat.label, Colors.white, width - distance.width - 8);
-    final w = name.width + distance.width + 26;
-    final h = math.max(name.height, distance.height) + 10;
-    final l = math.max(5.0, math.min(free.left, free.right - w));
-    final r = math.max(l, free.right - w);
-    final x = (c.center.dx - w / 2).clamp(l, r);
-    final y = c.center.dy;
-    // 読みやすい位置から順に試し、同じ座標の2艇にも別々のラベルを置く。
-    final dy = c.radius + 19;
-    final candidates = [
-      for (final delta in [0.0, h + 4, 2 * (h + 4), 3 * (h + 4)]) ...[
-        Rect.fromLTWH(x, y - dy - h - delta, w, h),
-        Rect.fromLTWH(x, y + dy + delta, w, h),
-      ],
-      Rect.fromLTWH(
-          x,
-          (y - h - 14).clamp(free.top, math.max(free.top, free.bottom - h)),
-          w,
-          h)
-    ];
-    final box = candidates.firstWhere(
-        (b) =>
-            b.top >= free.top &&
-            b.bottom <= free.bottom &&
-            !occupied.any((o) => o.overlaps(b.inflate(2))),
-        orElse: () => candidates.last);
-    occupied.add(box);
-    final endpoint = Offset(c.center.dx.clamp(box.left + 7, box.right - 7),
-        box.center.dy < y ? box.bottom : box.top);
-    canvas.drawLine(
-        c.center,
-        endpoint,
-        Paint()
-          ..color = RiverPalette.otherLight
-          ..strokeWidth = 1.3);
-    final shape = RRect.fromRectAndRadius(box, const Radius.circular(9));
-    canvas.drawRRect(shape, Paint()..color = const Color(0xf51c2432));
-    canvas.drawRRect(
-        shape,
-        Paint()
-          ..color = RiverPalette.other
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.25);
-    name.paint(canvas, Offset(box.left + 9, box.center.dy - name.height / 2));
-    distance.paint(
-        canvas,
-        Offset(box.right - 9 - distance.width,
-            box.center.dy - distance.height / 2));
-    name.dispose();
-    distance.dispose();
-  }
-  for (final c in contacts) {
-    occupied.add(Rect.fromCircle(center: c.center, radius: c.radius));
-    canvas.drawCircle(c.center, 6, halo);
-    canvas.drawCircle(c.center, 4.25, ink);
   }
   return occupied;
 }

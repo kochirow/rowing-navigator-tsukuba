@@ -15,7 +15,7 @@ import 'buildings.dart';
 import 'camera.dart';
 import 'river_traffic.dart';
 import 'river_painter.dart';
-import 'scull_marker.dart';
+import 'shell_mesh.dart';
 import 'structures.dart';
 
 bool showRiverScene(Size size,
@@ -59,8 +59,8 @@ class RiverView extends HookWidget {
     final buildingLoad =
         useMemoized(() => active ? RiverBuildings.load() : null, [active]);
     final town = useFuture(buildingLoad).data ?? RiverBuildings.cached;
-    final useMarker = active && ScullMarker.assets.containsKey(self.boatType);
-    useFuture(useMarker ? ScullMarker.load(self.boatType) : null);
+    final models =
+        useFuture(active ? ShellMesh.load() : null).data ?? ShellMesh.cached;
     final index = useMemoized(
         () => active
             ? StaticObstacleIndex(
@@ -137,7 +137,7 @@ class RiverView extends HookWidget {
               nearby: nearby,
               shores: shores,
               buildings: town,
-              marker: ScullMarker.cachedFor(self.boatType),
+              meshes: models,
               structures: structures,
               predictions: predictions,
               domains: domains,

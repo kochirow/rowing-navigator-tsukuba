@@ -7,6 +7,7 @@ import '../../../models/boat_model.dart';
 import '../../../models/static_obstacle_model.dart';
 import '../../../services/rowing_course_guidance.dart';
 import '../../../theme/hazard_palette.dart';
+import '../../../types/boat_type.dart';
 import 'banks.dart';
 import 'buildings.dart';
 import 'camera.dart';
@@ -14,7 +15,7 @@ import 'course_arrow.dart';
 import 'river_palette.dart';
 import 'river_traffic.dart';
 import 'river_lanes.dart';
-import 'scull_marker.dart';
+import 'shell_mesh.dart';
 import 'shell.dart';
 import 'structures.dart';
 import 'townscape.dart';
@@ -32,7 +33,7 @@ class RiverPainter extends CustomPainter {
       required this.nearby,
       required this.shores,
       required this.buildings,
-      this.marker,
+      required this.meshes,
       required this.structures,
       required this.predictions,
       required this.domains});
@@ -46,7 +47,7 @@ class RiverPainter extends CustomPainter {
   final List<StaticObstacle> nearby;
   final List<StaticObstacle> shores;
   final RiverBuildings? buildings;
-  final ui.Image? marker;
+  final Map<BoatType, ShellMesh> meshes;
   final List<NearbyStructure> structures;
   final Set<Polyline> predictions;
   final Set<Polygon> domains;
@@ -95,38 +96,43 @@ class RiverPainter extends CustomPainter {
     }
     drawStructures(canvas, camera, structures);
     for (final area in domains) {
-      _stroke(
-          canvas,
-          _line(camera, area.points, closed: true),
-          palette.prediction(
-              area.polygonId.value, boat.boatId, area.strokeColor),
-          1.4);
+      final color = palette.selfPrediction(
+          area.polygonId.value, boat.boatId, area.strokeColor);
+      if (color != null) {
+        _stroke(canvas, _line(camera, area.points, closed: true), color, 1.4);
+      }
     }
     for (final line in predictions) {
-      _stroke(
-          canvas,
-          _line(camera, line.points),
-          palette.prediction(line.polylineId.value, boat.boatId, line.color),
-          1.5,
-          dashed: line.patterns.isNotEmpty);
+      final color = palette.selfPrediction(
+          line.polylineId.value, boat.boatId, line.color);
+      if (color != null) {
+        _stroke(canvas, _line(camera, line.points), color, 1.5,
+            dashed: line.patterns.isNotEmpty);
+      }
     }
     final arrow = camera.arrow(guidance.target);
-    final shell =
-        RiverShellProjection(boat.boatType, size.height, camera.center);
+    final occupied =
+        drawRiverTraffic(canvas, camera, contacts, arrow?.tip, meshes);
+    final shell = RiverShellProjection(
+        boat.boatType, size.height, camera.center,
+        distance: camera.distance);
     drawShellWake(canvas, shell, boat.speed);
     // 矢印の起点は測位点。艇体を手前に重ねて甲板と漕手を見せる。
     if (arrow != null) {
       drawCourseArrow(canvas, arrow.start, arrow.tip, palette.arrow);
     }
-    ScullMarker.draw(canvas, shell, boat.boatType, marker);
+    final mesh = meshes[boat.boatType];
+    if (mesh == null) {
+      drawRiverShell(canvas, shell.project, boat.boatType);
+    } else {
+      mesh.draw(canvas, shell.project, shell.depth, const Offset(0, 1));
+    }
     // 横ずれが大きく、オールと目標が重なる構図でも矢尻と白い輪を前面に出す。
     if (arrow != null &&
         (arrow.tip - arrow.start).distance < 104 * shell.scale) {
       drawCourseArrow(canvas, arrow.start, arrow.tip, palette.arrow,
           tipOnly: true);
     }
-    final occupied = drawRiverTraffic(
-        canvas, camera, contacts, trafficBounds, arrow?.tip, trafficStyle);
     if (arrow != null) {
       occupied.add(Rect.fromPoints(arrow.start, arrow.tip).inflate(15));
     }
@@ -157,7 +163,7 @@ class RiverPainter extends CustomPainter {
       oldDelegate.nearby != nearby ||
       oldDelegate.shores != shores ||
       oldDelegate.buildings != buildings ||
-      oldDelegate.marker != marker ||
+      oldDelegate.meshes != meshes ||
       oldDelegate.structures != structures ||
       oldDelegate.trafficBounds != trafficBounds ||
       oldDelegate.laneBounds != laneBounds ||

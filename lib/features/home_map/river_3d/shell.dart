@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui';
 
 import '../../../config/boat_config.dart';
@@ -8,31 +9,36 @@ typedef ShellProjector = Offset Function(
 
 /// 画面に投影する自艇マーカー。艇央を測位点に固定し、艇種別に全長・幅・高さを強調する。
 class RiverShellProjection {
-  RiverShellProjection(BoatType type, double height, this.center)
-      : scale = (height / 390).clamp(.8, 1.4) *
+  RiverShellProjection(BoatType type, double height, this.center,
+      {double distance = 44})
+      : _distance = distance,
+        scale = (height / 390).clamp(.8, 1.4) *
             switch (type) {
-// ペアのオール幅とエイトの全長を画面内に収める。
               BoatType.r_8p => 1.0,
               BoatType.r_2p || BoatType.r_2m => 1.08,
               _ => 1.16,
             },
         length = boatConfigs.byBoatType(type).shipDomainParams.shipBodyParam.h,
         _dimensions = switch (type.sizeClass) {
-          BoatType.r_1x => (78.0, 24.0, 19.0),
-          BoatType.r_2x => (89.0, 22.0, 15.0),
-          BoatType.r_4x => (105.0, 20.0, 11.5),
-          _ => (124.0, 17.0, 9.0)
+          BoatType.r_1x => (102.0, 24.0),
+          BoatType.r_2x => (89.0, 22.0),
+          BoatType.r_4x => (105.0, 18.0),
+          _ => (124.0, 17.0)
         };
 
   final Offset center;
-  final double scale, length;
-  final (double, double, double) _dimensions;
+  final double scale, length, _distance;
+  final (double, double) _dimensions;
 
+  // 自艇は測位点を基準に拡大表示し、視点が動くたびに頂点ごとの奥行きを更新する。
+  late final double _sin = _dimensions.$1 / (length * _dimensions.$2);
+  late final double _cos = math.sqrt(1 - _sin * _sin);
+  // 艇首端の拡大を抑え、長い艇でも矢尻のための余白を取る。
+  late final double _eye = _distance + length * 2;
+  double depth(double x, double y, double z) => _eye - y * _cos - z * _sin;
   Offset project(double x, double y, double z) {
-    final (span, lateral, height) = _dimensions;
-    final t = y / length;
-    final perspective = scale / (1 - .18 * t - .018 * z);
-    return center + Offset(x * lateral, span * t - height * z) * perspective;
+    final zoom = scale * _dimensions.$2 * _eye / depth(x, y, z);
+    return center + Offset(x, y * _sin - z * _cos) * zoom;
   }
 }
 

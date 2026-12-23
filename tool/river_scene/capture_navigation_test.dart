@@ -11,7 +11,7 @@ import 'package:rowing_navigator/config/map_style_config.dart';
 import 'package:rowing_navigator/config/risk_evaluator_config.dart';
 import 'package:rowing_navigator/features/home_map/prediction_shapes.dart';
 import 'package:rowing_navigator/features/home_map/river_3d/buildings.dart';
-import 'package:rowing_navigator/features/home_map/river_3d/scull_marker.dart';
+import 'package:rowing_navigator/features/home_map/river_3d/shell_mesh.dart';
 import 'package:rowing_navigator/features/home_map/widgets/nav_widgets.dart';
 import 'package:rowing_navigator/features/home_map/widgets/navigation_status_panel.dart';
 import 'package:rowing_navigator/services/collision_risk_evaluator_service.dart';
@@ -31,8 +31,8 @@ const size = Size(844, 390);
 const safe = EdgeInsets.fromLTRB(47, 0, 47, 21);
 
 Future<void> fonts() async {
-  expect(await ScullMarker.load(), isNotNull);
-  expect(await ScullMarker.load(BoatType.r_4p), isNotNull);
+  expect((await ShellMesh.load()).keys,
+      containsAll([BoatType.r_1x, BoatType.r_4p]));
   expect((await RiverBuildings.load()).count, greaterThan(0));
   final dir =
       "${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts/";

@@ -12,7 +12,7 @@ import 'support/river_pass_fixture.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  test('往路・復路で自艇の補正色だけを切り替え、他艇の六角形・予測・レーンは緑に保つ', () async {
+  test('往復とも他艇の予測線を省き、自艇の補正色を切り替える', () async {
     final pass = await RiverPassFixture.load();
     for (final returning in [true, false]) {
       for (final delta in [-55.0, 0.0, 55.0]) {
@@ -42,11 +42,12 @@ void main() {
         }
         for (final prefix in ['ship_body_', 'sweep_outline_', 'stop_line_']) {
           const white = Color(0xffffffff);
-          Color ink(String id) =>
-              palette.prediction('$prefix$id', b.boatId, white).withAlpha(255);
+          Color? ink(String id) => palette
+              .selfPrediction('$prefix$id', b.boatId, white)
+              ?.withAlpha(255);
           expect(ink(b.boatId), delta == 0 ? white : RiverPalette.warning);
-          expect(ink(frame.others.single.boatId), RiverPalette.otherLight);
-          expect(ink('other_${b.boatId}'), RiverPalette.otherLight);
+          expect(ink(frame.others.single.boatId), isNull);
+          expect(ink('other_${b.boatId}'), isNull);
         }
       }
     }
@@ -88,7 +89,7 @@ void main() {
     final recorder = PictureRecorder();
     final canvas = Canvas(recorder);
     for (final d in [0.0, .01, 2.0, 12.0, double.infinity, double.nan]) {
-      drawCourseArrow(canvas, Offset.zero, Offset(d, d), RiverPalette.other);
+      drawCourseArrow(canvas, Offset.zero, Offset(d, d), RiverPalette.warning);
       expect(canvas.getSaveCount(), 1);
     }
     recorder.endRecording().dispose();

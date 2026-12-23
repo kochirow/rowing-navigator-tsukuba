@@ -3,7 +3,10 @@ import 'package:flutter/material.dart';
 
 /// 土浦橋の西側。+Xは画面右、+Zは自艇の艇首。値はメートル。
 const otherX = 21.0, otherZ = -8.0, dividerX = 12.0;
-const otherBoatColor = Color(0xff14c87e);
+// 両艇のGLBは艇首が+Z。復路の4+とその六角形をY軸の周りに半回転する。
+const otherYaw = math.pi;
+// 本体の4人艇の船体領域。全長13.4 m、幅6 m、平行部8.5 m。
+const _bow = 6.7, _beam = 3.0, _side = 4.25;
 const otherLaneColor = Color(0xff8bffbc);
 
 typedef CameraShot = ({
@@ -64,15 +67,16 @@ class Passage extends CustomPainter {
     const own = Color(0xff7ddfff);
     final pair = index != 1 && index != 2;
     final water = index == 4;
-    // 2艇の航跡を水面に沿って描き、往復境界は白の破線で示す。
+    // レーンの帯を水面に沿って描き、往復境界は白の破線で示す。
     void band(double x, double start, double end, Color color) {
       final paint = Paint()..color = color.withValues(alpha: .13);
       for (var i = start; i < end; i += 1) {
+        final next = math.min(i + 1, end);
         final corners = [
           project(x - 2.8, i),
           project(x + 2.8, i),
-          project(x + 2.8, i + 1),
-          project(x - 2.8, i + 1),
+          project(x + 2.8, next),
+          project(x - 2.8, next),
         ];
         if (!corners.contains(null)) {
           canvas.drawPath(
@@ -85,7 +89,8 @@ class Passage extends CustomPainter {
 
     if (pair) {
       band(0, -34, 14, own);
-      band(otherX, -34, 14, otherLaneColor);
+      band(otherX, -34, otherZ - _bow - 1, otherLaneColor);
+      band(otherX, otherZ + _bow + 1, 14, otherLaneColor);
       final divider = Paint()
         ..strokeWidth = 2
         ..color = const Color(0xa7ffffff)
@@ -119,7 +124,6 @@ class Passage extends CustomPainter {
     }
 
     if (pair) path(0, -4.15, -35, own);
-    if (pair) path(otherX, otherZ + 6.8, otherZ + 15, otherLaneColor);
     void arrow(double x, double z, double length, Color color) {
       final a = project(x, z), b = project(x, z + length);
       if (a == null || b == null || (a - b).distance < 10) return;
@@ -160,8 +164,32 @@ class Passage extends CustomPainter {
         blue,
       );
     }
+    Rect? scopeBounds;
     if (index != 1) {
-      arrow(otherX, otherZ - 6.79, index == 2 ? -.93 : -2.65, otherBoatColor);
+      final c = math.cos(otherYaw), s = math.sin(otherYaw);
+      final corners = [
+        for (final (x, z) in const [
+          (0.0, _bow),
+          (_beam, _side),
+          (_beam, -_side),
+          (0.0, -_bow),
+          (-_beam, -_side),
+          (-_beam, _side),
+        ])
+          project(otherX + x * c + z * s, otherZ - x * s + z * c),
+      ];
+      if (!corners.contains(null)) {
+        final scope = Path()..addPolygon(corners.cast<Offset>(), true);
+        scopeBounds = scope.getBounds().inflate(5);
+        canvas.drawPath(
+          scope,
+          Paint()
+            ..color = otherLaneColor
+            ..strokeJoin = StrokeJoin.round
+            ..strokeWidth = 1.6
+            ..style = PaintingStyle.stroke,
+        );
+      }
     }
     void label(double x, double z, String text, Color color, double sign) {
       final p = project(x, z), next = project(x, z + sign);
@@ -181,31 +209,49 @@ class Passage extends CustomPainter {
       )..layout();
       final w = name.width + 42, h = name.height + 10;
       final center = pair ? p : Offset(size.width * .5, size.height - 92);
-      final box = Rect.fromCenter(center: center, width: w, height: h);
-      if (box.left > 4 &&
-          box.right < size.width - 4 &&
-          box.top > 60 &&
-          box.bottom < size.height - 60) {
-        final pill = RRect.fromRectAndRadius(box, const Radius.circular(16));
-        canvas.drawRRect(pill, Paint()..color = const Color(0xf0153044));
-        canvas.drawRRect(
-          pill,
-          Paint()
-            ..color = color
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.4,
-        );
-        final a = Offset(box.left + 16, center.dy);
-        canvas.drawPath(
-          Path()..addPolygon([
-            a + dir * 8,
-            a - dir * 6 + side * 6,
-            a - dir * 3,
-            a - dir * 6 - side * 6,
-          ], true),
-          Paint()..color = color,
-        );
-        name.paint(canvas, Offset(box.left + 29, center.dy - name.height / 2));
+      final candidates = [
+        center,
+        if (pair) ...[
+          project(x, z + 4),
+          project(x, z - 4),
+          project(x, z + 8),
+        ] else ...[
+          Offset(size.width * .17, size.height - 92),
+          Offset(size.width * .83, size.height - 92),
+        ],
+      ];
+      for (final location in candidates.whereType<Offset>()) {
+        final box = Rect.fromCenter(center: location, width: w, height: h);
+        if (box.left > 4 &&
+            box.right < size.width - 4 &&
+            box.top > 60 &&
+            box.bottom < size.height - 60 &&
+            !(scopeBounds?.overlaps(box) ?? false)) {
+          final pill = RRect.fromRectAndRadius(box, const Radius.circular(16));
+          canvas.drawRRect(pill, Paint()..color = const Color(0xf0153044));
+          canvas.drawRRect(
+            pill,
+            Paint()
+              ..color = color
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 1.4,
+          );
+          final a = Offset(box.left + 16, location.dy);
+          canvas.drawPath(
+            Path()..addPolygon([
+              a + dir * 8,
+              a - dir * 6 + side * 6,
+              a - dir * 3,
+              a - dir * 6 - side * 6,
+            ], true),
+            Paint()..color = color,
+          );
+          name.paint(
+            canvas,
+            Offset(box.left + 29, location.dy - name.height / 2),
+          );
+          break;
+        }
       }
       name.dispose();
     }

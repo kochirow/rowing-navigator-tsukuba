@@ -55,7 +55,7 @@ class _SceneState extends State<Scene> {
         );
         if (file == 'coxed_four') {
           await model.setTransform(
-            t.Matrix4.translationValues(otherX, 0, otherZ)..rotateY(math.pi),
+            t.Matrix4.translationValues(otherX, 0, otherZ)..rotateY(otherYaw),
           );
         }
       }
@@ -217,39 +217,18 @@ class _SceneState extends State<Scene> {
                       ),
                       const SizedBox(width: 8),
                       _panel(
-                        Padding(
-                          padding: const EdgeInsets.symmetric(
+                        const Padding(
+                          padding: EdgeInsets.symmetric(
                             horizontal: 15,
                             vertical: 10,
                           ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (overview && size.width >= 480) ...[
-                                const Icon(
-                                  Icons.circle,
-                                  size: 10,
-                                  color: otherBoatColor,
-                                ),
-                                const SizedBox(width: 8),
-                                const Text(
-                                  '4+　筑波　22 m',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    color: otherLaneColor,
-                                  ),
-                                ),
-                                const SizedBox(width: 16),
-                              ],
-                              const Text(
-                                '造形見本・固定位置',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  color: Colors.white,
-                                  fontSize: 14,
-                                ),
-                              ),
-                            ],
+                          child: Text(
+                            '造形見本・固定位置',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              color: Colors.white,
+                              fontSize: 14,
+                            ),
                           ),
                         ),
                       ),

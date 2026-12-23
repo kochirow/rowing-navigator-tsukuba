@@ -6,7 +6,7 @@ import 'package:flutter/services.dart' show rootBundle;
 import '../../../types/boat_type.dart';
 import 'shell.dart';
 
-/// ナビは艇に追従するため、艇の見る角度は一定。艇種別の正投影を一度だけ読み込む。
+/// 旧版の正投影画像を検証するための読み込み。航行画面の1×と4+はShellMeshを使用する。
 class ScullMarker {
   static const assets = {
     BoatType.r_1x: 'assets/data/single_scull.png',

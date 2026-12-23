@@ -58,7 +58,15 @@ class RiverCamera {
       (p.latitude - origin.latitude) * _meter,
       0);
 
-  double depth(LatLng point) => _distance - _ahead.dot(_meters(point)) * _cos;
+  Offset relative(LatLng point) {
+    final v = _meters(point);
+    return orient(v.x, v.y);
+  }
+
+  double get distance => _distance;
+  double depthAt(double forward, double height) =>
+      _distance - forward * _cos - height * _sin;
+  double depth(LatLng point) => depthAt(_ahead.dot(_meters(point)), 0);
 
   /// 自艇からの東・北方向の距離を、艇に固定した座標へ回転する。
   Offset orient(double east, double north) => Offset(
@@ -72,7 +80,7 @@ class RiverCamera {
   }
 
   bool canProject(double forward, double height) =>
-      _distance - forward * _cos - height * _sin >= _near;
+      depthAt(forward, height) >= _near;
 
   Offset? project(LatLng point, [double height = 0]) {
     final v = _meters(point);
@@ -82,8 +90,7 @@ class RiverCamera {
   }
 
   Offset local(double right, double forward, double height) {
-    final scale =
-        _focal / math.max(_near, _distance - forward * _cos - height * _sin);
+    final scale = _focal / math.max(_near, depthAt(forward, height));
     return center + Offset(right, forward * _sin - height * _cos) * scale;
   }
 
