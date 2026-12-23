@@ -27,7 +27,7 @@ class _SceneState extends State<Scene> {
   String? problem;
   int shot = 0;
   double angle = 0, scale = 1;
-  bool busy = false, requested = false;
+  bool busy = false, requested = false, ready = false;
   double aspect = 2;
   static const labels = ['すれ違い', '1×', '4+', '俯瞰', '水面', '土浦橋'];
 
@@ -64,7 +64,7 @@ class _SceneState extends State<Scene> {
       engine = v;
       await update();
       await v.setRendering(true);
-      if (mounted) setState(() {});
+      if (mounted) unawaited(waitForCanvas(v));
       return v;
     } catch (e, st) {
       engine = null;
@@ -72,6 +72,31 @@ class _SceneState extends State<Scene> {
       debugPrint('3D initialization failed $e $st');
       await viewer?.dispose();
       rethrow;
+    }
+  }
+
+  // WebではキャンバスがDOMに入る前に初回のサイズ設定が走る場合がある。
+  // 描画面と端末の寸法が揃うまでレイアウトを再要求し、案内を艇と同時に出す。
+  Future<void> waitForCanvas(t.ThermionViewer v) async {
+    for (var attempt = 0; attempt < 24; attempt++) {
+      await Future<void>.delayed(const Duration(milliseconds: 450));
+      if (!mounted || engine != v) return;
+      final viewport = await v.view.getViewport();
+      if (!mounted || engine != v) return;
+      final media = MediaQuery.of(context);
+      final size = media.size * media.devicePixelRatio;
+      final fits =
+          (viewport.width - size.width).abs() <= 1 &&
+          (viewport.height - size.height).abs() <= 1;
+      if (fits) {
+        await update();
+        if (mounted && engine == v) setState(() => ready = true);
+        return;
+      }
+      setState(() {});
+    }
+    if (mounted && engine == v) {
+      setState(() => problem = '描画面の準備がタイムアウトしました。再読み込みしてください。');
     }
   }
 
@@ -136,13 +161,15 @@ class _SceneState extends State<Scene> {
             )
           else
             Center(child: Text('3D表示を開始できませんでした。\n$problem')),
-          if (engine != null && shot < 5)
+          if (engine != null && !ready && problem == null)
+            const Center(child: CircularProgressIndicator()),
+          if (ready && shot < 5)
             IgnorePointer(
               child: CustomPaint(
                 painter: Passage(frame(shot, scale, angle), shot),
               ),
             ),
-          if (engine != null)
+          if (ready)
             GestureDetector(
               behavior: HitTestBehavior.opaque,
               onHorizontalDragUpdate: (d) {
@@ -225,7 +252,7 @@ class _SceneState extends State<Scene> {
                     ],
                   ),
                   const Spacer(),
-                  if (engine != null)
+                  if (ready)
                     Wrap(
                       alignment: WrapAlignment.center,
                       spacing: 12,
