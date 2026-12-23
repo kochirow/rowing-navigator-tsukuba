@@ -8,6 +8,7 @@ import 'package:rowing_navigator/services/channel_lane_resolver.dart';
 import 'package:rowing_navigator/services/rowing_course_guidance.dart';
 import 'package:rowing_navigator/types/boat_type.dart';
 import 'package:rowing_navigator/utils/geo_math.dart';
+import 'package:rowing_navigator/utils/heading.dart';
 
 final _now = DateTime.utc(2026, 12, 23);
 const _origin = LatLng(36, 140);
@@ -216,7 +217,44 @@ void main() {
     expect(_resolve(boat, lanes: beyond), isNull);
   });
 
-  test('幅広いレーンでも、進行方向と案内先の両方から大きく外れたら赤で示す', () {
+  test('中央帯内でも左右とも目標への補正角が45度に達した時点で赤にする', () {
+    final lanes = _resolver([_lane(_box(0, 300, 0, 140))]);
+    final center = _at(120, 70);
+    final target = _resolve(_boat(center), lanes: lanes)!.target;
+    final bearing = getHeading(center, target);
+    for (final side in [-1.0, 1.0]) {
+      for (final degrees in [44.9, 45.0, 45.1]) {
+        final correction = side * degrees;
+        final result = _resolve(
+            _boat(center, heading: (bearing - correction) % 360),
+            lanes: lanes)!;
+        expect(result.correctionDegrees, closeTo(correction, 1e-10));
+        if (degrees == 45) expect(result.correctionDegrees, correction);
+        expect(result.status,
+            degrees < 45 ? CourseStatus.onCourse : CourseStatus.correct,
+            reason: '補正角 $correction°');
+      }
+    }
+  });
+
+  test('レーン方位と目標方位が違うときは目標への補正角で色を決める', () {
+    final lanes = _resolver([_lane(_box(0, 300, 0, 110))]);
+    // 中央から20mの位置では、24m先の目標方位とレーン方位が約40度ずれる。
+    for (final side in [-1.0, 1.0]) {
+      final position = _at(120, 55 + side * 20);
+      final away =
+          _resolve(_boat(position, heading: (side * 10) % 360), lanes: lanes)!;
+      expect(away.correctionDegrees, closeTo(-side * 49.8, .1));
+      expect(away.status, CourseStatus.correct);
+
+      final toward =
+          _resolve(_boat(position, heading: (-side * 55) % 360), lanes: lanes)!;
+      expect(toward.correctionDegrees, closeTo(side * 15.2, .1));
+      expect(toward.status, CourseStatus.onCourse);
+    }
+  });
+
+  test('幅広いレーンの往復で補正角が60度に達したら赤で示す', () {
     final lanes = _resolver([
       _lane(_box(0, 300, 0, 140)),
       _lane(_box(0, 300, -140, 0), along: false),
@@ -228,10 +266,6 @@ void main() {
       expect(result.correctionDegrees, closeTo(-60 * side, 0.01));
       expect(result.status, CourseStatus.correct);
     }
-    // 中央へ向けて修正中で目標との角度差が小さい場合。
-    final returning = _resolve(_boat(_at(120, 50), heading: 55), lanes: lanes)!;
-    expect(returning.correctionDegrees.abs(), lessThan(20));
-    expect(returning.status, CourseStatus.onCourse);
   });
 
   test('レーンの曲がりで直進すると中央帯を外れる場合、進路の修正を予告する', () {

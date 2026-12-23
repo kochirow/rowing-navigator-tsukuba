@@ -30,7 +30,7 @@ class RiverCamera {
       // 低速時はカメラを近づけ、短い先読みでも艇首と矢尻の間に余白を作る。
       final vertical = y * _sin;
       final radius = math.sqrt(x * x + vertical * vertical);
-      final focus = y * _cos + _focal * radius / (size.height * .275);
+      final focus = y * _cos + _focal * radius / (size.height * .31);
       _distance =
           math.max(focus.clamp(28.0, _distance), y * _cos + _focal * scale);
     }
@@ -43,7 +43,7 @@ class RiverCamera {
   static const _rad = math.pi / 180;
   static const _meter = 6378137.0 * _rad;
   // 4 m/s で6秒先の目標と、艇尾側の両岸が同時に入る距離。
-  double _distance = 47.5;
+  double _distance = 44.0;
   static const _near = 2.0;
   late final center = Offset(
       size.width * firstPersonLandscapeX, size.height * firstPersonSelfY);

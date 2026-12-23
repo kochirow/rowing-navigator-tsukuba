@@ -5,9 +5,9 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../../../config/boat_config.dart';
 import '../../../models/boat_model.dart';
-import '../../../theme/boat_palette.dart';
 import '../../../utils/geo_math.dart' show distanceMeters;
 import 'camera.dart';
+import 'river_palette.dart';
 import 'shell.dart';
 
 /// 受信した測位点を中心に、他艇の針路に沿って艇種別のシルエットを描く。
@@ -67,10 +67,10 @@ class RiverContact {
 
 List<Rect> drawRiverTraffic(Canvas canvas, RiverCamera camera,
     List<RiverContact> contacts, Rect free, Offset? tip, TextStyle? style) {
-  final ink = Paint()..color = BoatPalette.otherBoat;
+  final ink = Paint()..color = RiverPalette.other;
   final halo = Paint()..color = Colors.white;
   final occupied = <Rect>[
-    Rect.fromCenter(center: camera.center, width: 116, height: 112),
+    Rect.fromCenter(center: camera.center, width: 142, height: 148),
     if (tip != null) Rect.fromCircle(center: tip, radius: 20),
     for (final c in contacts) Rect.fromCircle(center: c.center, radius: 10),
   ];
@@ -110,7 +110,7 @@ List<Rect> drawRiverTraffic(Canvas canvas, RiverCamera camera,
         textDirection: TextDirection.ltr)
       ..layout(maxWidth: maxWidth);
     // 長い登録名でも距離を表示できるよう、先に距離の幅を取る。
-    final distance = line('${c.meters.round()} m', const Color(0xffffb6b6), 80);
+    final distance = line('${c.meters.round()} m', RiverPalette.otherLight, 80);
     final width = math.max(90.0, math.min(165.0, free.width - 22));
     final name = line(c.boat.label, Colors.white, width - distance.width - 8);
     final w = name.width + distance.width + 26;
@@ -120,7 +120,7 @@ List<Rect> drawRiverTraffic(Canvas canvas, RiverCamera camera,
     final x = (c.center.dx - w / 2).clamp(l, r);
     final y = c.center.dy;
     // 読みやすい位置から順に試し、同じ座標の2艇にも別々のラベルを置く。
-    final dy = c.radius + 13;
+    final dy = c.radius + 19;
     final candidates = [
       for (final delta in [0.0, h + 4, 2 * (h + 4), 3 * (h + 4)]) ...[
         Rect.fromLTWH(x, y - dy - h - delta, w, h),
@@ -145,14 +145,14 @@ List<Rect> drawRiverTraffic(Canvas canvas, RiverCamera camera,
         c.center,
         endpoint,
         Paint()
-          ..color = const Color(0xdeffd0ce)
+          ..color = RiverPalette.otherLight
           ..strokeWidth = 1.3);
     final shape = RRect.fromRectAndRadius(box, const Radius.circular(9));
     canvas.drawRRect(shape, Paint()..color = const Color(0xf51c2432));
     canvas.drawRRect(
         shape,
         Paint()
-          ..color = BoatPalette.otherBoat
+          ..color = RiverPalette.other
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1.25);
     name.paint(canvas, Offset(box.left + 9, box.center.dy - name.height / 2));

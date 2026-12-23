@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 
 /// 土浦橋の西側。+Xは画面右、+Zは自艇の艇首。値はメートル。
 const otherX = 21.0, otherZ = -8.0, dividerX = 12.0;
+const otherBoatColor = Color(0xff14c87e);
+const otherLaneColor = Color(0xff8bffbc);
 
 typedef CameraShot = ({
   double x,
@@ -58,8 +60,8 @@ class Passage extends CustomPainter {
 
     canvas.save();
     canvas.clipRect(Offset.zero & size);
-    const blue = Color(0xff247bff), red = Color(0xffff5759);
-    const own = Color(0xff7ddfff), other = Color(0xffffb5ac);
+    const blue = Color(0xff247bff);
+    const own = Color(0xff7ddfff);
     final pair = index != 1 && index != 2;
     final water = index == 4;
     // 2艇の航跡を水面に沿って描き、往復境界は白の破線で示す。
@@ -83,7 +85,7 @@ class Passage extends CustomPainter {
 
     if (pair) {
       band(0, -34, 14, own);
-      band(otherX, -34, 14, other);
+      band(otherX, -34, 14, otherLaneColor);
       final divider = Paint()
         ..strokeWidth = 2
         ..color = const Color(0xa7ffffff)
@@ -117,7 +119,7 @@ class Passage extends CustomPainter {
     }
 
     if (pair) path(0, -4.15, -35, own);
-    if (pair) path(otherX, otherZ + 6.8, otherZ + 15, other);
+    if (pair) path(otherX, otherZ + 6.8, otherZ + 15, otherLaneColor);
     void arrow(double x, double z, double length, Color color) {
       final a = project(x, z), b = project(x, z + length);
       if (a == null || b == null || (a - b).distance < 10) return;
@@ -159,7 +161,7 @@ class Passage extends CustomPainter {
       );
     }
     if (index != 1) {
-      arrow(otherX, otherZ - 6.79, index == 2 ? -.93 : -2.65, red);
+      arrow(otherX, otherZ - 6.79, index == 2 ? -.93 : -2.65, otherBoatColor);
     }
     void label(double x, double z, String text, Color color, double sign) {
       final p = project(x, z), next = project(x, z + sign);
@@ -209,7 +211,9 @@ class Passage extends CustomPainter {
     }
 
     if (index != 2) label(5.5, water ? 2 : -2, '往路', own, 1);
-    if (index != 1) label(water ? 21 : 16, water ? 3 : -2, '復路', other, -1);
+    if (index != 1) {
+      label(water ? 21 : 16, water ? 3 : -2, '復路', otherLaneColor, -1);
+    }
 
     canvas.restore();
   }

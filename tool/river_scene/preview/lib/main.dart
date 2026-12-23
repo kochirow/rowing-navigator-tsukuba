@@ -186,31 +186,36 @@ class _SceneState extends State<Scene> {
               child: Column(
                 children: [
                   Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      _panel(
-                        Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 10,
-                          ),
-                          child: Text(
-                            overview
-                                ? '桜川　／　1× 自艇'
-                                : switch (shot) {
-                                    1 => '1×　シングルスカル',
-                                    2 => '4+　舵手付きフォア',
-
-                                    _ => '土浦橋',
-                                  },
-                            style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w600,
-                              color: Colors.white,
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: _panel(
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 10,
+                              ),
+                              child: Text(
+                                overview
+                                    ? '桜川　／　1× 自艇'
+                                    : switch (shot) {
+                                        1 => '1×　シングルスカル',
+                                        2 => '4+　舵手付きフォア',
+                                        _ => '土浦橋',
+                                      },
+                                style: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w600,
+                                  color: Colors.white,
+                                ),
+                              ),
                             ),
                           ),
                         ),
                       ),
-                      const Spacer(),
+                      const SizedBox(width: 8),
                       _panel(
                         Padding(
                           padding: const EdgeInsets.symmetric(
@@ -220,29 +225,28 @@ class _SceneState extends State<Scene> {
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              if (overview) ...[
+                              if (overview && size.width >= 480) ...[
                                 const Icon(
                                   Icons.circle,
                                   size: 10,
-                                  color: Color(0xffff6868),
+                                  color: otherBoatColor,
                                 ),
                                 const SizedBox(width: 8),
                                 const Text(
                                   '4+　筑波　22 m',
                                   style: TextStyle(
                                     fontWeight: FontWeight.bold,
-                                    color: Colors.white,
+                                    color: otherLaneColor,
                                   ),
                                 ),
                                 const SizedBox(width: 16),
                               ],
                               const Text(
-                                'DEMO',
+                                '造形見本・固定位置',
                                 style: TextStyle(
                                   fontWeight: FontWeight.w600,
-                                  color: Color(0xffa3d7df),
-                                  fontSize: 12,
-                                  letterSpacing: 1.2,
+                                  color: Colors.white,
+                                  fontSize: 14,
                                 ),
                               ),
                             ],

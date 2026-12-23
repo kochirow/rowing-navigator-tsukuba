@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>桜川｜一人称ナビの再生</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#09151e;color:#eff7fc;font:15px system-ui,"Yu Gothic UI",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1500px;padding:clamp(12px,2vw,32px);margin:auto}
+header,nav,section,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{margin-bottom:18px}
+h1{font-size:clamp(17px,2vw,24px);margin:0 auto 0 0;font-weight:600}
+small,footer{color:#aec3d2;font-size:13px}
+nav{gap:4px;background:#142834;padding:4px;border-radius:12px}
+button,a{color:inherit;font:inherit;text-decoration:none}
+button{border:0;padding:9px 15px;background:#193444;border-radius:9px;font-weight:600;cursor:pointer}
+nav button{background:none}
+button[aria-pressed=true],#play{color:#08202c;background:#7ee8ec}
+button:disabled{opacity:.45;cursor:default}
+img{display:block;width:100%;height:auto;aspect-ratio:844/390;background:#112636;border-radius:10px}
+section{margin:16px 0}
+input{flex:1;min-width:90px;accent-color:#6edfe4}
+output{line-height:1.9;display:block;font-size:clamp(13px,1.4vw,18px)}
+footer{border-top:1px solid #253d4b;margin-top:16px;padding-top:12px}
+footer a{color:#99e6ef;text-decoration:underline}
+footer a:first-of-type{margin-left:auto}
+@media(max-width:900px),(max-height:560px){main{padding:7px}header,section{margin:5px 0;gap:5px}button{padding:6px 9px;font-size:13px}small{font-size:12px}footer a:first-of-type{margin-left:0}}
+@media(orientation:landscape) and (max-height:560px){img{height:calc(100svh - 128px);object-fit:contain}h1{font-size:14px}small{display:none}}
+</style>
+<main>
+<header>
+<h1>桜川　<span style="color:#9dbccc">一人称ナビ</span></h1>
+<small>本体ウィジェット出力　／　模擬測位</small>
+<nav aria-label="自艇"><button id="outbound">往路　1×</button><button id="return">復路　4+</button></nav>
+<nav aria-label="場面"><button id="normal">すれ違い</button><button id="alert">進路修正</button></nav>
+</header>
+<img id="frame" alt="桜川の一人称ナビ画面" width="1688" height="780">
+<section>
+<button id="play">▶ 再生</button>
+<input id="step" type="range" aria-label="測位フレーム" min="0" max="26" value="8">
+<button id="abeam">真横</button>
+</section>
+<output id="readout"></output>
+<footer><span>Flutter 本体の画面を模擬測位で再生　｜　地形・建物　Microsoft Global ML Building Footprints</span>
+<a id="save" download>原寸PNG</a><a id="json" download="frames.json">測位・計算値</a>
+<a href="data:text/plain;base64,LICENSE_DATA" download="CDLA-Permissive-2.0.txt">CDLA 2.0</a></footer>
+</main>
+<script>
+/*CAPTURES*/
+const el=id=>document.getElementById(id);
+let leg='outbound', warning=false, timer;
+const step=el('step');
+function show(){
+ const id=leg+'-'+(warning?'alert':step.value), d=meta[id];
+ el('frame').src=el('save').href=png[id];
+ el('save').download=id+'.png';
+ for(const k of ['outbound','return','normal','alert']){
+   el(k).setAttribute('aria-pressed', k===leg || k===(warning?'alert':'normal'));
+ }
+ el('play').disabled=step.disabled=warning;
+ const angle=(d.correction>=0?'右舷 ':'左舷 ')+Math.abs(d.correction).toFixed(1)+'°';
+ el('readout').textContent=[d.leg+' '+d.own.replace('x','×'),d.speed.toFixed(1)+' m/s','艇間 '+d.distance.toFixed(1)+' m','補正 '+angle,({onCourse:'針路良好',caution:'針路注意',correct:'進路修正'})[d.status],warning?'針路変更の試験':(Number(step.value)+1)+' / 27'].join('　｜　');
+}
+function stop(){ clearTimeout(timer);timer=undefined;el('play').textContent='▶ 再生'; }
+function advance(){
+ const i=Number(step.value);
+ if(i===26){stop();return;}
+ const time=j=>Date.parse(meta[leg+'-'+j].time);
+ timer=setTimeout(()=>{step.value=i+1;show();advance()},time(i+1)-time(i));
+}
+el('play').onclick=()=>{
+ if(timer){stop();return;}
+ if(step.value==='26'||step.value==='8')step.value=0;
+ el('play').textContent='Ⅱ 停止';show();advance();
+};
+for(const k of ['outbound','return'])el(k).onclick=()=>{leg=k;show()};
+el('alert').onclick=()=>{stop();warning=true;show()};
+el('normal').onclick=()=>{warning=false;show()};
+el('abeam').onclick=()=>{stop();warning=false;step.value=8;show()};
+step.oninput=()=>{stop();show()};
+el('json').href=URL.createObjectURL(new Blob([JSON.stringify(meta,null,2)],{type:'application/json'}));
+show();
+</script></html>

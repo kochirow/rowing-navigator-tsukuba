@@ -15,6 +15,5 @@ const courseMinimumSamples = 2;
 /// 測位誤差が大きいときは、その範囲内のずれを許す。
 const courseHalfBandFraction = 0.25;
 
-/// 横方向の速度がレーンに沿う速度以上になる角度。
-/// 規定方向と目標方位の両方からこの角度以上ずれたら、一人称の矢印を赤にする。
+/// 現在の対地進路から目標点への補正角の絶対値がこの値以上なら、案内矢印を赤にする。
 const courseSevereHeadingDegrees = 45.0;

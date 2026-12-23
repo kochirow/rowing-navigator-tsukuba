@@ -2,6 +2,24 @@
 
 本体の一人称ナビは艇首を下に固定し、1×と4+の透過画像を測位点に重ねる。艇の向きに合わせて岸と橋を投影する。画像の大きさは表示専用で、衝突判定には艇種ごとの登録寸法を使う。
 
+## 一人称画面を再生する
+
+`capture_navigation_test.dart` は本体の `RiverView` に模擬測位を入力し、画面の PNG と測位・目標点・補正角・判定の `frames.json` を同じフォルダーに保存する。1×と4+の往復両視点を同時刻で再生する。通常のすれ違いは27地点、進路修正はそれぞれ自艇の針路を55度ずらした別ケース。補正角は本体が計算した目標方位と対地進路の差になる。
+
+Windows の PowerShell で次をリポジトリ直下から実行する。Flutter 3.44.5 と Noto Sans JP を使う。
+
+```powershell
+$env:FLUTTER_ROOT = Split-Path -Parent (Split-Path -Parent (Get-Command flutter).Source)
+flutter test --no-pub --dart-define=RIVER_CAPTURE=build/river-navigation --dart-define=RIVER_SERIES=true tool/river_scene/capture_navigation_test.dart
+dart tool/river_scene/package_replay.dart build/river-navigation
+```
+
+`build/river-navigation/rowing-navigation.html` に、すれ違いの往復各27枚と進路修正の往復各1枚を原寸のPNGで収録する。往復の切替は同じ時刻を保つ。「原寸PNG」で表示中の画像、「測位・計算値」で全時点のJSONを取得できる。
+
+`RIVER_JP_FONT` で日本語フォントのファイルを指定できる。既定は `C:/Windows/Fonts/NotoSansJP-VF.ttf`。計器は模擬の艇速、レート20、開始時の経過時間20分5秒を使う。描画範囲は横844×縦390のFlutterウィジェット。実機のGPS、チーム間の通信、OSの描画差は実機試験の対象。
+
+## 造形見本・固定位置
+
 `preview` はFlutter WebとThermion 0.8.0でFilamentを動かす独立した造形ビューア。画面下で「すれ違い」「1×」「4+」「俯瞰」「水面」「土浦橋」を選び、横ドラッグで回転、＋と－で拡大・縮小、中央のボタンで初期位置に戻せる。自艇の1×は北緯36.078895度、東経140.189709度に固定した。模擬艇の4+は漕手から見て右に21 m、艇尾側に8 mの位置で逆方向を向く。2艇間の距離は約22 m。すれ違い・俯瞰・水面の各視点で、白い破線が往復境界を、色の帯が各艇の進行軸を、艇首の矢印が進行方向を示す。案内板は往路と復路の方向に合わせて回転する。単艇の拡大では艇首の矢印とレーン名が残る。実際の測位、進路矢印、警告は本体で扱う。
 
 ## ビューアの起動

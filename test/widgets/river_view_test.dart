@@ -4,7 +4,6 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:rowing_navigator/features/home_map/river_3d/buildings.dart';
 import 'package:rowing_navigator/features/home_map/river_3d/river_painter.dart';
 import 'package:rowing_navigator/features/home_map/river_3d/river_view.dart';
-import 'package:rowing_navigator/features/home_map/widgets/first_person_overlay.dart';
 import 'package:rowing_navigator/models/boat_model.dart';
 import 'package:rowing_navigator/models/channel_lane.dart';
 import 'package:rowing_navigator/models/static_obstacle_model.dart';
@@ -79,11 +78,6 @@ void main() {
               domains: const {},
               map: map,
               onExpand: () => tapped = true),
-          FirstPersonOverlay(
-              selfX: .55,
-              status: active ? guidance.status : null,
-              correctionDegrees: active ? 0 : null,
-              spatial: active),
         ])));
     final finder = find.byKey(map.key!);
     await show(false);
@@ -122,6 +116,8 @@ void main() {
         tester.widget<CustomPaint>(scene).painter as RiverPainter;
     await show(true, [other]);
     expect(current().contacts.single.boat.boatType, BoatType.r_4p);
+    expect(find.text('近い橋'), findsNothing);
+    expect(find.byTooltip('地図'), findsOneWidget);
     final original = current().contacts.single.center;
     final moved = at(91, -11);
     await show(true,

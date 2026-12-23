@@ -171,9 +171,7 @@ class RowingCourseGuidance {
     final deviating = !forecast.isInsideCoverage ||
         forward <= 0 ||
         ahead[index - 1].outsideBand(forecast.crossMeters, accuracy);
-    // 広いレーンで横向きに進む艇を拾い、カーブに沿って目標へ向かう艇は除く。
-    final severe = departure >= courseSevereHeadingDegrees &&
-        correction.abs() >= courseSevereHeadingDegrees;
+    final severe = correction.abs() >= courseSevereHeadingDegrees;
     final status = severe || here.outsideBand(frame.crossMeters, accuracy)
         ? CourseStatus.correct
         : deviating

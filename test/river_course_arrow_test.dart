@@ -1,0 +1,96 @@
+import 'dart:ui';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:rowing_navigator/features/home_map/river_3d/camera.dart';
+import 'package:rowing_navigator/features/home_map/river_3d/course_arrow.dart';
+import 'package:rowing_navigator/features/home_map/river_3d/river_lanes.dart';
+import 'package:rowing_navigator/features/home_map/river_3d/river_palette.dart';
+import 'package:rowing_navigator/services/rowing_course_guidance.dart';
+
+import 'support/river_pass_fixture.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  test('往路・復路で自艇の補正色だけを切り替え、他艇の六角形・予測・レーンは緑に保つ', () async {
+    final pass = await RiverPassFixture.load();
+    for (final returning in [true, false]) {
+      for (final delta in [-55.0, 0.0, 55.0]) {
+        final frame =
+            pass.frame(aft: 8, returning: returning, headingOffset: delta);
+        final b = frame.boat, g = frame.guidance;
+        final palette = RiverPalette(g.status);
+        final camera = RiverCamera(
+            origin: LatLng(b.lat, b.lng),
+            heading: b.heading,
+            size: const Size(844, 390),
+            target: g.target);
+        final arrow = camera.arrow(g.target)!;
+        expect(arrow.start.dx, 422);
+        expect(arrow.start, camera.project(camera.origin));
+        expect(arrow.tip, camera.project(g.target));
+        final lanes = RiverLane.visible(camera, g);
+        expect(lanes.first.title, returning ? '復路' : '往路');
+        expect(lanes.first.color, palette.lane);
+        expect(lanes.last.title, returning ? '往路' : '復路');
+        expect(lanes.last.color, RiverPalette.otherLight);
+        expect(palette.arrow,
+            delta == 0 ? const Color(0xff1676ff) : RiverPalette.warning);
+        if (delta != 0) {
+          expect(palette.route, RiverPalette.warning);
+          expect(palette.lane, RiverPalette.warning);
+        }
+        for (final prefix in ['ship_body_', 'sweep_outline_', 'stop_line_']) {
+          const white = Color(0xffffffff);
+          Color ink(String id) =>
+              palette.prediction('$prefix$id', b.boatId, white).withAlpha(255);
+          expect(ink(b.boatId), delta == 0 ? white : RiverPalette.warning);
+          expect(ink(frame.others.single.boatId), RiverPalette.otherLight);
+          expect(ink('other_${b.boatId}'), RiverPalette.otherLight);
+        }
+      }
+    }
+  });
+
+  test('進路修正の軸と矢尻は両面が赤く、中央の稜線と側面の輝度が異なる', () async {
+    final recorder = PictureRecorder();
+    final canvas = Canvas(recorder);
+    const color = RiverPalette(CourseStatus.correct);
+    for (final headOnly in [false, true]) {
+      drawCourseArrow(
+          canvas, const Offset(32, 8), const Offset(32, 96), color.arrow,
+          tipOnly: headOnly);
+    }
+    expect(canvas.getSaveCount(), 1);
+    final picture = recorder.endRecording();
+    final image = await picture.toImage(64, 110);
+    picture.dispose();
+    final pixels = (await image.toByteData(format: ImageByteFormat.rawRgba))!;
+    image.dispose();
+    int red(int x, int y) {
+      final i = (64 * y + x) * 4;
+      final r = pixels.getUint8(i);
+      expect(r, greaterThan(pixels.getUint8(i + 1) * 2));
+      expect(r, greaterThan(pixels.getUint8(i + 2) * 2));
+      return r;
+    }
+
+    for (final y in [42, 78]) {
+      expect(red(29, y), greaterThan(red(34, y)));
+    }
+    expect(red(37, 42), lessThan(red(34, 42)));
+    expect(red(31, 42), greaterThan(red(34, 42)));
+    red(24, 78);
+    red(40, 78);
+  });
+
+  test('短い矢印と無効な座標で描画状態を保持する', () {
+    final recorder = PictureRecorder();
+    final canvas = Canvas(recorder);
+    for (final d in [0.0, .01, 2.0, 12.0, double.infinity, double.nan]) {
+      drawCourseArrow(canvas, Offset.zero, Offset(d, d), RiverPalette.other);
+      expect(canvas.getSaveCount(), 1);
+    }
+    recorder.endRecording().dispose();
+  });
+}

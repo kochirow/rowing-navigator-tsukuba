@@ -10,6 +10,8 @@ import '../../../theme/hazard_palette.dart';
 import 'banks.dart';
 import 'buildings.dart';
 import 'camera.dart';
+import 'course_arrow.dart';
+import 'river_palette.dart';
 import 'river_traffic.dart';
 import 'river_lanes.dart';
 import 'scull_marker.dart';
@@ -54,7 +56,10 @@ class RiverPainter extends CustomPainter {
     canvas.save();
     canvas.clipRect(Offset.zero & size);
     _surface(canvas, camera);
-    final lanes = RiverLane.visible(camera, guidance);
+    final palette = RiverPalette(guidance.status);
+    final lanes = divider.isEmpty
+        ? const <RiverLane>[]
+        : RiverLane.visible(camera, guidance);
     canvas.save();
     canvas.clipRect(Rect.fromLTRB(0, camera.horizonY, size.width, size.height));
     for (final lane in lanes) {
@@ -64,8 +69,8 @@ class RiverPainter extends CustomPainter {
     drawRiverBanks(canvas, camera, shores);
     if (buildings case final town?) drawTownscape(canvas, camera, town);
     final path = _line(camera, guidance.route);
-    _stroke(canvas, path, const Color(0x4303cbed), 14);
-    _stroke(canvas, path, const Color(0xad45efff), 3.0);
+    _stroke(canvas, path, palette.route.withValues(alpha: .28), 14);
+    _stroke(canvas, path, palette.route.withValues(alpha: .9), 3.0);
     canvas.save();
     canvas.clipRect(
         Rect.fromLTRB(0, camera.local(0, -210, 0).dy, size.width, size.height));
@@ -90,11 +95,19 @@ class RiverPainter extends CustomPainter {
     }
     drawStructures(canvas, camera, structures);
     for (final area in domains) {
-      _stroke(canvas, _line(camera, area.points, closed: true),
-          area.strokeColor, 1);
+      _stroke(
+          canvas,
+          _line(camera, area.points, closed: true),
+          palette.prediction(
+              area.polygonId.value, boat.boatId, area.strokeColor),
+          1.4);
     }
     for (final line in predictions) {
-      _stroke(canvas, _line(camera, line.points), line.color, 1.5,
+      _stroke(
+          canvas,
+          _line(camera, line.points),
+          palette.prediction(line.polylineId.value, boat.boatId, line.color),
+          1.5,
           dashed: line.patterns.isNotEmpty);
     }
     final arrow = camera.arrow(guidance.target);
@@ -102,12 +115,15 @@ class RiverPainter extends CustomPainter {
         RiverShellProjection(boat.boatType, size.height, camera.center);
     drawShellWake(canvas, shell, boat.speed);
     // 矢印の起点は測位点。艇体を手前に重ねて甲板と漕手を見せる。
-    if (arrow != null) _arrow(canvas, arrow.start, arrow.tip, guidance.status);
+    if (arrow != null) {
+      drawCourseArrow(canvas, arrow.start, arrow.tip, palette.arrow);
+    }
     ScullMarker.draw(canvas, shell, boat.boatType, marker);
     // 横ずれが大きく、オールと目標が重なる構図でも矢尻と白い輪を前面に出す。
     if (arrow != null &&
         (arrow.tip - arrow.start).distance < 104 * shell.scale) {
-      _arrow(canvas, arrow.start, arrow.tip, guidance.status, tipOnly: true);
+      drawCourseArrow(canvas, arrow.start, arrow.tip, palette.arrow,
+          tipOnly: true);
     }
     final occupied = drawRiverTraffic(
         canvas, camera, contacts, trafficBounds, arrow?.tip, trafficStyle);
@@ -116,7 +132,12 @@ class RiverPainter extends CustomPainter {
     }
     if (laneBounds.height >= 26) {
       for (final lane in lanes) {
-        final box = lane.labelBox(laneBounds, occupied);
+        // 斜めに横切るレーンでは艇尾側にも標識用の余白を探す。
+        final box = lane.labelBox(laneBounds, occupied) ??
+            lane.labelBox(
+                Rect.fromLTRB(trafficBounds.left, trafficBounds.top + 12,
+                    trafficBounds.right, laneBounds.top),
+                occupied);
         if (box != null) {
           lane.paintLabel(canvas, box, trafficStyle);
           occupied.add(box);
@@ -251,46 +272,4 @@ void _stroke(Canvas canvas, Path path, Color color, double width,
     }
   }
   canvas.drawPath(dashes, paint);
-}
-
-void _arrow(Canvas canvas, Offset start, Offset tip, CourseStatus status,
-    {bool tipOnly = false}) {
-  final color = switch (status) {
-    CourseStatus.onCourse => const Color(0xff207aff),
-    CourseStatus.caution => const Color(0xffffb822),
-    CourseStatus.correct => const Color(0xffef2739),
-  };
-  final d = tip - start;
-  final length = d.distance;
-  final head = math.min(21.0, length * .5);
-  final shaft = head * .16;
-  canvas.save();
-  canvas.translate(start.dx, start.dy);
-  canvas.rotate(d.direction - math.pi / 2);
-  if (tipOnly) {
-    canvas.clipRect(Rect.fromLTRB(-18, length - head - 3, 18, length + 10));
-  }
-  canvas.drawCircle(
-      Offset(0, length), 7, Paint()..color = const Color(0xdd12364b));
-  canvas.drawCircle(
-      Offset(0, length),
-      7,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2
-        ..color = Colors.white);
-  final shape = Path()
-    ..moveTo(-shaft, 0)
-    ..lineTo(-shaft, length - head * .82)
-    ..lineTo(-head * .56, length - head)
-    ..lineTo(0, length)
-    ..lineTo(head * .56, length - head)
-    ..lineTo(shaft, length - head * .82)
-    ..lineTo(shaft, 0)
-    ..close();
-  if (!tipOnly) canvas.drawShadow(shape, const Color(0xff051628), 4, false);
-  _stroke(canvas, shape, const Color(0x88052839), 6);
-  _stroke(canvas, shape, Colors.white, 4);
-  canvas.drawPath(shape, Paint()..color = color);
-  canvas.restore();
 }

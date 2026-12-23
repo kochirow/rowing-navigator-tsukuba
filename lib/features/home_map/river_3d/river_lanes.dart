@@ -5,6 +5,7 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../../../models/channel_lane.dart';
 import '../../../services/rowing_course_guidance.dart';
 import 'camera.dart';
+import 'river_palette.dart';
 
 /// レーンの水面をカメラ手前で切り、同じ多角形の内側に進行方向を添える。
 class RiverLane {
@@ -51,8 +52,8 @@ class RiverLane {
       marks.add(RiverLane._(title, u / u.distance, color, water));
     }
 
-    add(course.lane, course.laneLabel, const Color(0xff75e4ff));
-    add(course.oppositeLane, course.oppositeLaneLabel, const Color(0xffffb3a4));
+    add(course.lane, course.laneLabel, RiverPalette(course.status).lane);
+    add(course.oppositeLane, course.oppositeLaneLabel, RiverPalette.otherLight);
     return marks;
   }
 

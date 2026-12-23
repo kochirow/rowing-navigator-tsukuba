@@ -9,7 +9,13 @@ typedef ShellProjector = Offset Function(
 /// 画面に投影する自艇マーカー。艇央を測位点に固定し、艇種別に全長・幅・高さを強調する。
 class RiverShellProjection {
   RiverShellProjection(BoatType type, double height, this.center)
-      : scale = (height / 390).clamp(.8, 1.4),
+      : scale = (height / 390).clamp(.8, 1.4) *
+            switch (type) {
+// ペアのオール幅とエイトの全長を画面内に収める。
+              BoatType.r_8p => 1.0,
+              BoatType.r_2p || BoatType.r_2m => 1.08,
+              _ => 1.16,
+            },
         length = boatConfigs.byBoatType(type).shipDomainParams.shipBodyParam.h,
         _dimensions = switch (type.sizeClass) {
           BoatType.r_1x => (78.0, 24.0, 19.0),

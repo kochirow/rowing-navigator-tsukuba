@@ -4,11 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
+import '../../../config/map_style_config.dart';
 import '../../../models/boat_model.dart';
 import '../../../models/static_obstacle_model.dart';
 import '../../../services/rowing_course_guidance.dart';
 import '../../../services/static_obstacle_index.dart';
 import '../../../utils/geo_math.dart' show distanceMeters;
+import '../widgets/first_person_overlay.dart';
 import 'buildings.dart';
 import 'camera.dart';
 import 'river_traffic.dart';
@@ -36,6 +38,7 @@ class RiverView extends HookWidget {
       required this.predictions,
       required this.domains,
       required this.map,
+      this.clock,
       this.onExpand});
   final Boat? boat;
   final List<Boat> others;
@@ -45,6 +48,7 @@ class RiverView extends HookWidget {
   final Set<Polyline> predictions;
   final Set<Polygon> domains;
   final Widget map;
+  final DateTime Function()? clock;
   final VoidCallback? onExpand;
 
   @override
@@ -105,10 +109,8 @@ class RiverView extends HookWidget {
       final contacts = camera == null
           ? const <RiverContact>[]
           : RiverContact.visible(camera, self!, others);
-      final panel =
-          Rect.fromLTWH(w - safe.right - 172, safe.top + 57, 156, 157);
-      final compact =
-          contacts.any((c) => panel.inflate(c.radius + 16).contains(c.center));
+      // すれ違い中は、相手の位置が変わっても地図ボタンの大きさを一定に保つ。
+      final compact = contacts.isNotEmpty;
       return Stack(fit: StackFit.expand, children: [
         Offstage(offstage: active, child: map),
         if (active) ...[
@@ -154,6 +156,12 @@ class RiverView extends HookWidget {
                           icon: const Icon(Icons.map_outlined,
                               color: Colors.white)))
                   : _NearbyPanel(structures, onExpand)),
+          FirstPersonOverlay(
+              selfX: firstPersonLandscapeX,
+              spatial: true,
+              clock: clock,
+              status: course.status,
+              correctionDegrees: course.correctionDegrees),
         ]
       ]);
     });

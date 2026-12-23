@@ -1474,10 +1474,9 @@ class HomeMapScreen extends HookConsumerWidget {
                         },
                       );
                     }),
-                    if (inFirstPerson)
+                    if (inFirstPerson && !spatial)
                       Positioned.fill(
                         child: FirstPersonOverlay(
-                          spatial: spatial,
                           status: course.guidance?.status,
                           correctionDegrees: course.guidance?.correctionDegrees,
                           paused: course.paused,

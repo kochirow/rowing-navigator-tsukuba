@@ -21,6 +21,7 @@ class FirstPersonOverlay extends StatelessWidget {
     required this.correctionDegrees,
     this.spatial = false,
     this.paused,
+    this.clock,
   });
 
   final double selfX;
@@ -28,6 +29,7 @@ class FirstPersonOverlay extends StatelessWidget {
   final double? correctionDegrees;
   final String? paused;
   final bool spatial;
+  final DateTime Function()? clock;
 
   @override
   Widget build(BuildContext context) {
@@ -91,7 +93,9 @@ class FirstPersonOverlay extends StatelessWidget {
             top: safe.top + 12,
             child: SizedBox(
                 width: math.min(104.0, w * .14),
-                child: const FittedBox(fit: BoxFit.scaleDown, child: _Clock())),
+                child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: _Clock(clock ?? DateTime.now))),
           ),
       ]);
     }));
@@ -100,19 +104,20 @@ class FirstPersonOverlay extends StatelessWidget {
 
 /// 左の計器の経過時間と区別できるよう、時計にアイコンを付ける。
 class _Clock extends HookWidget {
-  const _Clock();
+  const _Clock(this.clock);
+  final DateTime Function() clock;
   @override
   Widget build(BuildContext context) {
-    final now = useState(DateTime.now());
+    final now = useState(clock());
     useEffect(() {
       final t = Timer.periodic(const Duration(seconds: 1), (_) {
-        final time = DateTime.now();
+        final time = clock();
         if (time.minute != now.value.minute || time.hour != now.value.hour) {
           now.value = time;
         }
       });
       return t.cancel;
-    }, const []);
+    }, [clock]);
     return _Badge(
         icon: Icons.schedule_rounded,
         iconColor: _amber,
