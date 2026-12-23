@@ -6,11 +6,11 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../../../models/boat_model.dart';
 import '../../../models/static_obstacle_model.dart';
 import '../../../services/rowing_course_guidance.dart';
-import '../../../theme/boat_palette.dart';
 import '../../../theme/hazard_palette.dart';
 import 'banks.dart';
 import 'buildings.dart';
 import 'camera.dart';
+import 'river_traffic.dart';
 import 'scull_marker.dart';
 import 'shell.dart';
 import 'structures.dart';
@@ -19,9 +19,11 @@ import 'townscape.dart';
 class RiverPainter extends CustomPainter {
   const RiverPainter(
       {required this.boat,
-      required this.others,
+      required this.camera,
+      required this.contacts,
+      required this.trafficBounds,
+      required this.trafficStyle,
       required this.guidance,
-      required this.targetBounds,
       required this.divider,
       required this.nearby,
       required this.shores,
@@ -31,9 +33,11 @@ class RiverPainter extends CustomPainter {
       required this.predictions,
       required this.domains});
   final Boat boat;
-  final List<Boat> others;
+  final RiverCamera camera;
+  final List<RiverContact> contacts;
   final RowingCourseGuidance guidance;
-  final Rect targetBounds;
+  final Rect trafficBounds;
+  final TextStyle? trafficStyle;
   final List<LatLng> divider;
   final List<StaticObstacle> nearby;
   final List<StaticObstacle> shores;
@@ -45,12 +49,6 @@ class RiverPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final camera = RiverCamera(
-        origin: LatLng(boat.lat, boat.lng),
-        heading: boat.heading,
-        size: size,
-        target: guidance.target,
-        targetBounds: targetBounds);
     canvas.save();
     canvas.clipRect(Offset.zero & size);
     _surface(canvas, camera);
@@ -102,39 +100,16 @@ class RiverPainter extends CustomPainter {
         (arrow.tip - arrow.start).distance < 104 * shell.scale) {
       _arrow(canvas, arrow.start, arrow.tip, guidance.status, tipOnly: true);
     }
-    for (final other in others) {
-      final p = camera.project(LatLng(other.lat, other.lng));
-      if (p == null || !(Offset.zero & size).inflate(8).contains(p)) continue;
-      canvas.drawCircle(p, 7, Paint()..color = Colors.white);
-      canvas.drawCircle(p, 5, Paint()..color = BoatPalette.otherBoat);
-      final label = TextPainter(
-          text: TextSpan(
-              text: other.label,
-              style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 13)),
-          maxLines: 1,
-          ellipsis: '…',
-          textDirection: TextDirection.ltr)
-        ..layout(maxWidth: 124);
-      final origin = Offset(
-          (p.dx - label.width / 2).clamp(6, size.width - label.width - 6),
-          math.max(6, p.dy - label.height - 12));
-      canvas.drawRRect(
-          RRect.fromRectAndRadius(
-              (origin & label.size).inflate(4), const Radius.circular(5)),
-          Paint()..color = const Color(0xeb341928));
-      label.paint(canvas, origin);
-      label.dispose();
-    }
+    drawRiverTraffic(
+        canvas, camera, contacts, trafficBounds, arrow?.tip, trafficStyle);
     canvas.restore();
   }
 
   @override
   bool shouldRepaint(RiverPainter oldDelegate) =>
       oldDelegate.boat != boat ||
-      oldDelegate.others != others ||
+      oldDelegate.contacts != contacts ||
+      oldDelegate.trafficStyle != trafficStyle ||
       oldDelegate.guidance != guidance ||
       oldDelegate.divider != divider ||
       oldDelegate.nearby != nearby ||
@@ -142,7 +117,7 @@ class RiverPainter extends CustomPainter {
       oldDelegate.buildings != buildings ||
       oldDelegate.marker != marker ||
       oldDelegate.structures != structures ||
-      oldDelegate.targetBounds != targetBounds ||
+      oldDelegate.trafficBounds != trafficBounds ||
       oldDelegate.predictions != predictions ||
       oldDelegate.domains != domains;
 }

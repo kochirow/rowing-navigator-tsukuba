@@ -1,4 +1,4 @@
-"""Render a static 1× navigation marker from the Blender master, bow down."""
+"""Render a static navigation marker from a Blender master, bow down."""
 from pathlib import Path
 import sys
 
@@ -20,9 +20,9 @@ def area(location, watts, radius):
     lamp.data.energy = watts
 
 
-def render(path):
+def render(path, build=build_scull, ortho_scale=7.3):
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    build_scull()
+    build()
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
     scene.cycles.samples = 12
@@ -55,7 +55,7 @@ def render(path):
     cam = scene.camera = bpy.context.object
     cam.rotation_euler = (-cam.location).to_track_quat("-Z", "Y").to_euler()
     cam.data.type = "ORTHO"
-    cam.data.ortho_scale = 7.3
+    cam.data.ortho_scale = ortho_scale
     scene.render.filepath = str(path)
     bpy.ops.render.render(write_still=True)
 

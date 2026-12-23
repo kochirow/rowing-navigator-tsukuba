@@ -26,9 +26,17 @@
 
 矢印の軸は自艇の下に通す。先端がオールに重なる距離では矢尻と白い輪を手前に重ねる。低速で目標が近いときはカメラを寄せ、目標点と艇首の間に余白を作る。引き波は艇速0.5m/sから表示する。
 
-1×はBlenderで艇・漕手・リガー・オールを一体で正投影し、透過画像を端末に同梱する。漕手視点では艇の向きが一定なので、起動後の初回表示で復号し、以降は同じ画像を再利用する。読み込みに失敗した場合はベクトルで描く。水面は明度差で奥行きを示し、橋脚には水際の帯と上端の縁を付ける。桁が近づくと高欄の支柱も描く。
+1×と4+の自艇はBlenderで艇・漕手・リガー・オールを一体で正投影し、透過画像を端末に同梱する。漕手視点では艇の向きが一定なので、艇種ごとの初回表示で復号し、以降は同じ画像を再利用する。読み込みに失敗した場合はベクトルで描く。水面は明度差で奥行きを示し、橋脚には水際の帯と上端の縁を付ける。桁が近づくと高欄の支柱も描く。
 
 視点を回して造形を見るために[桜川の単独3Dビューア](../tool/river_scene/README.md)を用意した。
+
+## 反対レーンの艇
+
+同じチームの位置共有で受け取った `navigator.otherBoats` を地図と一人称ナビで共用する。赤い点が受信位置、艇首の赤い印が相手の進行方向、ラベルの距離が自艇と相手の測位点間の距離を表す。自艇の艇首は画面下を向くので、逆向きに進む艇の印は画面上を向く。
+
+画面内で距離が110 m以内の艇には、受信した艇種と針路に合わせて白い艇を描く。遠方、針路不明、自艇や案内矢印の先端と重なる位置では、点とラベルを表示する。橋の一覧が艇に重なるときは一覧を地図ボタンに縮める。通信の有効期限、予測、接近警告には既存の判定を使う。110 mは描画を切り替える距離である。
+
+土浦橋付近の再生試験では、往路の1×と復路の4+の位置を登録済みのレーンに置く。4+の位置とプロフィールを共有形式に変換し、実際の受信処理を通して艇種・針路・約22 mの表示距離を検証する。
 
 ## 3km圏の橋と工作物
 
@@ -80,7 +88,7 @@ dart tool/build_river_buildings.dart 133002111.gz
 ## 再現テスト
 
 ```sh
-flutter test test/river_camera_test.dart test/river_3d_banks_test.dart test/river_3d_shell_test.dart test/river_buildings_test.dart test/river_structures_test.dart test/widgets/river_view_test.dart
+flutter test test/river_camera_test.dart test/river_traffic_test.dart test/river_3d_banks_test.dart test/river_3d_shell_test.dart test/river_buildings_test.dart test/river_structures_test.dart test/widgets/river_view_test.dart
 flutter test test/rowing_course_guidance_test.dart test/first_person_navigation_test.dart test/first_person_map_test.dart test/widgets/first_person_overlay_test.dart
 flutter test --no-pub --dart-define=BENCHMARK_ROWING_COURSE=true test/services/rowing_course_profile_test.dart
 ```

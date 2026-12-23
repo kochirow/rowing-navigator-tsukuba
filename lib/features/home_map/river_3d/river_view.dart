@@ -8,9 +8,10 @@ import '../../../models/boat_model.dart';
 import '../../../models/static_obstacle_model.dart';
 import '../../../services/rowing_course_guidance.dart';
 import '../../../services/static_obstacle_index.dart';
-import '../../../types/boat_type.dart';
 import '../../../utils/geo_math.dart' show distanceMeters;
 import 'buildings.dart';
+import 'camera.dart';
+import 'river_traffic.dart';
 import 'river_painter.dart';
 import 'scull_marker.dart';
 import 'structures.dart';
@@ -54,8 +55,8 @@ class RiverView extends HookWidget {
     final buildingLoad =
         useMemoized(() => active ? RiverBuildings.load() : null, [active]);
     final town = useFuture(buildingLoad).data ?? RiverBuildings.cached;
-    final sculling = active && self.boatType == BoatType.r_1x;
-    final sprite = useFuture(sculling ? ScullMarker.load() : null).data;
+    final useMarker = active && ScullMarker.assets.containsKey(self.boatType);
+    useFuture(useMarker ? ScullMarker.load(self.boatType) : null);
     final index = useMemoized(
         () => active
             ? StaticObstacleIndex(
@@ -88,6 +89,26 @@ class RiverView extends HookWidget {
     final safe = MediaQuery.paddingOf(context);
     return LayoutBuilder(builder: (context, box) {
       final w = box.maxWidth, h = box.maxHeight;
+      final bounds = Rect.fromLTRB(
+          safe.left + math.max(210.0, (w - safe.horizontal) * .305) + 14,
+          safe.top + 56,
+          w - safe.right - 194,
+          h - safe.bottom - 22);
+      final camera = active
+          ? RiverCamera(
+              origin: origin!,
+              heading: self.heading,
+              size: Size(w, h),
+              target: course.target,
+              targetBounds: bounds)
+          : null;
+      final contacts = camera == null
+          ? const <RiverContact>[]
+          : RiverContact.visible(camera, self!, others);
+      final panel =
+          Rect.fromLTWH(w - safe.right - 172, safe.top + 57, 156, 157);
+      final compact =
+          contacts.any((c) => panel.inflate(c.radius + 16).contains(c.center));
       return Stack(fit: StackFit.expand, children: [
         Offstage(offstage: active, child: map),
         if (active) ...[
@@ -96,20 +117,20 @@ class RiverView extends HookWidget {
             child: CustomPaint(
                 painter: RiverPainter(
               boat: self,
-              others: others,
+              camera: camera!,
+              contacts: contacts,
+              trafficStyle: Theme.of(context).textTheme.labelLarge,
+              trafficBounds: Rect.fromLTRB(
+                  bounds.left,
+                  bounds.top,
+                  compact ? w - safe.right - 79 : bounds.right,
+                  bounds.bottom - 45),
               guidance: course,
               divider: divider,
-              targetBounds: Rect.fromLTRB(
-                  safe.left +
-                      math.max(210.0, (w - safe.horizontal) * .305) +
-                      14,
-                  safe.top + 56,
-                  w - safe.right - 194,
-                  h - safe.bottom - 22),
               nearby: nearby,
               shores: shores,
               buildings: town,
-              marker: sculling ? sprite ?? ScullMarker.cached : null,
+              marker: ScullMarker.cachedFor(self.boatType),
               structures: structures,
               predictions: predictions,
               domains: domains,
@@ -118,7 +139,16 @@ class RiverView extends HookWidget {
           Positioned(
               right: safe.right + 16,
               top: safe.top + 57,
-              child: _NearbyPanel(structures, onExpand)),
+              child: compact
+                  ? Material(
+                      color: const Color(0xef0c2031),
+                      shape: const CircleBorder(),
+                      child: IconButton(
+                          tooltip: "地図",
+                          onPressed: onExpand,
+                          icon: const Icon(Icons.map_outlined,
+                              color: Colors.white)))
+                  : _NearbyPanel(structures, onExpand)),
         ]
       ]);
     });

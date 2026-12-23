@@ -62,11 +62,12 @@ void main() {
           bridgeDeck: (name: name, points: corners));
     }
 
-    Future<void> show(bool active) => tester.pumpWidget(MaterialApp(
+    Future<void> show(bool active, [List<Boat> traffic = const []]) =>
+        tester.pumpWidget(MaterialApp(
             home: Stack(fit: StackFit.expand, children: [
           RiverView(
               boat: boat,
-              others: const [],
+              others: traffic,
               guidance: active ? guidance : null,
               obstacles: [
                 bridge('遠い橋', .022),
@@ -108,6 +109,27 @@ void main() {
     expect(find.text('遠い橋'), findsNothing);
     await tester.tap(find.text('地図'));
     expect(tapped, isTrue);
+    final right = at(100, -11);
+    final other = Boat(
+        boatId: 'four',
+        boatType: BoatType.r_4p,
+        lat: right.latitude,
+        lng: right.longitude,
+        heading: 180,
+        speed: 4,
+        timestamp: boat.timestamp);
+    RiverPainter current() =>
+        tester.widget<CustomPaint>(scene).painter as RiverPainter;
+    await show(true, [other]);
+    expect(current().contacts.single.boat.boatType, BoatType.r_4p);
+    final original = current().contacts.single.center;
+    final moved = at(91, -11);
+    await show(true,
+        [other.copyWithPosition(lat: moved.latitude, lng: moved.longitude)]);
+    expect(current().contacts.single.center.dy, lessThan(original.dy));
+    await show(true);
+    expect(current().contacts, isEmpty);
+    expect(find.text('近い橋'), findsOneWidget);
     await show(false);
     expect(tester.element(finder), same(previous));
     expect(tester.getSize(finder), const Size(844, 390));

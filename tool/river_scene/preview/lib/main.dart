@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:thermion_flutter/thermion_flutter.dart' as t;
+import 'passage.dart';
 
 void main() => runApp(
   MaterialApp(
@@ -28,7 +29,7 @@ class _SceneState extends State<Scene> {
   double angle = 0, scale = 1;
   bool busy = false, requested = false;
   double aspect = 2;
-  static const labels = ['航行視点', 'シングルスカル', '土浦橋'];
+  static const labels = ['すれ違い', '1×', '4+', '俯瞰', '土浦橋'];
 
   Future<t.ThermionViewer> create() async {
     t.ThermionViewer? viewer;
@@ -47,11 +48,16 @@ class _SceneState extends State<Scene> {
         ),
       );
       await v.view.setShadowsEnabled(false);
-      for (final file in ['tsuchiura', 'single_scull']) {
+      for (final file in ['tsuchiura', 'single_scull', 'coxed_four']) {
         final data = await rootBundle.load('assets/$file.glb');
-        await v.loadGltfFromBuffer(
+        final model = await v.loadGltfFromBuffer(
           data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
         );
+        if (file == 'coxed_four') {
+          await model.setTransform(
+            t.Matrix4.translationValues(otherX, 0, otherZ)..rotateY(math.pi),
+          );
+        }
       }
       final cam = await v.getActiveCamera();
       await cam.setExposure(11, 1 / 125, 100);
@@ -77,18 +83,16 @@ class _SceneState extends State<Scene> {
       final cam = await engine!.getActiveCamera();
       while (requested && mounted) {
         requested = false;
-        final (x, y, z, range, up, lens) = switch (shot) {
-          0 => (0.0, .15, -2.85, 14.9, 4.8, 28.0),
-          1 => (0.0, .34, 0.0, 6.3, 4.2, 32.0),
-          _ => (1.0, 3.3, -58.0, 28.0, 3.0, 30.0),
-        };
-        final a = angle + [0.0, 1.32, .20][shot];
+        final pose = frame(shot, scale, angle);
+        final x = pose.x,
+            y = pose.y,
+            z = pose.z,
+            range = pose.range,
+            up = pose.up,
+            lens = pose.lens,
+            a = pose.angle;
         await cam.lookAt(
-          t.Vector3(
-            x + math.sin(a) * range / scale,
-            y + up / scale,
-            z + math.cos(a) * range / scale,
-          ),
+          t.Vector3(x + math.sin(a) * range, y + up, z + math.cos(a) * range),
           focus: t.Vector3(x, y, z),
         );
         await cam.setLensProjection(
@@ -119,6 +123,7 @@ class _SceneState extends State<Scene> {
       });
     }
     final compact = size.width < 700;
+    final overview = shot == 0 || shot == 3;
     return Scaffold(
       backgroundColor: const Color(0xffdcecef),
       body: Stack(
@@ -131,11 +136,15 @@ class _SceneState extends State<Scene> {
             )
           else
             Center(child: Text('3D表示を開始できませんでした。\n$problem')),
+          if (engine != null && overview)
+            IgnorePointer(
+              child: CustomPaint(painter: Passage(frame(shot, scale, angle))),
+            ),
           if (engine != null)
             GestureDetector(
               behavior: HitTestBehavior.opaque,
               onHorizontalDragUpdate: (d) {
-                angle += d.delta.dx / size.width * math.pi;
+                setState(() => angle += d.delta.dx / size.width * math.pi);
                 unawaited(update());
               },
             ),
@@ -156,7 +165,13 @@ class _SceneState extends State<Scene> {
                             vertical: 10,
                           ),
                           child: Text(
-                            compact ? '桜川　1×' : '桜川　／　土浦橋　　　 1×',
+                            overview
+                                ? '桜川　／　1× 自艇'
+                                : switch (shot) {
+                                    1 => '1×　シングルスカル',
+                                    2 => '4+　舵手付きフォア',
+                                    _ => '土浦橋',
+                                  },
                             style: const TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.w600,
@@ -167,14 +182,40 @@ class _SceneState extends State<Scene> {
                       ),
                       const Spacer(),
                       _panel(
-                        const Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: 14,
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 15,
                             vertical: 10,
                           ),
-                          child: Text(
-                            '3D  ・  試作',
-                            style: TextStyle(color: Colors.white),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (overview) ...[
+                                const Icon(
+                                  Icons.circle,
+                                  size: 10,
+                                  color: Color(0xffff6868),
+                                ),
+                                const SizedBox(width: 8),
+                                const Text(
+                                  '4+　筑波　22 m',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                                const SizedBox(width: 16),
+                              ],
+                              const Text(
+                                'DEMO',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xffa3d7df),
+                                  fontSize: 12,
+                                  letterSpacing: 1.2,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ),
@@ -234,7 +275,9 @@ class _SceneState extends State<Scene> {
                                   color: Colors.white,
                                 ),
                                 onPressed: () {
-                                  scale = math.max(.65, scale / 1.15);
+                                  setState(() {
+                                    scale = math.max(.65, scale / 1.15);
+                                  });
                                   unawaited(update());
                                 },
                               ),
@@ -245,8 +288,10 @@ class _SceneState extends State<Scene> {
                                   color: Colors.white,
                                 ),
                                 onPressed: () {
-                                  scale = 1;
-                                  angle = 0;
+                                  setState(() {
+                                    scale = 1;
+                                    angle = 0;
+                                  });
                                   unawaited(update());
                                 },
                               ),
@@ -257,7 +302,9 @@ class _SceneState extends State<Scene> {
                                   color: Colors.white,
                                 ),
                                 onPressed: () {
-                                  scale = math.min(1.85, scale * 1.15);
+                                  setState(() {
+                                    scale = math.min(1.85, scale * 1.15);
+                                  });
                                   unawaited(update());
                                 },
                               ),
