@@ -8,6 +8,23 @@ import 'package:rowing_navigator/types/boat_type.dart';
 
 void main() {
   for (final type in BoatType.values) {
+    test('自艇の中心を固定し、画面高に応じて船体とオールを拡大する ${type.displayLabel}', () {
+      final config = boatConfigs.byBoatType(type);
+      final half = config.shipDomainParams.shipBodyParam.h / 2;
+      for (final h in [320.0, 390.0, 430.0]) {
+        final center = Offset(422, h * .53);
+        final marker = RiverShellProjection(type, h, center);
+        expect(marker.project(0, 0, 0), center);
+        final bow = marker.project(0, half, 0);
+        final stern = marker.project(0, -half, 0);
+        expect((bow.dy - stern.dy) / h, inInclusiveRange(.19, .33));
+        expect(bow.dy - center.dy, lessThan(h * .18));
+        final span = type.displayLabel.endsWith('x') ? 2.75 : 3.42;
+        final width =
+            marker.project(span, 0, 0).dx - marker.project(-span, 0, 0).dx;
+        expect(width / h, inInclusiveRange(.26, .42));
+      }
+    });
     test('船首と船尾が設定艇長に収まり、漕手に対応するブレードを両舷に描く ${type.displayLabel}', () {
       final config = boatConfigs.byBoatType(type);
       final halfLength = config.shipDomainParams.shipBodyParam.h / 2;

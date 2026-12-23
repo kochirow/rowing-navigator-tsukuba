@@ -30,6 +30,19 @@ void main() {
     }
   });
   final camera = RiverCamera(origin: origin, heading: 0, size: size);
+  test('12m先の目標までエイトの艇首と矢尻を収める。目標の世界座標は保つ', () {
+    for (final viewport in const [Size(640, 320), size, Size(932, 430)]) {
+      const goal = LatLng(36.000108, 140);
+      final zoom =
+          RiverCamera(origin: origin, heading: 0, size: viewport, target: goal);
+      final arrow = zoom.arrow(goal)!;
+      expect(arrow.tip, zoom.project(goal));
+      expect(arrow.start, zoom.center);
+      expect(
+          arrow.tip.dy - arrow.start.dy, greaterThan(viewport.height * .247));
+      expect(arrow.tip.dy, lessThan(viewport.height - 24));
+    }
+  });
   test('艇首は下、右舷は左、艇尾方向は水平線へ収束する', () {
     final self = camera.project(origin)!;
     expect(self, camera.local(0, 0, 0));

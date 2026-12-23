@@ -27,7 +27,12 @@ class RiverCamera {
       final room = x < 0 ? center.dx - bounds.left : bounds.right - center.dx;
       final scale = math.max(x.abs() / math.max(1, room),
           y * _sin / math.max(1, bounds.bottom - center.dy));
-      _distance = math.max(_distance, y * _cos + _focal * scale);
+      // 低速時はカメラを近づけ、短い先読みでも艇首と矢尻の間に余白を作る。
+      final vertical = y * _sin;
+      final radius = math.sqrt(x * x + vertical * vertical);
+      final focus = y * _cos + _focal * radius / (size.height * .275);
+      _distance =
+          math.max(focus.clamp(28.0, _distance), y * _cos + _focal * scale);
     }
   }
 

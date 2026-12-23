@@ -81,14 +81,17 @@ class RiverPainter extends CustomPainter {
           dashed: line.patterns.isNotEmpty);
     }
     final arrow = camera.arrow(guidance.target);
-    // 目標を遠くに置いたときも艇印を読み取れる大きさに保つ。
-    final factor =
-        (14 / (camera.local(1, 0, 0) - camera.center).distance).clamp(1.0, 5.0);
-    drawRiverShell(
-        canvas,
-        (x, y, z) => camera.local(x * factor, y * factor, z * factor),
-        boat.boatType);
+    final shell =
+        RiverShellProjection(boat.boatType, size.height, camera.center);
+    drawShellWake(canvas, shell, boat.speed);
+    // 矢印の起点は測位点。艇体を手前に重ねて甲板と漕手を見せる。
     if (arrow != null) _arrow(canvas, arrow.start, arrow.tip, guidance.status);
+    drawRiverShell(canvas, shell.project, boat.boatType);
+    // 横ずれが大きく、オールと目標が重なる構図でも矢尻と白い輪を前面に出す。
+    if (arrow != null &&
+        (arrow.tip - arrow.start).distance < 104 * shell.scale) {
+      _arrow(canvas, arrow.start, arrow.tip, guidance.status, tipOnly: true);
+    }
     for (final other in others) {
       final p = camera.project(LatLng(other.lat, other.lng));
       if (p == null || !(Offset.zero & size).inflate(8).contains(p)) continue;
@@ -262,7 +265,8 @@ void _stroke(Canvas canvas, Path path, Color color, double width,
   canvas.drawPath(dashes, paint);
 }
 
-void _arrow(Canvas canvas, Offset start, Offset tip, CourseStatus status) {
+void _arrow(Canvas canvas, Offset start, Offset tip, CourseStatus status,
+    {bool tipOnly = false}) {
   final color = switch (status) {
     CourseStatus.onCourse => const Color(0xff207aff),
     CourseStatus.caution => const Color(0xffffb822),
@@ -275,6 +279,9 @@ void _arrow(Canvas canvas, Offset start, Offset tip, CourseStatus status) {
   canvas.save();
   canvas.translate(start.dx, start.dy);
   canvas.rotate(d.direction - math.pi / 2);
+  if (tipOnly) {
+    canvas.clipRect(Rect.fromLTRB(-18, length - head - 3, 18, length + 10));
+  }
   canvas.drawCircle(
       Offset(0, length), 7, Paint()..color = const Color(0xdd12364b));
   canvas.drawCircle(
@@ -293,7 +300,7 @@ void _arrow(Canvas canvas, Offset start, Offset tip, CourseStatus status) {
     ..lineTo(shaft, length - head * .82)
     ..lineTo(shaft, 0)
     ..close();
-  canvas.drawShadow(shape, const Color(0xff051628), 4, false);
+  if (!tipOnly) canvas.drawShadow(shape, const Color(0xff051628), 4, false);
   _stroke(canvas, shape, const Color(0x88052839), 6);
   _stroke(canvas, shape, Colors.white, 4);
   canvas.drawPath(shape, Paint()..color = color);
