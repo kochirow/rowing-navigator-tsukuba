@@ -38,9 +38,9 @@ void drawShellWake(Canvas canvas, RiverShellProjection shell, double speed) {
   final power = (speed / 4).clamp(0.0, 1.0);
   final pen = Paint()
     ..shader = Gradient.linear(p(0, l * .32, 0), p(0, -l * .76, 0), [
-      const Color(0xffefffff).withValues(alpha: .08 * power),
-      const Color(0xffddffff).withValues(alpha: .60 * power),
-      const Color(0x00ccf5ff)
+      _pearl.withValues(alpha: .08 * power),
+      _pearl.withValues(alpha: .60 * power),
+      const Color(0x00ffffff)
     ], [
       0,
       .42,
@@ -64,10 +64,10 @@ void drawShellWake(Canvas canvas, RiverShellProjection shell, double speed) {
   }
 }
 
-const _navy = Color(0xff062539);
-const _pearl = Color(0xfff8fdff);
-const _gold = Color(0xffffba36);
-const _shade = Color(0x49051d32);
+// 白い表面に同じ方向から光を当て、部品の重なりは無彩色の陰影で表す。
+const _occlusion = Color(0xff848484);
+const _pearl = Color(0xffffffff);
+const _shade = Color(0x49000000);
 
 /// 俯瞰した競漕艇。船尾側から手前へシートを重ねる。
 void drawRiverShell(Canvas canvas, ShellProjector project, BoatType type) {
@@ -168,35 +168,23 @@ class _ShellArt {
     }
 
     final surface = outline(beam, .22);
-    canvas.drawShadow(surface, const Color(0xb0041727), 4, false);
+    canvas.drawShadow(surface, const Color(0x94000000), 4, false);
     fill(outline(beam * 1.16, 0).shift(Offset(unit * .10, unit * .08)), _shade);
-    fill(outline(beam * 1.08, 0), _navy);
+    fill(outline(beam * 1.08, 0), _occlusion);
     shine(outline(beam * 1.04, .115),
-        const [Color(0xfface0e9), Color(0xff5995b1), Color(0xff1e5575)]);
+        const [Color(0xfffafafa), Color(0xffd7d7d7), Color(0xffababab)]);
     shine(
-        surface, const [_pearl, _pearl, Color(0xffe3f3ff), Color(0xff97c1d8)]);
-    final accent = Path();
-    for (final side in [-1.0, 1.0]) {
-      final a = p(0, length * side * .488, .22);
-      final b = p(-beam * .42, length * side * .16, .22);
-      final c = p(beam * .25, length * side * .16, .22);
-      accent
-        ..moveTo(a.dx, a.dy)
-        ..lineTo(b.dx, b.dy)
-        ..lineTo(c.dx, c.dy)
-        ..close();
-    }
-    shine(accent, const [Color(0xff28d8df), Color(0xff007caa)]);
+        surface, const [_pearl, _pearl, Color(0xfff8f8f8), Color(0xffd6d6d6)]);
     dot(p(0, length * .5, .07), .068, _pearl);
   }
 
   void cockpit(double beam) {
     final aft = p(0, -.61, .265), fore = p(0, .57, .265);
-    rod(aft, fore, const Color(0xff46809a), beam * 1.59);
-    rod(aft, fore, _navy, beam * 1.26);
+    rod(aft, fore, const Color(0xffc4c4c4), beam * 1.59);
+    rod(aft, fore, _occlusion, beam * 1.26);
     for (final sign in [-1, 1]) {
       rod(p(sign * .12, -.53, .27), p(sign * .12, .25, .27),
-          const Color(0xff61899b), .031);
+          const Color(0xffededed), .031);
     }
   }
 
@@ -209,18 +197,19 @@ class _ShellArt {
     final pivot = at(.19, .31, .32);
     // 水面に落ちる影と、ブレードの接水部。
     rod(at(.43, -.19, 0), at(reach, .59, 0), _shade, .135);
-    rod(at(reach - .58, .52, .01), tip, const Color(0x97b2f5ff), .18);
+    rod(at(reach - .58, .52, .01), tip, const Color(0x97ffffff), .18);
     rod(at(reach - .45, .63, 0), at(reach - .12, .68, 0),
-        const Color(0x80dffbff), .045);
-    // ウイングリガー。支点のカラーは左右共通の金色。
-    rod(pivot, pin, _navy, .16);
-    rod(pivot, pin, const Color(0xffc8deea), .088);
+        const Color(0x80ffffff), .045);
+    // ウイングリガーのピンと軸の接点に影を置く。
+    rod(pivot, pin, _occlusion, .16);
+    rod(pivot, pin, _pearl, .109);
     rod(at(.21, -.62, .34), pin, _pearl, .062);
-    dot(pin, .105, _navy);
-    rod(grip, neck, _navy, .116);
-    rod(grip, neck, const Color(0xff69869a), .073);
-    rod(pin, neck, const Color(0xffdae8f2), .047);
-    rod(at(.85, -.15, .58), at(.98, -.10, .55), _gold, .115);
+    dot(pin, .105, _occlusion);
+    dot(pin, .078, _pearl);
+    rod(grip, neck, _occlusion, .118);
+    rod(grip, neck, _pearl, .084);
+
+    rod(at(.85, -.15, .58), at(.98, -.10, .55), _pearl, .115);
     // 非対称ブレードの先端を斜めに切り、濃い縁と白い面で水面から浮かせる。
     final heel = at(reach - .54, .20, .37);
     final outer = at(reach, .20, .36);
@@ -236,20 +225,9 @@ class _ShellArt {
         paint
           ..shader = null
           ..style = PaintingStyle.stroke
-          ..strokeWidth = .07 * unit
-          ..color = _navy);
-    shine(blade, const [Color(0xffcae8ee), _pearl, Color(0xffeaf7fd)]);
-    fill(
-        Path()
-          ..addPolygon([
-            Offset.lerp(outer, heel, .24)!,
-            outer,
-            tip,
-            Offset.lerp(tip, inner, .39)!
-          ], true),
-        _gold);
-    rod(Offset.lerp(outer, heel, .31)!, Offset.lerp(tip, inner, .46)!, _navy,
-        .055);
+          ..strokeWidth = .046 * unit
+          ..color = _occlusion);
+    shine(blade, const [Color(0xffdfdfdf), _pearl, _pearl, Color(0xffc7c7c7)]);
   }
 
   void rower(bool cox) {
@@ -276,24 +254,19 @@ class _ShellArt {
         final shoulder = relative(shoulders, .245 * dir, .07);
         final elbow = relative(shoulders, .37 * dir, .22);
         final hand = p(dir * .085, -.46, .73);
-        rod(shoulder, elbow, _navy, .195);
-        rod(elbow, hand, _navy, .155);
+        rod(shoulder, elbow, _occlusion, .195);
+        rod(elbow, hand, _occlusion, .155);
         rod(shoulder, elbow, _pearl, .123);
-        rod(elbow, hand, const Color(0xffc5e6ef), .092);
+        rod(elbow, hand, const Color(0xffeeeeee), .092);
       }
     }
-    shine(
-        kit,
-        cox
-            ? const [_gold, Color(0xffcc6f12)]
-            : const [Color(0xff18abb6), Color(0xff11587d), _navy]);
-    rod(relative(shoulders, -.20, .066), relative(shoulders, .20, .066),
-        cox ? _navy : const Color(0xff60f2e2), .095);
-    dot(head, .18, _navy);
+    fill(kit.shift(Offset(size * .045, size * .06)), _shade);
+    shine(kit, const [Color(0xffdbdbdb), _pearl, _pearl, Color(0xffb1b1b1)]);
+    dot(head, cox ? .146 : .175, _occlusion);
     final cap = Rect.fromCenter(
         center: relative(head, 0, -.042),
         width: .32 * size,
         height: .25 * size);
-    shine(Path()..addOval(cap), const [_pearl, _pearl, Color(0xff8ab3ca)]);
+    shine(Path()..addOval(cap), const [_pearl, _pearl, Color(0xffbfbfbf)]);
   }
 }

@@ -7,7 +7,28 @@ import 'package:rowing_navigator/features/home_map/river_3d/shell.dart';
 import 'package:rowing_navigator/types/boat_type.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   for (final type in BoatType.values) {
+    test('艇体・漕手・オールの描画を白と無彩色の陰影に統一する ${type.displayLabel}', () async {
+      final recorder = PictureRecorder();
+      final marker = RiverShellProjection(type, 390, const Offset(100, 100));
+      drawRiverShell(Canvas(recorder), marker.project, type);
+      final picture = recorder.endRecording();
+      final image = await picture.toImage(200, 200);
+      picture.dispose();
+      final data = await image.toByteData(format: ImageByteFormat.rawRgba);
+      image.dispose();
+      final bytes =
+          data!.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+      var colored = 0, white = 0;
+      for (var i = 0; i < bytes.length; i += 4) {
+        if (bytes[i + 3] == 0) continue;
+        if (bytes[i] != bytes[i + 1] || bytes[i] != bytes[i + 2]) colored++;
+        if (bytes[i] >= 235) white++;
+      }
+      expect(colored, 0);
+      expect(white, greaterThan(200));
+    });
     test('自艇の中心を固定し、画面高に応じて船体とオールを拡大する ${type.displayLabel}', () {
       final config = boatConfigs.byBoatType(type);
       final half = config.shipDomainParams.shipBodyParam.h / 2;
