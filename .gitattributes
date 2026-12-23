@@ -1,3 +1,6 @@
 
 # 練習の振り返りに同梱した外部のライブラリ(元のまま置く。改行や空白を直さない)
 review_web/vendor/** -whitespace -text
+
+# 同梱データの SHA-256 を Windows と CI で一致させる
+assets/data/sakuragawa_obstacles.json text eol=lf

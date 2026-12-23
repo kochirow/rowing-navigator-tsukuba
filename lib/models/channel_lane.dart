@@ -16,12 +16,8 @@ class ChannelLane {
 
   /// このレーンで逆走判定を出してよいか。
   ///
-  /// **開水面では false にする。**
-  ///
-  /// レーンによる逆走判定は「川幅40〜50m・右側通行の片側1レーンで
-  /// すれ違う」という桜川本流の運用前提(DESIGN_PRINCIPLES 第1章)に
-  /// 依存している。霞ヶ浦のような開水面では、レーンは「推奨経路」で
-  /// あって「越えない取り決め」ではない。
+  /// 桜川・河口・霞ヶ浦ともにレーン内の逆走を判定する。
+  /// 開水面ではレーンから外れる航跡も多い（設計原則 1.2b）。
   ///
   /// 2026-08-06 実機ログ: 霞ヶ浦で全5端末の航跡の 17〜44% が
   /// どちらのレーンにも入っていなかった。レーンを片側50m 広げても
@@ -95,7 +91,7 @@ class ChannelLane {
       direction: direction,
       centerlineId: rawCenterlineId as String?,
       points: List.unmodifiable(points),
-      // 未指定は従来どおり有効。開水面だけ明示的に false にする。
+      // 未指定は従来どおり有効。
       reverseGuidanceEnabled:
           rawReverseGuidance is bool ? rawReverseGuidance : true,
     );

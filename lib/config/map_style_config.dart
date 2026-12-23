@@ -54,6 +54,14 @@ const watchFocusMinimumZoomLevel = 18.0;
 /// Y=(H-Q)/2 になる。比率 r < 0.5 では下パディング Q=(1-2r)*H を使う。
 const navigationSelfBoatScreenRatio = 0.45;
 
+/// 一人称では艇尾側の航路を奥に見せる。横画面はさらに左の計器を避ける。
+/// カメラと誘導矢印、画面端の警告は同じ自艇位置を使う。
+const firstPersonLandscapeX = 0.60;
+const firstPersonSelfY = 0.53;
+
+/// 真上から20度の傾斜で、両岸の間隔とカーブの見通しを両立させる。
+const firstPersonTilt = 20.0;
+
 /// 地図を手で動かした後に追従へ戻す待機時間。2〜10秒の範囲に保つ。
 /// 明示的に「追跡」をオフにした場合には使わない。
 const mapAutoRecenterDelay = Duration(seconds: 3);

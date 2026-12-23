@@ -60,11 +60,13 @@ class WarningAudioVolumeMapButton extends StatefulWidget {
     required this.volume,
     required this.onChanged,
     this.onLeft = true,
+    this.bottomAligned = false,
   });
 
   final WarningAudioVolume volume;
   final Future<void> Function(double volume) onChanged;
   final bool onLeft;
+  final bool bottomAligned;
 
   @override
   State<WarningAudioVolumeMapButton> createState() => _MapVolumeState();
@@ -103,8 +105,8 @@ class _MapVolumeState extends State<WarningAudioVolumeMapButton> {
       child: CompositedTransformFollower(
         link: _link,
         showWhenUnlinked: false,
-        targetAnchor: left ? Alignment.topRight : Alignment.topLeft,
-        followerAnchor: left ? Alignment.topLeft : Alignment.topRight,
+        targetAnchor: Alignment(left ? 1 : -1, widget.bottomAligned ? 1 : -1),
+        followerAnchor: Alignment(left ? -1 : 1, widget.bottomAligned ? 1 : -1),
         offset: Offset(left ? 8 : -8, 0),
         child: TapRegion(
           groupId: _link,

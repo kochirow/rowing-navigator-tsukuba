@@ -1,0 +1,196 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:rowing_navigator/config/navigator_config.dart';
+import 'package:rowing_navigator/models/boat_model.dart';
+import 'package:rowing_navigator/models/channel_lane.dart';
+import 'package:rowing_navigator/services/channel_centerline.dart';
+import 'package:rowing_navigator/services/channel_lane_resolver.dart';
+import 'package:rowing_navigator/services/rowing_course_guidance.dart';
+import 'package:rowing_navigator/types/boat_type.dart';
+import 'package:rowing_navigator/utils/geo_math.dart';
+
+final _now = DateTime.utc(2026, 12, 23);
+const _origin = LatLng(36, 140);
+final _line = ChannelCenterline.fromPolyline([
+  _origin,
+  computeOffset(_origin, 300, 0),
+])!;
+
+LatLng _at(double along, double cross) =>
+    _line.toLatLng(alongMeters: along, crossMeters: cross);
+
+List<LatLng> _box(double from, double to, double west, double east) =>
+    [_at(from, west), _at(from, east), _at(to, east), _at(to, west)];
+
+ChannelLane _lane(List<LatLng> points, {bool along = true}) => ChannelLane(
+      id: along ? 'north' : 'south',
+      name: 'test',
+      direction: along ? LaneDirection.along : LaneDirection.against,
+      centerlineId: 'axis',
+      points: points,
+    );
+
+ChannelLaneResolver _resolver(List<ChannelLane> lanes) =>
+    ChannelLaneResolver(lanes, centerlines: {'axis': _line});
+
+final _north = _lane(_box(0, 300, 0, 20));
+final _both = _resolver([_north, _lane(_box(0, 300, -20, 0), along: false)]);
+
+Boat _boat(LatLng point,
+        {double heading = 0,
+        double speed = 4,
+        double? accuracy = 3,
+        DateTime? timestamp}) =>
+    Boat(
+        boatId: 'test',
+        boatType: BoatType.r_1x,
+        lat: point.latitude,
+        lng: point.longitude,
+        heading: heading,
+        speed: speed,
+        accuracy: accuracy,
+        timestamp: timestamp ?? _now);
+
+RowingCourseGuidance? _resolve(
+  Boat boat, {
+  ChannelLaneResolver? lanes,
+  bool available = true,
+  List<List<LatLng>> excludedAreas = const [],
+}) =>
+    RowingCourseGuidance.resolve(
+        boat: boat,
+        laneResolver: lanes ?? _both,
+        now: _now,
+        available: available,
+        excludedAreas: excludedAreas);
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  test('往復それぞれのレーン中央を通り、艇尾側から艇首側に経路を描く', () {
+    for (final side in [1.0, -1.0]) {
+      final position = _at(120, side * 10);
+      final result = _resolve(_boat(position, heading: side > 0 ? 0 : 180))!;
+      expect(result.status, CourseStatus.onCourse);
+      expect(result.correctionDegrees, closeTo(0, 0.01));
+      expect(result.route, contains(result.target));
+      expect(distanceMeters(position, result.route.last),
+          greaterThanOrEqualTo(60));
+      expect((_line.project(result.route.first).alongMeters - 120) * side,
+          isNegative);
+      expect((_line.project(result.target).alongMeters - 120) * side,
+          closeTo(24, 0.1));
+      for (final point in result.route) {
+        expect(_line.project(point).crossMeters, closeTo(side * 10, 0.01));
+      }
+    }
+  });
+
+  test('右舷へ戻す指示は正、左舷は負。北をまたぐ差は短い側を採用', () {
+    final starboard = _resolve(_boat(_at(120, 3)))!;
+    final port = _resolve(_boat(_at(120, 17)))!;
+    expect(starboard.correctionDegrees, isPositive);
+    expect(port.correctionDegrees, isNegative);
+    expect(starboard.status, CourseStatus.correct);
+    expect(port.status, CourseStatus.correct);
+    expect(_resolve(_boat(_at(120, -3), heading: 180))!.correctionDegrees,
+        isPositive);
+    expect(_resolve(_boat(_at(120, 10), heading: 359))!.correctionDegrees,
+        closeTo(1, 0.01));
+    final drifting = _resolve(_boat(_at(120, 10), heading: 20))!;
+    expect(drifting.status, CourseStatus.caution);
+    expect(drifting.correctionDegrees, closeTo(-20, 0.01));
+  });
+
+  test('停止、逆走、横断、古い測位、測位精度不足、警告中は方向を示さない', () {
+    final here = _at(130, 10);
+    expect(_resolve(_boat(here), available: false), isNull);
+    for (final boat in [
+      _boat(here, speed: 0.1),
+      _boat(here, speed: double.infinity),
+      _boat(here, heading: 90),
+      _boat(here, heading: 180),
+      _boat(here, heading: double.nan),
+      _boat(here, heading: -1),
+      _boat(here, accuracy: 12),
+      _boat(here, accuracy: null),
+      _boat(here, timestamp: _now.subtract(gnssHeadingFreshnessWindow)),
+      _boat(here, timestamp: _now.add(const Duration(seconds: 1))),
+      _boat(_at(130, 24)),
+      _boat(_at(296, 10)),
+    ]) {
+      expect(_resolve(boat), isNull);
+    }
+  });
+
+  test('重複レーン、参照切れ、港内は案内を保留。標本点間の細い境界も飛び越さない', () {
+    final boat = _boat(_at(120, 10));
+    expect(_resolve(boat, lanes: ChannelLaneResolver([_north])), isNull);
+    expect(
+        _resolve(boat,
+            lanes: _resolver(
+                [_north, _lane(_box(110, 150, 5, 15), along: false)])),
+        isNull);
+    expect(_resolve(boat, excludedAreas: [_box(119, 121, 5, 15)]), isNull);
+    final barrier = _box(127, 128, 0, 20);
+    expect(_resolve(boat, excludedAreas: [barrier]), isNull);
+    expect(
+        _resolve(boat,
+            lanes: _resolver([_north, _lane(barrier, along: false)])),
+        isNull);
+    final cropped = _resolve(boat, excludedAreas: [_box(155, 156, 0, 20)])!;
+    expect(_line.project(cropped.route.last).alongMeters, lessThan(155));
+  });
+
+  test('経路線が通っても、自艇から目標までに障害物があれば短絡を避ける', () {
+    final boat = _boat(_at(120, 17));
+    expect(_resolve(boat, excludedAreas: [_box(123, 124, 12, 18)]), isNull);
+  });
+
+  test('湖の広い区間では横ずれ以上の距離を先読みし、投影範囲外への案内を止める', () {
+    final wide = _resolver([_lane(_box(0, 300, 0, 140))]);
+    final boat = _boat(_at(120, 10));
+    final result = _resolve(boat, lanes: wide)!;
+    expect(result.status, CourseStatus.correct);
+    expect(_line.project(result.target).alongMeters, greaterThan(179.9));
+    expect(result.correctionDegrees, inInclusiveRange(39, 45.1));
+    expect(_resolve(_boat(_at(270, 10)), lanes: wide), isNull);
+    final beyond = _resolver([_lane(_box(0, 300, 0, 180))]);
+    expect(_resolve(boat, lanes: beyond), isNull);
+  });
+
+  test('幅広いレーンでも、進行方向と案内先の両方から大きく外れたら赤で示す', () {
+    final lanes = _resolver([
+      _lane(_box(0, 300, 0, 140)),
+      _lane(_box(0, 300, -140, 0), along: false),
+    ]);
+    // 6秒間の横移動は約21m。中央から35mの帯内でも60度の針路差を拾う。
+    for (final side in [1.0, -1.0]) {
+      final boat = _boat(_at(120, side * 70), heading: side > 0 ? 60 : 120);
+      final result = _resolve(boat, lanes: lanes)!;
+      expect(result.correctionDegrees, closeTo(-60 * side, 0.01));
+      expect(result.status, CourseStatus.correct);
+    }
+    // 中央へ向けて修正中で目標との角度差が小さい場合。
+    final returning = _resolve(_boat(_at(120, 50), heading: 55), lanes: lanes)!;
+    expect(returning.correctionDegrees.abs(), lessThan(20));
+    expect(returning.status, CourseStatus.onCourse);
+  });
+
+  test('レーンの曲がりで直進すると中央帯を外れる場合、進路の修正を予告する', () {
+    final lanes = _resolver([
+      _lane([
+        _at(0, 0),
+        _at(0, 20),
+        _at(120, 20),
+        _at(144, 32),
+        _at(300, 32),
+        _at(300, 12),
+        _at(144, 12),
+        _at(120, 0)
+      ])
+    ]);
+    final result = _resolve(_boat(_at(120, 10)), lanes: lanes)!;
+    expect(result.status, CourseStatus.caution);
+    expect(result.correctionDegrees, closeTo(26.565, 0.1));
+  });
+}

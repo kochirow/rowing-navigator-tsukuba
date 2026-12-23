@@ -123,6 +123,7 @@ UseNavMap useNavMap() {
             : BoatPalette.otherBoat);
     final cacheKey = [
       spec.type.name,
+      if (spec.firstPerson) 'scull',
       // 色が違えば別のビットマップになる。ここを落とすと、監視モードで
       // 先に描いた艇の色が後の艇へそのまま使い回される。
       color.toARGB32().toRadixString(16),
@@ -136,6 +137,7 @@ UseNavMap useNavMap() {
     ].join('@');
     final iconFuture =
         boatIcons.value[cacheKey] ??= getBoatHomePlateBitmapDescriptor(
+      firstPerson: spec.firstPerson,
       lengthMeters: params.h,
       // 判定用の幅(オーを含む6〜7.5m)ではなく、船体の実幅。
       // 安全ポリゴンと矢羽の役割を視覚的に分ける。
@@ -362,17 +364,19 @@ UseNavMap useNavMap() {
   }
 
   Future<bool> focus(double lat, double lng, double heading, double zoomLevel,
-      {bool force = false}) async {
+      {bool force = false, double tilt = 0}) async {
     CameraPosition camPos;
     camPos = CameraPosition(
       target: LatLng(lat, lng),
       bearing: heading,
       zoom: zoomLevel,
+      tilt: tilt,
     );
     final snapshot = CameraRenderSnapshot(
       target: camPos.target,
       bearing: camPos.bearing,
       zoom: camPos.zoom,
+      tilt: camPos.tilt,
     );
     if (!cameraUpdateGate.shouldUpdate(snapshot, force: force)) return false;
     // 航行中は毎秒更新されるため、アニメーションを重ねず即時反映する。
@@ -501,6 +505,7 @@ class UseNavMap {
     double heading,
     double zoomLevel, {
     bool force,
+    double tilt,
   }) focus;
   final Future<void> Function(
     List<LatLng> points, {
@@ -535,6 +540,7 @@ class UseNavMap {
 class BoatMarkerRenderSpec {
   final String markerId;
   final MarkerType type;
+  final bool firstPerson;
   final BoatType boatType;
   final double lat;
   final double lng;
@@ -569,17 +575,19 @@ class BoatMarkerRenderSpec {
     required this.heading,
     required this.title,
     required this.snippet,
+    bool firstPerson = false,
     this.nameLabel,
     this.metricsLabel,
     this.color,
     this.warningLabel,
-  });
+  }) : firstPerson = firstPerson && type == MarkerType.myBoat;
 
   @override
   bool operator ==(Object other) {
     return other is BoatMarkerRenderSpec &&
         markerId == other.markerId &&
         type == other.type &&
+        firstPerson == other.firstPerson &&
         boatType == other.boatType &&
         lat == other.lat &&
         lng == other.lng &&
@@ -596,6 +604,7 @@ class BoatMarkerRenderSpec {
   int get hashCode => Object.hash(
         markerId,
         type,
+        firstPerson,
         boatType,
         lat,
         lng,

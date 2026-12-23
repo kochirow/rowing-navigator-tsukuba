@@ -9,6 +9,9 @@ import 'package:geolocator/geolocator.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:rowing_navigator/providers/nav_config_providers.dart';
+import '../features/home_map/first_person_map.dart';
+import '../features/home_map/first_person_navigation.dart';
+import '../features/home_map/widgets/first_person_overlay.dart';
 import '../features/home_map/prediction_shapes.dart';
 import 'package:rowing_navigator/features/home_map/widgets/nav_setting_modal.dart';
 import 'package:rowing_navigator/features/home_map/widgets/navigation_safety_settings_sheet.dart';
@@ -79,11 +82,11 @@ import 'team_screen.dart';
 
 const _sakuragawaFallbackCenter = LatLng(36.069, 140.208);
 
-/// 自艇を画面上端から `navigationSelfBoatScreenRatio` の位置へ置くための
+/// 自艇を画面上端から指定の比率の位置へ置くための
 /// カメラパディング。上寄せ(比率 < 0.5)なら下側へ入れる。
-EdgeInsets _selfBoatCameraPadding(double mapHeight) {
+EdgeInsets _selfBoatCameraPadding(double mapHeight, double selfY) {
   if (!mapHeight.isFinite || mapHeight <= 0) return EdgeInsets.zero;
-  final shift = mapHeight * (2 * navigationSelfBoatScreenRatio - 1);
+  final shift = mapHeight * (2 * selfY - 1);
   return shift >= 0
       ? EdgeInsets.only(top: shift)
       : EdgeInsets.only(bottom: -shift);
@@ -236,6 +239,7 @@ class HomeMapScreen extends HookConsumerWidget {
     final channelDividerLines = useState<Set<Polyline>>({});
     // 直射日光下で危険区域を浮き上がらせる地図スタイル(端末内設定)。
     final highContrastMap = useState(false);
+    final firstPerson = useState(false);
     // ホームで機能の紹介を流すか(メニューの「表示」で切り替える。既定ON)。
     final featureReel = useFeatureReelSetting();
     // 航行中の「夜の配色」。航行中かつ通常地図のときだけ暗い地図にし、
@@ -261,6 +265,18 @@ class HomeMapScreen extends HookConsumerWidget {
     final useNightMap = navigator.mode.value == NavMode.navigator &&
         navMap.mapType.value == MapType.normal &&
         !highContrastMap.value;
+    final inFirstPerson =
+        firstPerson.value && navigator.mode.value == NavMode.navigator;
+    final landscapeView = inFirstPerson &&
+        MediaQuery.orientationOf(context) == Orientation.landscape;
+    final selfX = landscapeView ? firstPersonLandscapeX : 0.5;
+    final selfY =
+        inFirstPerson ? firstPersonSelfY : navigationSelfBoatScreenRatio;
+    final following = inFirstPerson &&
+        navMap.isReady.value &&
+        tracking.mode.value == TrackingMode.track;
+    final course = useFirstPersonNavigation(navigator, following: following);
+    final lastTiltedView = useRef<CameraPosition?>(null);
     final showDeveloperSafetyShapeOverlay = useState(false);
     useStrokeTraceSharing(
       // 監視への共有は計測と一体で、切替を持たない。航行中の画面には
@@ -344,8 +360,12 @@ class HomeMapScreen extends HookConsumerWidget {
               currentZoomLevel,
               fallbackZoomLevel: initialMapZoomLevel,
             );
-        final moved =
-            await navMap.focus(lat, lng, heading, zoomLevel, force: force);
+        final tilt =
+            firstPerson.value && navigator.mode.value == NavMode.navigator
+                ? firstPersonTilt
+                : 0.0;
+        final moved = await navMap.focus(lat, lng, heading, zoomLevel,
+            force: force, tilt: tilt);
         // 微小更新を省略した場合はonCameraIdleが呼ばれない。
         if (!moved) tracking.setProgFlag(false);
       } catch (_) {
@@ -353,6 +373,20 @@ class HomeMapScreen extends HookConsumerWidget {
         rethrow;
       }
     }
+
+    // 航行終了や追従解除中の設定変更でも、次の画面に傾きを残さない。
+    useEffect(() {
+      if (inFirstPerson) return null;
+      final view = lastTiltedView.value;
+      lastTiltedView.value = null;
+      if (view != null && view.tilt != 0 && navMap.isReady.value) {
+        unawaited(focusP14y(
+                view.target.latitude, view.target.longitude, view.bearing,
+                force: true, overrideZoomLevel: view.zoom)
+            .catchError((Object _) {}));
+      }
+      return null;
+    }, [inFirstPerson]);
 
     /// 監視中の全艇が収まる位置へカメラを引く。
     ///
@@ -498,6 +532,11 @@ class HomeMapScreen extends HookConsumerWidget {
           onShowChannelCenterlineChanged: (next) {
             showChannelLanes.value = next;
             unawaited(mapDisplaySettings.saveShowChannelLanes(next));
+          },
+          firstPerson: firstPerson,
+          onFirstPersonChanged: (next) {
+            firstPerson.value = next;
+            unawaited(mapDisplaySettings.saveFirstPerson(next));
           },
           highContrast: highContrastMap,
           onHighContrastChanged: (next) {
@@ -822,6 +861,9 @@ class HomeMapScreen extends HookConsumerWidget {
     // 地図の見え方設定を復元する。失敗しても既定(通常表示)で続行する。
     useEffect(() {
       var disposed = false;
+      unawaited(mapDisplaySettings.loadFirstPerson().then((enabled) {
+        if (!disposed) firstPerson.value = enabled;
+      }));
       unawaited(mapDisplaySettings.loadHighContrast().then((enabled) {
         if (disposed) return;
         highContrastMap.value = enabled;
@@ -1068,6 +1110,7 @@ class HomeMapScreen extends HookConsumerWidget {
           markerSpecs.add(BoatMarkerRenderSpec(
             markerId: myBoat.boatId,
             type: MarkerType.myBoat,
+            firstPerson: inFirstPerson,
             boatType: myBoat.boatType,
             lat: myBoat.lat,
             lng: myBoat.lng,
@@ -1164,6 +1207,7 @@ class HomeMapScreen extends HookConsumerWidget {
       tracking.mode.value,
       navMap.isReady.value,
       navigator.warningTimeSeconds.value,
+      inFirstPerson,
       useNightMap,
     ]);
 
@@ -1275,6 +1319,7 @@ class HomeMapScreen extends HookConsumerWidget {
     // 別々に setPolylines すると、片方を設定した瞬間にもう片方が消える。
     useEffect(() {
       navMap.setPolylines({
+        ...course.lines,
         // 越えない取り決めの線。実在する危険と航跡より下に敷く。
         ...channelDividerLines.value,
         // 場所の宣言(危険ではない)。中央線のすぐ上、危険区域より下。
@@ -1288,6 +1333,7 @@ class HomeMapScreen extends HookConsumerWidget {
       });
       return null;
     }, [
+      course.lines,
       channelDividerLines.value,
       areaOutlineLines,
       coachWatch.trailPolylines.value,
@@ -1302,7 +1348,8 @@ class HomeMapScreen extends HookConsumerWidget {
     final showsMap = !loading.value && initError.value == null;
     // 航行中の夜の地図は暗いので明るい文字。
     final statusBarStyle = showsMap
-        ? (navMap.mapType.value == MapType.normal && !useNightMap
+        ? (navMap.mapType.value == MapType.normal &&
+                (!useNightMap || inFirstPerson)
             ? SystemUiOverlayStyle.dark
             : SystemUiOverlayStyle.light)
         : (Theme.of(context).brightness == Brightness.dark
@@ -1329,7 +1376,7 @@ class HomeMapScreen extends HookConsumerWidget {
                   )
                 : Stack(alignment: Alignment.center, children: <Widget>[
                     // ################ マップ ################
-                    // 自艇を画面上端から `navigationSelfBoatScreenRatio` の
+                    // 自艇を画面上端から selfY の
                     // 位置へ置くためのパディングを、実際の地図の高さから
                     // 計算する。LayoutBuilder は制約をそのまま子へ渡すため、
                     // 地図の大きさは従来と変わらない。
@@ -1352,7 +1399,9 @@ class HomeMapScreen extends HookConsumerWidget {
                         // 航空写真ではスタイルが無視されるため、通常地図のときだけ
                         // 適用する。適用に失敗しても通常表示のまま航行は続く。
                         style: useNightMap
-                            ? navigationNightMapStyle
+                            ? (inFirstPerson
+                                ? firstPersonMapStyle
+                                : navigationNightMapStyle)
                             : highContrastMap.value &&
                                     navMap.mapType.value == MapType.normal
                                 ? highContrastMapStyle
@@ -1360,6 +1409,9 @@ class HomeMapScreen extends HookConsumerWidget {
                         onMapCreated: (GoogleMapController controller) async {
                           navMap.setController(controller);
                         },
+                        onCameraMove: inFirstPerson
+                            ? (view) => lastTiltedView.value = view
+                            : null,
                         onCameraMoveStarted: () {
                           // プログラムによる操作以外はジェスチャーとして扱う。
                           // ボタンでの明示解除は、ジェスチャーで上書きしない。
@@ -1382,7 +1434,7 @@ class HomeMapScreen extends HookConsumerWidget {
                         polygons: navMap.polygons.value,
                         polylines: navMap.polylines.value,
                         // 航行中は自艇を画面の上から
-                        // `navigationSelfBoatScreenRatio` の位置へ置く。
+                        // selfY の位置へ置く。
                         // カメラのターゲットは、上パディング P で画面
                         // Y=(P+H)/2、下パディング Q で Y=(H-Q)/2 に来る。
                         // 比率が 0.5 より上(小さい)なら下パディングを使う。
@@ -1396,18 +1448,32 @@ class HomeMapScreen extends HookConsumerWidget {
                         // カメラのターゲット位置 (P+H-Q)/2 は変わらない。
                         padding: (navigator.mode.value == NavMode.navigator
                                 ? _selfBoatCameraPadding(
-                                    mapConstraints.maxHeight)
+                                    mapConstraints.maxHeight, selfY)
                                 : EdgeInsets.zero) +
+                            EdgeInsets.only(
+                                left:
+                                    mapConstraints.maxWidth * (selfX * 2 - 1)) +
                             EdgeInsets.symmetric(
                               vertical: MediaQuery.paddingOf(context).top,
                             ),
                       );
                     }),
+                    if (inFirstPerson)
+                      Positioned.fill(
+                        child: FirstPersonOverlay(
+                          status: course.guidance?.status,
+                          correctionDegrees: course.guidance?.correctionDegrees,
+                          paused: course.paused,
+                          selfX: selfX,
+                        ),
+                      ),
                     // 警告: 衝突の音が鳴っている間、その方角の画面の縁を赤く点滅させる。
                     // 大きな警告バナーは出さない(警告は音で聞かせる。2026-09-26)。
                     if (navigator.mode.value == NavMode.navigator)
                       Positioned.fill(
                         child: EdgeAlertOverlay(
+                          selfX: selfX,
+                          selfY: selfY,
                           alert: edgeAlertFor(
                             directive: navigator.audioDirective.value,
                             warnings: navigator.activeWarnings.value,
@@ -1581,6 +1647,10 @@ class HomeMapScreen extends HookConsumerWidget {
                                         NavMode.navigator)
                                       ConstrainedBox(
                                         constraints: BoxConstraints(
+                                            maxWidth: landscapeView
+                                                ? overlayConstraints.maxWidth *
+                                                    .40
+                                                : double.infinity,
                                             maxHeight: topOverlayBudget),
                                         child: SingleChildScrollView(
                                           child: NavigationStatusPanel(
@@ -1690,28 +1760,36 @@ class HomeMapScreen extends HookConsumerWidget {
                               Container(
                                 alignment: Alignment.center,
                                 child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                      vertical: 48, horizontal: 17),
+                                  padding: EdgeInsets.symmetric(
+                                      vertical: landscapeView ? 4 : 48,
+                                      horizontal: 17),
                                   // 左側にあった地図種別の切替タイルは
                                   // 「表示」パネルへ移した。地図の上に常時
                                   // 置くボタンを減らすほど水面が広く見える。
-                                  // 航行中は左下へ寄せる。すれ違う艇は漕手の
-                                  // 右後ろ(画面の右下)から来ることが多く、
-                                  // 下中央は進行方向の見通し(2026-09-26)。
+                                  // 一人称の横画面では終了と音量を左下、他の操作を右下に分ける。
                                   child: Align(
-                                    alignment: navigator.mode.value ==
-                                            NavMode.navigator
+                                    alignment: !landscapeView &&
+                                            navigator.mode.value ==
+                                                NavMode.navigator
                                         ? Alignment.bottomLeft
                                         : Alignment.bottomRight,
                                     child: SingleChildScrollView(
+                                      scrollDirection: landscapeView
+                                          ? Axis.horizontal
+                                          : Axis.vertical,
                                       reverse: true,
                                       clipBehavior: Clip.hardEdge,
-                                      child: Column(
+                                      child: Flex(
+                                        direction: landscapeView
+                                            ? Axis.horizontal
+                                            : Axis.vertical,
+                                        spacing: landscapeView ? 10 : 0,
                                         mainAxisSize: MainAxisSize.min,
                                         children: [
-                                          if (navigator.isWatching.value ||
-                                              navigator.mode.value ==
-                                                  NavMode.navigator)
+                                          if (!landscapeView &&
+                                              (navigator.isWatching.value ||
+                                                  navigator.mode.value ==
+                                                      NavMode.navigator))
                                             WarningAudioVolumeMapButton(
                                               volume:
                                                   navigator.warningAudioVolume,
@@ -1873,7 +1951,8 @@ class HomeMapScreen extends HookConsumerWidget {
                                               onPressed: openMapMenu,
                                             ),
                                           ),
-                                          if (!navigator
+                                          if (!landscapeView &&
+                                              !navigator
                                                   .isTransitioning.value &&
                                               navigator.mode.value ==
                                                   NavMode.navigator)
@@ -1891,6 +1970,25 @@ class HomeMapScreen extends HookConsumerWidget {
                                   ),
                                 ),
                               ),
+                              if (landscapeView)
+                                Positioned(
+                                  bottom: 4,
+                                  left: 17,
+                                  child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      spacing: 12,
+                                      children: [
+                                        if (!navigator.isTransitioning.value)
+                                          EndNavigationButton(
+                                              onStop: navigator.stopNavigation),
+                                        WarningAudioVolumeMapButton(
+                                          volume: navigator.warningAudioVolume,
+                                          onChanged:
+                                              navigator.setWarningAudioVolume,
+                                          bottomAligned: true,
+                                        ),
+                                      ]),
+                                ),
                               // ################ ナビゲーションボタン ################
                               Container(
                                 alignment: Alignment.bottomCenter,

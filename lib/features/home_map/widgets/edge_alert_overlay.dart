@@ -72,9 +72,15 @@ Offset edgeAnchorFor(double screenAngleDegrees, Size size, Offset self) {
 /// 触れない(`IgnorePointer`)。読み上げ用に、見えない `liveRegion` を残す
 /// (大きな警告バナーは画面から外した。警告は音で聞かせるもの)。
 class EdgeAlertOverlay extends StatefulWidget {
-  const EdgeAlertOverlay({super.key, required this.alert});
+  const EdgeAlertOverlay(
+      {super.key,
+      required this.alert,
+      this.selfX = 0.5,
+      this.selfY = navigationSelfBoatScreenRatio});
 
   final EdgeAlert? alert;
+  final double selfX;
+  final double selfY;
 
   @override
   State<EdgeAlertOverlay> createState() => _EdgeAlertOverlayState();
@@ -134,6 +140,8 @@ class _EdgeAlertOverlayState extends State<EdgeAlertOverlay>
               final strength = 0.35 + 0.65 * (1 - (2 * t - 1).abs());
               return CustomPaint(
                 painter: _EdgePainter(
+                  selfX: widget.selfX,
+                  selfY: widget.selfY,
                   screenAngleDegrees: alert.screenAngleDegrees,
                   strength: strength,
                 ),
@@ -147,8 +155,14 @@ class _EdgeAlertOverlayState extends State<EdgeAlertOverlay>
 }
 
 class _EdgePainter extends CustomPainter {
-  _EdgePainter({required this.screenAngleDegrees, required this.strength});
+  _EdgePainter(
+      {required this.screenAngleDegrees,
+      required this.strength,
+      required this.selfX,
+      required this.selfY});
 
+  final double selfX;
+  final double selfY;
   final double? screenAngleDegrees;
   final double strength;
 
@@ -171,10 +185,10 @@ class _EdgePainter extends CustomPainter {
       );
       return;
     }
-    // 自艇は横中央・上から navigationSelfBoatScreenRatio(追跡中の定位置)。
+    // カメラと同じ自艇位置から画面端へ投影する。
     final self = Offset(
-      size.width / 2,
-      size.height * navigationSelfBoatScreenRatio,
+      size.width * selfX,
+      size.height * selfY,
     );
     final p = edgeAnchorFor(angle, size, self);
     // 光(縁から約130pxで消える。艇の印とはなるべく重ねない)。
@@ -224,5 +238,8 @@ class _EdgePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _EdgePainter old) =>
-      old.strength != strength || old.screenAngleDegrees != screenAngleDegrees;
+      old.selfX != selfX ||
+      old.selfY != selfY ||
+      old.strength != strength ||
+      old.screenAngleDegrees != screenAngleDegrees;
 }

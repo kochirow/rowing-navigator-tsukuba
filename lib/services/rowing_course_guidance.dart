@@ -1,0 +1,260 @@
+import 'dart:math' as math;
+
+import 'package:google_maps_flutter/google_maps_flutter.dart';
+
+import '../config/navigator_config.dart';
+import '../config/risk_evaluator_config.dart';
+import '../config/rowing_course_config.dart';
+import '../models/boat_model.dart';
+import '../models/channel_lane.dart';
+import '../utils/geo_math.dart';
+import '../utils/heading.dart';
+import '../utils/relative_direction.dart';
+import '../utils/winding_algorithm.dart';
+import 'channel_centerline.dart';
+import 'channel_lane_resolver.dart';
+import 'ship_domain_service.dart';
+
+/// レーン中央の帯内、帯を外れる見込み、帯外または大きな針路差。
+enum CourseStatus { onCourse, caution, correct }
+
+/// 漕手の画面に重ねる航路の目安。衝突判定と警告は既存の経路で継続する。
+class RowingCourseGuidance {
+  /// 現在の対地進路から目標までの角度。右舷が正（艇首を下に描くと左下）。
+  final double correctionDegrees;
+  final CourseStatus status;
+  final LatLng target;
+
+  /// 艇尾側から艇首側へ並べたレーン中央の線。
+  final List<LatLng> route;
+
+  const RowingCourseGuidance._(
+      this.correctionDegrees, this.status, this.target, this.route);
+
+  /// [available] は測位・方位の信頼性、ほかの警告、区域読込の状態を反映する。
+  /// [excludedAreas] は港・転回区域や障害物など、案内線を通せない範囲。
+  static RowingCourseGuidance? resolve({
+    required Boat? boat,
+    required ChannelLaneResolver? laneResolver,
+    required DateTime now,
+    required bool available,
+    required Iterable<List<LatLng>> excludedAreas,
+  }) {
+    if (!available ||
+        boat == null ||
+        laneResolver == null ||
+        !laneResolver.hasLinkedCenterlines) {
+      return null;
+    }
+    final accuracy = boat.accuracy;
+    final age = now.difference(boat.timestamp);
+    if (age.isNegative ||
+        age >= gnssHeadingFreshnessWindow ||
+        !ShipDomainService.headingIsReliable(boat) ||
+        boat.speed > maxAcceptedGpsSpeedMetersPerSecond ||
+        !boat.heading.isFinite ||
+        boat.heading < 0 ||
+        boat.heading >= 360 ||
+        !boat.lat.isFinite ||
+        boat.lat.abs() > 90 ||
+        !boat.lng.isFinite ||
+        boat.lng.abs() > 180 ||
+        accuracy == null ||
+        !accuracy.isFinite ||
+        accuracy <= 0 ||
+        accuracy > degradedGpsAccuracyThresholdMeters) {
+      return null;
+    }
+
+    final position = LatLng(boat.lat, boat.lng);
+    final lane = laneResolver.resolveLane(position);
+    final line = laneResolver.centerlineFor(position);
+    if (lane == null || line == null) return null;
+    final frame = line.project(position);
+    if (!frame.isInsideCoverage ||
+        !frame.crossMeters.isFinite ||
+        frame.crossMeters.abs() > maxChannelProjectionOffsetMeters) {
+      return null;
+    }
+
+    final sign = lane.direction == LaneDirection.along ? 1 : -1;
+    final laneBearing = frame.tangentBearingDegrees + (sign < 0 ? 180 : 0);
+    final departure = relativeBearingDegrees(boat.heading, laneBearing).abs();
+    // 復路では中心線の頂点順を逆にたどる。横断中・逆走中は復帰先を決めない。
+    if (math.cos(degreesToRadians(departure)) < minimumChannelAlongSpeedRatio) {
+      return null;
+    }
+    final excluded = excludedAreas.toList(growable: false);
+    if (excluded.any((area) => isPointInPolygon(position, area))) return null;
+    final here = _section(line, lane, frame.alongMeters);
+    if (here == null || accuracy >= here.halfWidth) return null;
+
+    List<_Section> sample(int direction, int count) {
+      final sections = <_Section>[];
+      for (var i = 1; i <= count; i++) {
+        final along = frame.alongMeters + direction * i * courseSampleMeters;
+        final next = _section(line, lane, along);
+        if (next == null || accuracy >= next.halfWidth) break;
+        sections.add(next);
+      }
+      return sections;
+    }
+
+    final ahead = sample(sign, courseForwardSamples);
+    if (ahead.length < courseMinimumSamples) return null;
+    final behind = sample(-sign, courseRearSamples);
+    // 現在位置・各候補点・目標への直線はすべてこの矩形に収まる。
+    final edges = _nearbyEdges([
+      position,
+      here.center,
+      for (final section in ahead) section.center,
+      for (final section in behind) section.center,
+    ], [
+      for (final lane in laneResolver.lanes) lane.points,
+      ...excluded,
+    ]);
+    if (_blocked(position, here.center, edges)) return null;
+    // レーンの重複・凹部や除外区域に触れた時点で、その先の点も切る。
+    void clip(List<_Section> sections) {
+      var previous = here.center;
+      for (var i = 0; i < sections.length; i++) {
+        final next = sections[i].center;
+        if (_blocked(previous, next, edges)) {
+          sections.length = i;
+          break;
+        }
+        previous = next;
+      }
+    }
+
+    clip(ahead);
+    // 湖の広いレーンで真横に向き過ぎないよう、横ずれ以上の距離を先読みする。
+    final lateral = (frame.crossMeters - here.cross).abs();
+    final minimum =
+        math.max(courseMinimumSamples, (lateral / courseSampleMeters).ceil());
+    if (ahead.length < minimum) return null;
+    final travel = boat.speed * courseLookaheadSeconds;
+    final steps =
+        (travel / courseSampleMeters).round().clamp(minimum, ahead.length);
+    final goal = ahead[steps - 1];
+    // カーブを直線で横切る目標や、画面上で後ろへ戻す目標は隠す。
+    final correction =
+        relativeBearingDegrees(boat.heading, getHeading(position, goal.center));
+    if (!correction.isFinite ||
+        correction.abs() >= 90 ||
+        _blocked(position, goal.center, edges)) {
+      return null;
+    }
+
+    // 現在の進路を維持したときの到達点を投影する。カーブでも直進の影響を拾う。
+    final forecast =
+        line.project(computeOffset(position, travel, boat.heading));
+    final forward = sign * (forecast.alongMeters - frame.alongMeters);
+    final index = (forward / courseSampleMeters).round().clamp(1, ahead.length);
+    final deviating = !forecast.isInsideCoverage ||
+        forward <= 0 ||
+        ahead[index - 1].outsideBand(forecast.crossMeters, accuracy);
+    // 広いレーンで横向きに進む艇を拾い、カーブに沿って目標へ向かう艇は除く。
+    final severe = departure >= courseSevereHeadingDegrees &&
+        correction.abs() >= courseSevereHeadingDegrees;
+    final status = severe || here.outsideBand(frame.crossMeters, accuracy)
+        ? CourseStatus.correct
+        : deviating
+            ? CourseStatus.caution
+            : CourseStatus.onCourse;
+    clip(behind);
+    return RowingCourseGuidance._(
+      correction,
+      status,
+      goal.center,
+      List.unmodifiable([
+        for (final p in behind.reversed) p.center,
+        here.center,
+        for (final p in ahead) p.center
+      ]),
+    );
+  }
+}
+
+class _Section {
+  final LatLng center;
+  final double cross;
+  final double halfWidth;
+
+  const _Section(this.center, this.cross, this.halfWidth);
+
+  bool outsideBand(double value, double accuracy) =>
+      (value - cross).abs() >
+      math.max(2 * halfWidth * courseHalfBandFraction, accuracy);
+}
+
+/// 航路中心線は往復の境界。法線と片側レーンの両端の交点から、その中点を採る。
+/// 断面が複数に分かれる場所では対象の区間を推測せず、案内を切る。
+_Section? _section(ChannelCenterline line, ChannelLane lane, double along) {
+  if (along < 0 || along > line.lengthMeters) return null;
+  final base = line.pointAt(along);
+  final right = line.toLatLng(alongMeters: along, crossMeters: 1);
+  final hits = <double>[];
+  var a = lane.points.last;
+  for (final b in lane.points) {
+    if ((isLeft(base, right, a) > 0) != (isLeft(base, right, b) > 0)) {
+      // 辺ABまでの符号付き面積は法線上で線形。1m分の差で割ると交点の横距離になる。
+      final zero = isLeft(a, b, base);
+      final cross = zero / (zero - isLeft(a, b, right));
+      if (!cross.isFinite || hits.length == 2) return null;
+      hits.add(cross);
+    }
+    a = b;
+  }
+  if (hits.length != 2 || hits.first == hits.last) return null;
+  final mid = (hits.first + hits.last) / 2;
+  if (mid.abs() > maxChannelProjectionOffsetMeters) return null;
+  return _Section(line.toLatLng(alongMeters: along, crossMeters: mid), mid,
+      (hits.first - hits.last).abs() / 2);
+}
+
+typedef _Edge = (LatLng, LatLng);
+
+/// 各測位で全境界を一度だけ走査し、案内線を横切り得る辺を残す。
+List<_Edge> _nearbyEdges(List<LatLng> points, List<List<LatLng>> polygons) {
+  var north = points.first.latitude, south = north;
+  var east = points.first.longitude, west = east;
+  for (final p in points) {
+    north = math.max(north, p.latitude);
+    south = math.min(south, p.latitude);
+    east = math.max(east, p.longitude);
+    west = math.min(west, p.longitude);
+  }
+  final edges = <_Edge>[];
+  for (final polygon in polygons) {
+    if (polygon.isEmpty) continue;
+    var c = polygon.last;
+    for (final d in polygon) {
+      if (_overlaps(c, d, north, south, east, west)) edges.add((c, d));
+      c = d;
+    }
+  }
+  return edges;
+}
+
+bool _overlaps(LatLng c, LatLng d, double north, double south, double east,
+        double west) =>
+    (c.latitude <= north || d.latitude <= north) &&
+    (c.latitude >= south || d.latitude >= south) &&
+    (c.longitude <= east || d.longitude <= east) &&
+    (c.longitude >= west || d.longitude >= west);
+
+bool _blocked(LatLng a, LatLng b, List<_Edge> edges) {
+  final north = math.max(a.latitude, b.latitude);
+  final south = math.min(a.latitude, b.latitude);
+  final east = math.max(a.longitude, b.longitude);
+  final west = math.min(a.longitude, b.longitude);
+  for (final (c, d) in edges) {
+    if (_overlaps(c, d, north, south, east, west) &&
+        isLeft(a, b, c) * isLeft(a, b, d) <= 0 &&
+        isLeft(c, d, a) * isLeft(c, d, b) <= 0) {
+      return true;
+    }
+  }
+  return false;
+}

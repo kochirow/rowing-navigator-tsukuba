@@ -18,6 +18,9 @@ class ChannelLaneResolver {
   })  : _lanes = List.unmodifiable(lanes),
         _centerlines = Map.unmodifiable(centerlines);
 
+  /// 案内線が途中で別レーンと交差するかを調べるための読み取り専用一覧。
+  List<ChannelLane> get lanes => _lanes;
+
   /// ポリゴン内包方式を有効にするために必要な、2枚以上のレーンがあるか。
   ///
   /// 1枚だけのプロファイルは不完全なので、呼出側は従来の `cross` 符号方式へ

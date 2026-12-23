@@ -6,10 +6,10 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../config/map_style_config.dart';
 
-/// 艇首を上にしたホームベース型の艇印を、地図上の実寸に対応する
-/// BitmapDescriptorへ描画する。
+/// 艇首を上にした艇印を、地図上の実寸に対応する BitmapDescriptor へ描画する。
+/// [firstPerson] が有効な自艇にはオールの付いた艇印を使う。
 ///
-/// 後端の切れ込みがある矢羽ではなく、船首が尖り船尾が平らな五角形にする。
+/// 標準の艇印は船首が尖り船尾が平らな五角形にする。
 /// 進行方向は先端で読め、細すぎる線形アイコンより水上の地図で見失いにくい。
 /// [pixelsPerMeter] と [minPixels] は物理px単位で渡す。
 Future<BitmapDescriptor> getBoatHomePlateBitmapDescriptor({
@@ -19,6 +19,7 @@ Future<BitmapDescriptor> getBoatHomePlateBitmapDescriptor({
   required double pixelsPerMeter,
   required int minPixels,
   required int maxPixels,
+  bool firstPerson = false,
 }) async {
   final safeLength =
       lengthMeters.isFinite && lengthMeters > 0 ? lengthMeters : 1.0;
@@ -40,8 +41,18 @@ Future<BitmapDescriptor> getBoatHomePlateBitmapDescriptor({
   final views = ui.PlatformDispatcher.instance.views;
   final devicePixelRatio = views.isEmpty ? 1.0 : views.first.devicePixelRatio;
   final outline = boatArrowOutlineWidthLogicalPixels * devicePixelRatio;
-  final width = (targetWidth + outline * 2).ceil().clamp(1, 2048).toInt();
   final height = (targetLength + outline * 2).ceil().clamp(1, 2048).toInt();
+  final recorder = ui.PictureRecorder();
+  final canvas = Canvas(recorder);
+  if (firstPerson) {
+    // 同じ長さ・中心位置のまま、左右のブレード用に正方形へ広げる。
+    canvas.translate(height / 2, height / 2);
+    canvas.scale(targetLength / 100);
+    _drawScull(canvas, color);
+    return _boatBitmap(
+        recorder.endRecording(), height, height, devicePixelRatio);
+  }
+  final width = (targetWidth + outline * 2).ceil().clamp(1, 2048).toInt();
   final centerX = width / 2.0;
   final top = outline;
   final bottom = height - outline;
@@ -60,8 +71,6 @@ Future<BitmapDescriptor> getBoatHomePlateBitmapDescriptor({
     ..lineTo(centerX - sternHalfWidth, bottom)
     ..lineTo(centerX - halfWidth, shoulderY)
     ..close();
-  final recorder = ui.PictureRecorder();
-  final canvas = Canvas(recorder);
   canvas.drawPath(
       path,
       Paint()
@@ -76,7 +85,58 @@ Future<BitmapDescriptor> getBoatHomePlateBitmapDescriptor({
       ..strokeJoin = StrokeJoin.round
       ..isAntiAlias = true,
   );
-  final picture = recorder.endRecording();
+  return _boatBitmap(recorder.endRecording(), width, height, devicePixelRatio);
+}
+
+/// 全長100、艇首は上、中央を原点とする。マーカーの回転に合わせて
+/// オールも旋回し、進行方位を下に向けたときは漕手が画面の上を向く。
+void _drawScull(Canvas canvas, Color color) {
+  const ink = Color(0xFF102232);
+  final fill = Paint()..color = color;
+  final outline = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 2.4
+    ..strokeJoin = StrokeJoin.round
+    ..color = ink;
+  final hull = Path()
+    ..moveTo(0, -50)
+    ..quadraticBezierTo(12, -4, 2.5, 50)
+    ..lineTo(-2.5, 50)
+    ..quadraticBezierTo(-12, -4, 0, -50)
+    ..close();
+  final blade = Path()
+    ..moveTo(36, -8)
+    ..lineTo(49, -14)
+    ..lineTo(49, -6)
+    ..lineTo(36, -5)
+    ..close();
+  // 紺の水面でも白いシャフトが残るよう、両側へ暗い縁を添える。
+  final shaft = Paint()
+    ..color = color
+    ..strokeWidth = 2.2;
+  final shaftEdge = Paint()
+    ..color = ink
+    ..strokeWidth = 4.8;
+  for (final side in [-1.0, 1.0]) {
+    canvas.save();
+    canvas.scale(side, 1);
+    canvas.drawLine(const Offset(0, 4), const Offset(40, -8), shaftEdge);
+    canvas.drawLine(const Offset(0, 4), const Offset(40, -8), shaft);
+    canvas.drawPath(blade, fill);
+    canvas.drawPath(blade, outline);
+    canvas.restore();
+  }
+  canvas.drawPath(hull, fill);
+  canvas.drawPath(hull, outline);
+  canvas.drawCircle(const Offset(0, 5), 5, Paint()..color = ink);
+}
+
+Future<BitmapDescriptor> _boatBitmap(
+  ui.Picture picture,
+  int width,
+  int height,
+  double devicePixelRatio,
+) async {
   try {
     final image = await picture.toImage(width, height);
     try {

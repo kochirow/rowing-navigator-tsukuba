@@ -162,6 +162,18 @@ void main() {
   }
 
   group('MapCameraUpdateGate', () {
+    test('停艇中でも一人称への切替と解除を反映する', () {
+      final gate = MapCameraUpdateGate();
+      const flat = CameraRenderSnapshot(target: origin, bearing: 180, zoom: 18);
+      const tilted = CameraRenderSnapshot(
+          target: origin, bearing: 180, zoom: 18, tilt: 20);
+      gate.markRendered(flat);
+      expect(gate.shouldUpdate(tilted), isTrue);
+      gate.markRendered(tilted);
+      expect(gate.shouldUpdate(tilted), isFalse);
+      expect(gate.shouldUpdate(flat), isTrue);
+    });
+
     test('停止時の微小な位置・方位変化を省略する', () {
       final gate = MapCameraUpdateGate();
       const first = CameraRenderSnapshot(

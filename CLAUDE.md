@@ -205,8 +205,8 @@ flutter run
 | `lib/services/auto_log_upload_service.dart` | 5分以上の航行・監視を終えたら、記録ごとの診断ZIPを Google Apps Script の受け口(`tool/gas/log_upload/Code.gs`)へ送り、開発者の Google ドライブに保存する。送れたら `diagnosticsSharedAt` を付ける。送れない分は端末内の列に残して再送。受け口は Firebase ID トークンで Firestore のメンバーを確かめ。監視ログは記録したチームと今のチームが同じときだけ送る。設定は `lib/config/log_upload_config.dart`(URL が空なら動かない)。起動は `main.dart`、設計は `docs/実装計画_2026-11-10_ログの自動回収.md` |
 | `review_web/` | 練習の振り返り(Webページ、Firebase Hosting)。自動回収したログから、全艇の動きの再生・競技の数字・安全の出来事を見せ、出来事に判定(衝突・ニアミス・問題なし)を履歴つきで残す。データはログの受け口と同じ Apps Script(`tool/gas/log_upload/Replay.gs`)が、受け取った ZIP から作る `replay.json` を返す。直近365日分は同じ Apps Script(`Publish.gs`)が Hosting のデータ用サイト(rn-review-data.web.app)へ置き、ページはまずそこから読む(速い。2026-12-08)。**誰でも開ける**(2026-12-05 利用者決定)。アプリはメニューの「部内全員の記録」と、練習記録の詳細の見出しの「自分/部内全員」の切り替え(その日のページ)で URL を開くだけ(`lib/config/practice_review_config.dart`)。**表示専用で安全経路の外**。置く手順は `docs/実装計画_2026-12-06_練習の振り返り.md` |
 | `lib/services/preset_obstacle_service.dart` | 同梱プリセットの読み込み・検証・中心線導出 |
-| `lib/theme/map_layer_spec.dart` | 地図の層(中央線＝白い破線／危険区域＝塗り／予測＝線)の配色と `zIndex` を集約。**実線＝実在するもの、破線＝越えない取り決め。** 航路は中央線1本だけを描き、レーンの外側の辺は描かない(往路・復路の帯を廃止した経緯も同ファイル) |
-| `lib/theme/boat_palette.dart` | 艇の表示色。航行中は自艇＝赤・他艇＝濃い青みグレーで**艇ごとに色分けしない**(色の暗記を要求しない・赤の特別扱いを守る)。監視中だけ `assignBoatTrackColors` が艇IDから識別色を決め、航跡・艇印・艇一覧で同じ色を使う。**表示専用**(純Dartに近い割当ロジック) |
+| `lib/theme/map_layer_spec.dart` | 地図の層(中央線＝白い破線／危険区域＝塗り／予測＝線)の配色と `zIndex` を集約。一人称ナビでは中央線の下に自艇側のレーン中央を示す水色の案内線を重ねる。 |
+| `lib/theme/boat_palette.dart` | 艇の表示色。航行中は自艇＝白・他艇＝赤系。監視中だけ `assignBoatTrackColors` が艇IDから識別色を決め、航跡・艇印・艇一覧で同じ色を使う。**表示専用**(純Dartに近い割当ロジック) |
 | `lib/services/swept_outline_service.dart` | 予測掃引の外形(凸包)を1枚にまとめる(純Dart)。**表示専用で判定には使わない** |
 | `lib/services/static_obstacle_service.dart` | 臨時危険区域の CRUD(Firestore)。**削除は `deletedAt` の印を付け、外周(`points`)を空にするだけ**で、7日間は誰でも元に戻せる(中心と半径から外周を作り直す)。外周を空にするのは、削除の印を知らない旧版アプリにも読み飛ばさせるため。印の付いた区域は警告にも地図にも出さない |
 | `lib/services/account_display_name_service.dart` | アカウントの名前(同名可)。**端末内が正**で、メンバー情報(Firestore `members/{uid}.displayName`)へは写しを送るだけ。未登録なら `AccountNameGate`(`app_entry_gate.dart`)が地図の前に登録画面を出すが、判定は端末内だけで**通信を待たない**。送れなければ次の起動で送り直す。航行開始画面の名前欄は毎回この名前から始まり、書き換えはその航行だけ |

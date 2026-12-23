@@ -8,12 +8,14 @@ void main() {
   late ValueNotifier<MapType> mapType;
   late ValueNotifier<bool> centerline;
   late ValueNotifier<bool> highContrast;
+  late ValueNotifier<bool> firstPerson;
   late ValueNotifier<bool> featureReel;
 
   setUp(() {
     mapType = ValueNotifier(MapType.normal);
     centerline = ValueNotifier(true);
     highContrast = ValueNotifier(false);
+    firstPerson = ValueNotifier(false);
     featureReel = ValueNotifier(true);
   });
 
@@ -21,6 +23,7 @@ void main() {
     mapType.dispose();
     centerline.dispose();
     highContrast.dispose();
+    firstPerson.dispose();
     featureReel.dispose();
   });
 
@@ -34,6 +37,8 @@ void main() {
             onShowChannelCenterlineChanged: (value) => centerline.value = value,
             highContrast: highContrast,
             onHighContrastChanged: (value) => highContrast.value = value,
+            firstPerson: firstPerson,
+            onFirstPersonChanged: (value) => firstPerson.value = value,
             showFeatureReel: featureReel,
             onShowFeatureReelChanged: (value) => featureReel.value = value,
           ),
@@ -54,6 +59,21 @@ void main() {
     await tester.pump();
     expect(highContrast.value, isTrue);
     expect(find.text('表示'), findsOneWidget);
+  });
+
+  testWidgets('一人称ナビを単独で切り替えられる', (tester) async {
+    await tester.pumpWidget(wrap());
+    final toggle = find.text('一人称ナビ');
+    await tester.ensureVisible(toggle);
+    await tester.tap(toggle);
+    await tester.pump();
+    expect(firstPerson.value, isTrue);
+    expect(centerline.value, isTrue);
+    expect(highContrast.value, isFalse);
+    expect(mapType.value, MapType.normal);
+    await tester.tap(toggle);
+    await tester.pump();
+    expect(firstPerson.value, isFalse);
   });
 
   testWidgets('ホームの機能の紹介を切り替えられる', (tester) async {

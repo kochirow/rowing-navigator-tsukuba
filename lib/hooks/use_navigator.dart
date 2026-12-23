@@ -230,6 +230,9 @@ UseNavigator useNavigator() {
   // レーンが読めないときは null のままにして、評価は従来の cross 符号方式へ
   // 縮退する。GPS評価の周期ごとにJSONを読んだりResolverを作り直したりしない。
   final channelLaneResolver = useState<ChannelLaneResolver?>(null);
+  // 案内表示には同じプロファイルから全区域を読み終えた時点の組だけを渡す。
+  final guidanceExclusions = useState<List<List<LatLng>>?>(null);
+  final guidanceFix = useRef<Boat?>(null);
   final isWatching = useState(false);
   // 監視一括ログ専用。Boatへ警告状態を持たせず、地図・衝突評価へ渡さない。
   final receivedPracticeLogMessages = useState<List<Message>>(const []);
@@ -1531,6 +1534,7 @@ UseNavigator useNavigator() {
   Future<void> loadDefaultObstacles({
     bool refreshManagedHazards = false,
   }) async {
+    guidanceExclusions.value = null;
     try {
       final defaults = await presetObstacleService.loadPresets(
         refreshManagedHazards: refreshManagedHazards,
@@ -1632,6 +1636,16 @@ UseNavigator useNavigator() {
         'turningAreaCount': turningAreas.length,
       });
       final integrity = presetObstacleService.lastProfileIntegrity;
+      if (!centerlineDerived &&
+          defaults.isNotEmpty &&
+          integrity?.isFullyVerified == true) {
+        guidanceExclusions.value = [
+          ...mooringAreaPolygons.value,
+          ...harborAreaPolygons.value,
+          ...turningAreaPolygons.value,
+          for (final area in ashoreAreas) area.points,
+        ];
+      }
       if (integrity != null && !integrity.isFullyVerified) {
         // 形状は使い続けるが、検証状態は必ず記録する。versionの不一致は
         // 校正値を落とすため、共有安全設定の異常として画面へも出す。
@@ -3338,6 +3352,12 @@ UseNavigator useNavigator() {
         (processingStopwatch.elapsed - boatBuildStartedAt).inMilliseconds;
     if (!isCurrentNavigation(generation)) return;
     postProcessTime.value = DateTime.now();
+    // 自艇を予測位置に更新した場合や保持方位で進む場合は案内を休止する。
+    guidanceFix.value = conservativeResult.accepted &&
+            conservative?.headingReliable == true &&
+            conservative?.headingSource != GnssMotionSource.held
+        ? latestMyBoat
+        : null;
     myBoat.value = latestMyBoat;
 
     // S0(raw) / S1(advanced) / S2(conservative) を並列に残す。S2の
@@ -5387,6 +5407,10 @@ UseNavigator useNavigator() {
     obstacles: obstacles,
     channelCenterline: channelCenterline,
     channelLaneResolver: channelLaneResolver,
+    guidanceExclusions:
+        isStaticProfileUnavailable.value ? null : guidanceExclusions.value,
+    hasGuidanceFix:
+        myBoat.value != null && identical(myBoat.value, guidanceFix.value),
     backgroundUnconfirmed: lease.unavailable,
     gpsQuality: gpsQuality,
     isGpsStreamRecovering: isGpsStreamRecovering,
@@ -5461,6 +5485,8 @@ class UseNavigator {
   final ValueNotifier<List<StaticObstacle>> obstacles;
   final ValueNotifier<ChannelCenterline?> channelCenterline;
   final ValueNotifier<ChannelLaneResolver?> channelLaneResolver;
+  final List<List<LatLng>>? guidanceExclusions;
+  final bool hasGuidanceFix;
   final ValueNotifier<GpsHealthQuality> gpsQuality;
   final ValueNotifier<bool>? backgroundUnconfirmed;
   final ValueNotifier<bool> isGpsStreamRecovering;
@@ -5549,6 +5575,8 @@ class UseNavigator {
     required this.obstacles,
     required this.channelCenterline,
     required this.channelLaneResolver,
+    required this.guidanceExclusions,
+    required this.hasGuidanceFix,
     required this.gpsQuality,
     this.backgroundUnconfirmed,
     required this.isGpsStreamRecovering,
