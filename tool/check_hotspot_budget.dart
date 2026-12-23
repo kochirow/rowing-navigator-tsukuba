@@ -12,7 +12,8 @@ import 'dart:io';
 const hotspotBudgets = <HotspotBudget>[
   HotspotBudget(
     path: 'lib/hooks/use_navigator.dart',
-    lines: MetricBudget(recommended: 5330, hard: 5600),
+    // 画面に渡す UseNavigator を navigator_state.dart へ分離（5465行）。
+    lines: MetricBudget(recommended: 5230, hard: 5500),
     imports: MetricBudget(recommended: 82, hard: 86),
     useRefs: MetricBudget(recommended: 107, hard: 112),
     useStates: MetricBudget(recommended: 46, hard: 49),
@@ -22,7 +23,8 @@ const hotspotBudgets = <HotspotBudget>[
     // 2026-09-26: 予測の図形・航行終了の確認・能力低下バッジを別ファイルへ
     // 切り出し 2266→2203行。停止上限を 2300→2255 へ下げる(余白を使い直して
     // 元へ戻さない)。
-    lines: MetricBudget(recommended: 2175, hard: 2255),
+    // 地図の操作ボタンを MapActionControls へ分離（2159行）。
+    lines: MetricBudget(recommended: 2120, hard: 2200),
     imports: MetricBudget(recommended: 71, hard: 75),
     useRefs: MetricBudget(recommended: 6, hard: 8),
     useStates: MetricBudget(recommended: 19, hard: 21),
