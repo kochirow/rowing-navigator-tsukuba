@@ -19,6 +19,8 @@ void main() {
     expect(RiverLandscape.cached, same(terrain));
     expect(await RiverLandscape.load(), same(terrain));
     expect(terrain.landCount, 330);
+    expect(terrain.wetlandCount, 16);
+    expect(terrain.embankmentCount, 92);
     expect(terrain.bridgeCount, 26);
     expect(terrain.workCount, 68);
     var count = 0;
@@ -67,6 +69,28 @@ void main() {
       image.dispose();
       picture.dispose();
       expect(alpha, land ? 255 : 0, reason: '$p');
+    }
+  });
+
+  test('湿地と未登録の護岸を塗り、登録護岸の位置には地色を残す', () async {
+    for (final (p, color) in const [
+      (LatLng(36.0836452, 140.2322716), Color(0xff93a68a)),
+      (LatLng(36.0795930, 140.2153071), Color(0xff89a0a5)),
+      (LatLng(36.0773754, 140.1930644), Color(0xffbfb396)),
+    ]) {
+      final camera = RiverCamera(
+          origin: p, heading: 0, zoom: 2, size: const Size(400, 400));
+      final recorder = PictureRecorder();
+      terrain.paintLand(Canvas(recorder), camera);
+      final pic = recorder.endRecording();
+      final image = await pic.toImage(400, 400);
+      final bytes = (await image.toByteData(format: ImageByteFormat.rawRgba))!;
+      final at = camera.center;
+      final rgb =
+          bytes.getUint32(4 * (at.dy.round() * 400 + at.dx.round())) >> 8;
+      image.dispose();
+      pic.dispose();
+      expect(rgb, color.toARGB32() & 0xffffff, reason: '$p');
     }
   });
 

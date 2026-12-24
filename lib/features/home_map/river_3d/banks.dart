@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:google_maps_flutter/google_maps_flutter.dart' show LatLng;
 
 import '../../../models/static_obstacle_model.dart';
@@ -9,81 +10,125 @@ import '../../../utils/heading.dart';
 import 'camera.dart';
 
 const bankTopMeters = 2.6;
+typedef _Edge = (LatLng, LatLng);
 
-/// 校正済みの岸線をつないで護岸を描く。高さと法面の幅は表示用の寸法（m）。
-/// 湖のように岸線が途切れる場所は、登録された区間だけを描画する。
+/// 校正済みの岸線から法面の断面を作る。測位で候補が変わるか、端点が動いた時だけ再計算する。
+class _Banks {
+  _Banks(this.edges) {
+    final normals = <LatLng, Offset>{};
+    final sections = <LatLng, List<LatLng>>{};
+    for (final (a, b) in edges) {
+      // 基準線の進行方向に対して右側が陸。共有点では両側の法線を平均する。
+      final bearing = degreesToRadians(getHeading(a, b));
+      final normal = Offset(math.cos(bearing), -math.sin(bearing));
+      normals[a] = (normals[a] ?? Offset.zero) + normal;
+      normals[b] = (normals[b] ?? Offset.zero) + normal;
+    }
+    for (final MapEntry(key: p, value: n) in normals.entries) {
+      final bearing = radiansToDegrees(math.atan2(n.dx, n.dy));
+      sections[p] = [
+        for (final (offset, _, _) in _profile)
+          offset == 0 ? p : computeOffset(p, offset, bearing),
+      ];
+    }
+    for (final (a, b) in edges) {
+      // 経緯度の両方向に赤道での上限を使い、湾曲部の端まで外接円に含める。
+      final dx = b.longitude - a.longitude, dy = b.latitude - a.latitude;
+      segments.add((
+        u: sections[a]!,
+        v: sections[b]!,
+        center: LatLng(
+            (a.latitude + b.latitude) / 2, (a.longitude + b.longitude) / 2),
+        radius: 56000 * math.sqrt(dx * dx + dy * dy),
+      ));
+    }
+  }
+
+  final List<_Edge> edges;
+  final segments =
+      <({List<LatLng> u, List<LatLng> v, LatLng center, double radius})>[];
+  static _Banks _last = _Banks(const []);
+
+  static _Banks forEdges(List<_Edge> edges) {
+    if (!listEquals(edges, _last.edges)) _last = _Banks(edges);
+    return _last;
+  }
+}
+
+/// 高さと法面の幅は表示用の寸法（m）。登録のない場所は地理院の護岸面で補う。
 void drawRiverBanks(
     Canvas canvas, RiverCamera camera, Iterable<StaticObstacle> nearby,
     {Rect? landExtent}) {
-  final edges = <(LatLng, LatLng)>[];
-  final normals = <LatLng, Offset>{};
-  for (final obstacle in nearby) {
-    final edge = obstacle.shoreline;
-    if (edge == null || edge.$1 == edge.$2) continue;
-    if (camera.depth(edge.$1) < -200 && camera.depth(edge.$2) < -200) continue;
-    // 基準線の進行方向に対して右側が陸。共有点では両側の法線を平均する。
-    final bearing = degreesToRadians(getHeading(edge.$1, edge.$2));
-    final normal = Offset(math.cos(bearing), -math.sin(bearing));
-    for (final p in [edge.$1, edge.$2]) {
-      normals[p] = (normals[p] ?? Offset.zero) + normal;
-    }
-    edges.add(edge);
-  }
-  if (edges.isEmpty) return;
+  final banks = _Banks.forEdges([
+    for (final area in nearby)
+      if (area.shoreline case final edge? when edge.$1 != edge.$2) edge,
+  ]);
+  if (banks.edges.isEmpty) return;
 
-  double depth((LatLng, LatLng) e) => camera.depth(e.$1) + camera.depth(e.$2);
-  edges.sort((a, b) => depth(b).compareTo(depth(a)));
-  final crossSections = <LatLng, List<LatLng>>{};
-  for (final MapEntry(key: p, value: n) in normals.entries) {
-    final bearing = radiansToDegrees(math.atan2(n.dx, n.dy));
-    crossSections[p] = [
-      for (final (offset, _, _) in _profile)
-        offset == 0 ? p : computeOffset(p, offset, bearing),
-    ];
+  final strips = List<Path?>.filled(_profile.length - 1, null);
+  // 壁の高さが約1画素になる距離から、斜面と壁面の2面にまとめる。
+  final distant = camera.size.shortestSide * camera.zoom * 1.75;
+  for (final (:u, :v, :center, :radius) in banks.segments) {
+    // 地形の収録範囲外まで伸びる護岸には従来の草地を補う。
+    final field = landExtent == null ||
+        !landExtent.contains(Offset(u.first.longitude, u.first.latitude)) ||
+        !landExtent.contains(Offset(v.first.longitude, v.first.latitude));
+    final span = field ? _profile.first.$1 : _profile[1].$1;
+    if (!camera.inFrustum(camera.relative(center), radius + span)) continue;
+    final nearDepth = camera.depth(center) - radius;
+    final indices = nearDepth > distant ? _far : _near;
+    Offset? lastU, lastV;
+    for (var k = field ? 0 : 1; k < indices.length - 1; k++) {
+      final i = indices[k], j = indices[k + 1];
+      final h = _profile[i].$2, nextHeight = _profile[j].$2;
+      final path = strips[i] ??= Path();
+      if (nearDepth > span + bankTopMeters + 3) {
+        // 全頂点がカメラより奥なら、面ごとのクリッピングを省ける。
+        final p = lastU ?? camera.project(u[i], h);
+        final q = lastV ?? camera.project(v[i], h);
+        final r = lastV = camera.project(v[j], nextHeight);
+        final s = lastU = camera.project(u[j], nextHeight);
+        if (p == null || q == null || r == null || s == null) continue;
+        path
+          ..moveTo(p.dx, p.dy)
+          ..lineTo(q.dx, q.dy)
+          ..lineTo(r.dx, r.dy)
+          ..lineTo(s.dx, s.dy)
+          ..close();
+      } else {
+        final face = _projectFace(camera,
+            [(u[i], h), (v[i], h), (v[j], nextHeight), (u[j], nextHeight)]);
+        if (face.length >= 3) path.addPolygon(face, true);
+      }
+    }
   }
 
   final top = Offset(0, camera.horizonY);
   final bottom = Offset(0, camera.size.height * .60);
-  final bounds = Offset.zero & camera.size;
   canvas.save();
-  canvas.clipRect(bounds);
-  for (var i = 0; i < _profile.length - 1; i++) {
-    final (_, h, color) = _profile[i];
-    final nextHeight = _profile[i + 1].$2;
-    final paint = Paint()
-      ..shader = Gradient.linear(top, bottom, [
-        const Color(0xffdce8e8),
-        Color.lerp(const Color(0xffdce8e8), color, .78)!,
-        color,
-      ], [
-        0,
-        .46,
-        1
-      ]);
-    final strip = Path();
-    for (final (a, b) in edges) {
-      final u = crossSections[a]!, v = crossSections[b]!;
-      // 地形の収録範囲外まで伸びる護岸には従来の草地を補う。
-      if (i == 0 &&
-          landExtent != null &&
-          landExtent.contains(Offset(u.first.longitude, u.first.latitude)) &&
-          landExtent.contains(Offset(v.first.longitude, v.first.latitude))) {
-        continue;
-      }
-      final face = _projectFace(camera, [
-        (u[i], h),
-        (v[i], h),
-        (v[i + 1], nextHeight),
-        (u[i + 1], nextHeight)
-      ]);
-      if (face.length >= 3) strip.addPolygon(face, true);
-    }
-    canvas.drawPath(strip, paint);
+  canvas.clipRect(Offset.zero & camera.size);
+  final paint = Paint();
+  for (var i = 0; i < strips.length; i++) {
+    final path = strips[i];
+    if (path == null) continue;
+    final color = _profile[i].$3;
+    paint.shader = Gradient.linear(top, bottom, [
+      const Color(0xffdce8e8),
+      Color.lerp(const Color(0xffdce8e8), color, .78)!,
+      color,
+    ], const [
+      0,
+      .46,
+      1
+    ]);
+    canvas.drawPath(path, paint);
   }
   canvas.restore();
 }
 
 // 奥の草地から斜面、天端、壁面、水際へ。各色はこの頂点から次までの面に使う。
+const _near = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+const _far = [0, 1, 4, 8];
 const _profile = <(double, double, Color)>[
   (180, bankTopMeters, Color(0xffdcd6bd)),
   (11, bankTopMeters, Color(0xffbfb396)),

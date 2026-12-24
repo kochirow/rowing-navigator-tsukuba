@@ -4,6 +4,23 @@
 
 ## 縦横と表示倍率の再現
 
+[7橋の寸法と資料](BRIDGES.md)をもとにした橋モデル、地理院の湿地・護岸と建物を次の順に再生成できる。アプリは端末内の生成済みデータを読む。Blender 5.3.1で7橋のメッシュを合わせて49,572バイトに変換した。橋脚は現在の登録位置で描画するため、Blender上では参照部材として保存する。
+
+```powershell
+uv run --script tool/river_scene/build_river_landscape.py --cache-dir build/gsi-tiles
+uv run --script tool/river_scene/build_river_footprints.py --cache-dir build/gsi-tiles
+blender --background --factory-startup --python-exit-code 1 --python tool/river_scene/build_bridges.py -- --blend-dir build/bridges
+$env:FLUTTER_ROOT = Split-Path -Parent (Split-Path -Parent (Get-Command flutter).Source)
+flutter test --no-pub --dart-define=RIVER_CAPTURE=build/bridge-shots tool/river_scene/capture_bridges_test.dart
+flutter test --no-pub --reporter expanded tool/river_scene/benchmark_paint_test.dart
+```
+
+水郷橋・匂橋・銭亀橋・土浦橋・学園大橋の5地点は選択した模擬測位を既存の案内処理に渡し、135％の画面を記録する。常磐線鉄橋・桜川橋の近接位置は案内区間外なので、同じ `RiverPainter` で外観だけを表示する。学園大橋下流の登録復路では、地図上の陸地に艇が重なっても「針路良好」となる場面がある。`gakuen.png` がその再現、`gakuen-water.png` が水面上からの外観。案内の有無を決める本体の条件は従来どおり。
+
+計測は銭亀橋付近の往復各7位置、844×390の論理画素、倍率100％。各方向で70回予熱し、350回の描画命令記録から中央値と95パーセンタイルを求める。計測区間は `RiverPainter.paint` から `PictureRecorder.endRecording` まで。
+
+### 表示倍率と針路補正
+
 自艇の付近で上下にスワイプ、またはピンチで75〜350％に調整する。ダブルタップで100％に戻る。次のコマンドで縦横・往復・針路良好／針路注意／進路修正の各場面を75、100、135、200、275、350％の6段階で撮影し、計72枚を書き出す。注意は自艇の対地進路を30度、修正は55度ずらし、本体が判定した状態を検証してから撮影する。`frames.json` に実倍率、矢尻の表示位置、目標の投影位置、矢印を短縮したかどうかを残す。小型画面は `--dart-define=RIVER_SHORT=320 --dart-define=RIVER_LONG=568` を追加する。
 
 ```powershell

@@ -10,6 +10,7 @@ import 'package:google_maps_flutter/google_maps_flutter.dart' show LatLng;
 import 'package:rowing_navigator/config/map_style_config.dart';
 import 'package:rowing_navigator/config/risk_evaluator_config.dart';
 import 'package:rowing_navigator/features/home_map/prediction_shapes.dart';
+import 'package:rowing_navigator/features/home_map/river_3d/bridge_mesh.dart';
 import 'package:rowing_navigator/features/home_map/river_3d/buildings.dart';
 import 'package:rowing_navigator/features/home_map/river_3d/landscape.dart';
 import 'package:rowing_navigator/features/home_map/river_3d/river_painter.dart';
@@ -45,6 +46,7 @@ EdgeInsets _safeArea(Size size) {
 }
 
 Future<void> fonts() async {
+  expect((await BridgeMesh.load()).length, 7);
   expect((await ShellMesh.load()).keys,
       containsAll([BoatType.r_1x, BoatType.r_4p]));
   expect((await RiverBuildings.load()).count, greaterThan(0));

@@ -14,6 +14,7 @@ import '../../../services/static_obstacle_index.dart';
 import '../../../theme/river_hud.dart';
 import '../../../utils/geo_math.dart' show distanceMeters;
 import '../widgets/first_person_overlay.dart';
+import 'bridge_mesh.dart';
 import 'buildings.dart';
 import 'camera.dart';
 import 'landscape.dart';
@@ -74,6 +75,8 @@ class RiverView extends HookWidget {
         RiverLandscape.cached;
     final models =
         useFuture(active ? ShellMesh.load() : null).data ?? ShellMesh.cached;
+    final bridges =
+        useFuture(active ? BridgeMesh.load() : null).data ?? BridgeMesh.cached;
     final index = useMemoized(
         () => active
             ? StaticObstacleIndex(
@@ -168,6 +171,7 @@ class RiverView extends HookWidget {
                   buildings: town,
                   landscape: terrain,
                   meshes: models,
+                  bridges: bridges,
                   structures: structures,
                   predictions: predictions,
                   domains: domains,

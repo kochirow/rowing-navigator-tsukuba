@@ -22,7 +22,7 @@ from urllib.request import urlopen
 import mapbox_vector_tile
 from shapely import Polygon, box, line_merge, make_valid, set_precision, union_all
 from shapely.affinity import affine_transform
-from shapely.geometry import shape
+from shapely.geometry import LineString, shape
 
 ASSETS = Path(__file__).resolve().parents[2] / "assets/data"
 SOURCE = "国土地理院ベクトルタイル提供実験（https://maps.gsi.go.jp/development/vt.html）を加工して作成"
@@ -44,6 +44,9 @@ ROADS = (2703, 2713, 2723, 2733)
 RAILS = (2803, 2813, 2843)
 LAYERS = {
     "waterarea": (5000,),
+    "river": (5203,),
+    "lake": (5233,),
+    "landforma": (7401,),  # 湿地
     "road": ROADS,
     "railway": RAILS,
     "wstructurea": (5411,),  # 桟橋
@@ -71,6 +74,13 @@ class Area:
                 Polygon([self.xy(p["lng"], p["lat"]) for p in area["points"]])
                 for area in profile["dangerZoneBaselines"]
                 if area["kind"] == "bridge"
+            ]
+        )
+        self.banks = union_all(
+            [
+                LineString([self.xy(p["lng"], p["lat"]) for p in bank["points"]])
+                for bank in profile["dangerZoneBaselines"]
+                if bank["kind"] == "shore"
             ]
         )
 
@@ -130,7 +140,7 @@ def fetch(key, cache):
             time.sleep(2**i)
 
 
-def collect(area, cache):
+def collect(area, cache, layers=LAYERS):
     features = defaultdict(list)
     keys = area.tiles()
     if cache:
@@ -150,14 +160,14 @@ def collect(area, cache):
             )
             if not tile:
                 raise ValueError(f"no layers in tile {tx}/{ty}")
-            for layer, codes in LAYERS.items():
+            for layer, codes in layers.items():
                 if layer not in tile:
                     continue
                 if tile[layer]["extent"] != EXTENT:
                     raise ValueError(f"unexpected extent in {layer} {tx}/{ty}")
                 for obj in tile[layer]["features"]:
                     prop = obj["properties"]
-                    if prop["ftCode"] in codes:
+                    if codes is None or prop["ftCode"] in codes:
                         geom = shape(obj["geometry"])
                         if geom.intersects(area.region):
                             features[prop["ftCode"]].append((make_valid(geom), prop))
@@ -165,12 +175,32 @@ def collect(area, cache):
     return features
 
 
-def land_cells(area, water):
-    land = area.region.difference(water)
+def cells(area, surface):
     for x in range(0, math.ceil(area.width), GRID_M):
         for y in range(0, math.ceil(area.height), GRID_M):
             cell = box(x, y, x + GRID_M, y + GRID_M)
-            yield from area.polygons(land.intersection(cell))
+            yield from area.polygons(surface.intersection(cell))
+
+
+def bank_surfaces(area, features, land):
+    # 護岸の幅は表示用の1.5m。登録護岸はbanks.dartの法面（11m）を優先する。
+    lines = [g for code in (5203, 5233) for g, _ in features[code]]
+    shore = line_merge(union_all(lines, grid_size=0.01)).intersection(area.region)
+    wetland = union_all([g for g, _ in features[7401]], grid_size=0.01)
+    if shore.is_empty or wetland.is_empty:
+        raise ValueError("river/lake or wetland missing")
+    # 緯度経度の丸め（各点最大8mm）を見込み、描画面は陸側へ2cm控える。
+    inland = land.buffer(-0.02, join_style="bevel")
+    known = area.banks.buffer(11.05)
+    edges = shore.difference(known)
+    ribbon = edges.simplify(0.25).buffer(1.5, cap_style="flat", join_style="bevel")
+    ribbon = ribbon.simplify(0.18).intersection(inland).difference(known)
+    marsh = wetland.intersection(land)
+    print(f"shore {shore.length:.1f} m, added {edges.length:.1f} m, wetland {marsh.area:.1f} m2")
+    return {
+        "wetlands": list(cells(area, marsh.intersection(inland))),
+        "embankments": list(cells(area, ribbon)),
+    }
 
 
 def decks(features, water, known):
@@ -219,11 +249,13 @@ def main():
     water = water.intersection(area.region).simplify(0.3)
     if water.is_empty:
         raise ValueError("waterarea missing")
+    land = area.region.difference(water)
     doc = {
         "version": 1,
         "bounds": area.bounds,
         "source": SOURCE,
-        "land": list(land_cells(area, water)),
+        "land": list(cells(area, land)),
+        **bank_surfaces(area, features, land),
         "bridges": outlines(area, decks(features, water, area.decks)),
         "works": outlines(area, works(features)),
     }
@@ -236,7 +268,7 @@ def main():
     )
     print(
         area.bounds,
-        {k: len(doc[k]) for k in ("land", "bridges", "works")},
+        {k: len(doc[k]) for k in ("land", "wetlands", "embankments", "bridges", "works")},
         out.stat().st_size,
     )
 

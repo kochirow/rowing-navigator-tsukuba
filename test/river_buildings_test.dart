@@ -1,9 +1,12 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart' show LatLng;
+import 'package:rowing_navigator/features/home_map/river_3d/banks.dart'
+    show bankTopMeters;
 import 'package:rowing_navigator/features/home_map/river_3d/buildings.dart';
 import 'package:rowing_navigator/features/home_map/river_3d/camera.dart';
 import 'package:rowing_navigator/features/home_map/river_3d/townscape.dart';
@@ -24,6 +27,40 @@ ByteData buildings(List<(int, int, int)> rows) {
       ..setUint16(i + 4, length * 10, Endian.little)
       ..setUint16(i + 6, 80, Endian.little);
     i += 12;
+  }
+  return data;
+}
+
+// 自艇の南100mを区画中心にしたRFT2。北東が欠けたL字、内庭を1か所持つ。
+ByteData footprint() {
+  const rings = [
+    [(-24, -18), (-24, 18), (-8, 18), (-8, -4), (24, -4), (24, -18)],
+    [(-22, 6), (-12, 6), (-12, 14), (-22, 14)],
+  ];
+  const le = Endian.little;
+  const north = 111319.49079327358;
+  final east = north * math.cos(36.08 * math.pi / 180);
+  final data = ByteData(55 + 4 + 10 * 4)
+    ..setUint32(0, 0x52465432)
+    ..setUint32(4, 1, le)
+    ..setFloat64(8, 140.2 - 64 / east, le)
+    ..setFloat64(16, 36.08 - 164 / north, le)
+    ..setFloat64(24, east, le)
+    ..setFloat64(32, north, le)
+    ..setUint16(40, 128, le)
+    ..setUint16(42, 1, le)
+    ..setUint16(46, 1, le)
+    ..setUint8(54, rings.length);
+  var cursor = 55;
+  for (final ring in rings) {
+    data.setUint16(cursor, ring.length, le);
+    cursor += 2;
+    for (final (x, y) in ring) {
+      data
+        ..setInt16(cursor, x * 100, le)
+        ..setInt16(cursor + 2, y * 100, le);
+      cursor += 4;
+    }
   }
   return data;
 }
@@ -76,6 +113,79 @@ void main() {
         [9, 10, 12, 20, 25]);
   });
 
+  test('135%の拡大で中景の棟を増やし、詳細輪郭は標準倍率でも残す', () {
+    final boxes = buildings([(132, -220, 9), (142, -220, 10)]);
+    final town = RiverBuildings.decodeLayers((boxes, footprint()));
+    final usual = town.visible(camera(0));
+    final enlarged = town.visible(RiverCamera(
+        origin: _origin, heading: 0, size: const Size(844, 390), zoom: 1.35));
+    expect(usual, hasLength(2));
+    expect(enlarged, hasLength(3));
+    for (final view in [usual, enlarged]) {
+      expect(view.singleWhere((b) => b.rings != null).distance,
+          closeTo(100, .001));
+    }
+  });
+
+  test('120m以内で詳細輪郭を優先し、隣棟と範囲外の矩形を保つ', () {
+    final boxes = buildings([(0, -100, 10), (40, -100, 8), (0, -121, 16)]);
+    final town = RiverBuildings.decodeLayers((boxes, footprint()));
+    expect(town.footprintCount, 1);
+    final view = town.visible(camera(0));
+    // 121mの棟は北端が詳細輪郭に重なる。
+    expect(view, hasLength(2));
+    final near = view.singleWhere((b) => b.rings != null);
+    expect(near.rings!.map((s) => s.length), [6, 4]);
+    expect(near.center.dx, closeTo(0, .001));
+    expect(near.center.dy, closeTo(-100, .001));
+    expect(near.height, 12);
+    expect(
+        near.rings!.first
+            .any((p) => (p - const Offset(8, -104)).distance < .001),
+        isTrue);
+    expect(
+        view.singleWhere((b) => b.rings == null).center.dx, closeTo(-40, .001));
+    expect(town.visible(camera(180)), isEmpty);
+    final far = town.visible(camera(0, const LatLng(36.0802, 140.2)));
+    expect(far, hasLength(3));
+    expect(far.every((b) => b.rings == null), isTrue);
+  });
+
+  test('輪郭ファイルの欠落や破損時は矩形を利用する', () {
+    final boxes = buildings([(0, -100, 10)]);
+    for (final data in [
+      null,
+      ByteData(43),
+      footprint()..setUint16(42, 512, Endian.little),
+      footprint()..setUint32(48, 77, Endian.little),
+      footprint()..setUint16(55, 4000, Endian.little),
+      ByteData.sublistView(footprint(), 0, 98),
+    ]) {
+      final town = RiverBuildings.decodeLayers((boxes, data));
+      expect(town.footprintCount, 0);
+      expect(town.visible(camera(0)).single.distance, closeTo(100, .001));
+    }
+  });
+
+  test('L字形の壁と屋根を描き、張り出しの内側を空ける', () async {
+    final recorder = PictureRecorder();
+    final cam = camera(0);
+    final town = RiverBuildings.decodeLayers((null, footprint()));
+    drawTownscape(Canvas(recorder), cam, town);
+    final picture = recorder.endRecording();
+    final image = await picture.toImage(844, 390);
+    final pixels = (await image.toByteData())!;
+    int alpha(double x) {
+      final p = cam.local(x, -88, bankTopMeters + 1);
+      return pixels.getUint8((844 * p.dy.round() + p.dx.round()) * 4 + 3);
+    }
+
+    expect(alpha(16), 255);
+    expect(alpha(-16), 0);
+    image.dispose();
+    picture.dispose();
+  });
+
   test('近景の切妻屋根と大型建物の壁を描き、手前の水面は透過する', () async {
     final recorder = PictureRecorder();
     final cam = camera(0);
@@ -98,6 +208,15 @@ void main() {
   test('同梱データを共有し、桜川上流・河口・霞ヶ浦の往復で視野を絞る', () async {
     final town = await RiverBuildings.load();
     expect(town.count, 35962);
+    expect(town.footprintCount, 1510);
+    const origin = LatLng(36.0772456, 140.1921589);
+    final details = [
+      for (final heading in [0.0, 180.0])
+        ...town.visible(camera(heading, origin)).where((b) => b.rings != null)
+    ];
+    expect(details, isNotEmpty);
+    expect(details.every((b) => b.distance <= 120), isTrue);
+    expect(details.any((b) => b.rings!.first.length > 4), isTrue);
     expect(RiverBuildings.cached, same(town));
     expect(await RiverBuildings.load(), same(town));
     for (final (lat, lng, heading) in const [

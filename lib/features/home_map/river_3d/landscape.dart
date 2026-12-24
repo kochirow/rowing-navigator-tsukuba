@@ -12,11 +12,14 @@ import 'structures.dart' show structureRadiusKm;
 /// 国土地理院の水域外周から生成した陸面と、水際の工作物・橋面。
 /// 登録済みの警告図形とは別の景観データとして端末内で読み込む。
 class RiverLandscape {
-  RiverLandscape._(this.extent, this._land, this._bridges, this._works);
+  RiverLandscape._(this.extent, this._land, this._wetlands, this._embankments,
+      this._bridges, this._works);
 
   final Rect extent;
-  final List<_Patch> _land, _bridges, _works;
+  final List<_Patch> _land, _wetlands, _embankments, _bridges, _works;
   int get landCount => _land.length;
+  int get wetlandCount => _wetlands.length;
+  int get embankmentCount => _embankments.length;
   int get bridgeCount => _bridges.length;
   int get workCount => _works.length;
 
@@ -59,31 +62,39 @@ class RiverLandscape {
       }).toList(growable: false);
     }
 
-    final land = <_Patch>[
-      for (final polygon in data['land'] as List)
-        _Patch([for (final r in polygon as List) ring(r)]),
-    ];
+    List<_Patch> surfaces(String key) => [
+          for (final polygon in data[key] as List? ?? const [])
+            _Patch([for (final r in polygon as List) ring(r)]),
+        ];
+    final land = surfaces('land');
     if (land.isEmpty) throw const FormatException('陸域データが空です');
     List<_Patch> structures(String key) => [
           for (final polygon in data[key] as List) _Patch([ring(polygon)])
         ];
-    return RiverLandscape._(
-        extent, land, structures('bridges'), structures('works'));
+    return RiverLandscape._(extent, land, surfaces('wetlands'),
+        surfaces('embankments'), structures('bridges'), structures('works'));
   }
 
-  /// 地面を一つのパスで塗り、250m区画の継ぎ目と内側の水面を保つ。
+  /// 地表の種類ごとに一括で塗り、250m区画の継ぎ目と内側の水面を保つ。
   void paintLand(Canvas canvas, RiverCamera camera) {
-    final ground = Path()..fillType = PathFillType.evenOdd;
-    for (final patch in _land) {
-      if (patch.visible(camera)) patch.append(ground, camera, 0);
+    final horizon = Offset(camera.center.dx, camera.horizonY);
+    final paint = Paint();
+    void draw(List<_Patch> surface, Color middle, Color near) {
+      Path? ground;
+      for (final patch in surface) {
+        if (!patch.visible(camera)) continue;
+        ground ??= Path()..fillType = PathFillType.evenOdd;
+        patch.append(ground, camera, 0);
+      }
+      if (ground == null) return;
+      paint.shader = Gradient.linear(horizon, camera.center,
+          [const Color(0xffdce8e8), middle, near], const [0, .46, 1]);
+      canvas.drawPath(ground, paint);
     }
-    final paint = Paint()
-      ..shader = Gradient.linear(
-          Offset(camera.center.dx, camera.horizonY),
-          camera.center,
-          const [Color(0xffdce8e8), Color(0xffdcd6bd), Color(0xffbfb396)],
-          const [0, .46, 1]);
-    canvas.drawPath(ground, paint);
+
+    draw(_land, const Color(0xffdcd6bd), const Color(0xffbfb396));
+    draw(_wetlands, const Color(0xffc1cbb4), const Color(0xff93a68a));
+    draw(_embankments, const Color(0xffbcc9c9), const Color(0xff89a0a5));
   }
 
   /// 水面からの高さは景観用の仮定値。橋面と低い工作物を異なる明度で描く。

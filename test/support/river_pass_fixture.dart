@@ -33,6 +33,7 @@ class RiverPassFixture {
   static const _first = -8, _last = 18;
   final ChannelLaneResolver _resolver;
   final List<StaticObstacle> _obstacles;
+  List<StaticObstacle> get obstacles => _obstacles;
   final List<List<LatLng>> _excluded;
   final _received = <int, List<Boat>>{};
 
@@ -131,7 +132,6 @@ class RiverPassFixture {
     final id = returning ? 'club-four' : 'self';
     final own = boats.singleWhere((b) => b.boatId == id);
     final others = boats.where((b) => b.boatId != id).toList(growable: false);
-    final now = own.timestamp.toUtc();
     final boat = headingOffset == 0
         ? own
         : Boat(
@@ -146,15 +146,23 @@ class RiverPassFixture {
             accuracy: own.accuracy,
             sessionId: own.sessionId,
             serverUpdatedAt: own.serverUpdatedAt);
+    final frame = atFix(boat, others: others);
+    if (frame == null) {
+      throw StateError('案内範囲外 $id aft=$aft headingOffset=$headingOffset');
+    }
+    return frame;
+  }
+
+  /// 模擬測位で本体の案内判定を通す。対象区間外は画面を作らずに返す。
+  RiverPassFrame? atFix(Boat boat, {List<Boat> others = const []}) {
+    final now = boat.timestamp.toUtc();
     final guidance = RowingCourseGuidance.resolve(
         boat: boat,
         laneResolver: _resolver,
         now: now,
         available: true,
         excludedAreas: _excluded);
-    if (guidance == null) {
-      throw StateError('案内範囲外 $id aft=$aft headingOffset=$headingOffset');
-    }
+    if (guidance == null) return null;
     return RiverPassFrame._(now, boat, others, _obstacles, guidance);
   }
 }

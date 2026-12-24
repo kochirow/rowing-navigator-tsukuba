@@ -113,8 +113,8 @@ void main() {
     void expectSameNavigation(RiverPainter view) {
       expect(view.camera.origin, fix);
       expect(view.boat.heading, boat.heading);
-      expect(view.guidance.target, guidance.target);
-      expect(view.guidance.correctionDegrees, guidance.correctionDegrees);
+      expect(view.guidance?.target, guidance.target);
+      expect(view.guidance?.correctionDegrees, guidance.correctionDegrees);
       expect(view.camera.relative(guidance.target),
           before.camera.relative(guidance.target));
       expect(view.divider, axis.vertices);
@@ -138,7 +138,7 @@ void main() {
     final closeup = current().camera.arrow(guidance.target)!;
     expect(closeup.clipped, isTrue);
     expect(closeup.tip.dy, closeTo(844 - 84, .001));
-    expect(current().guidance.target, guidance.target);
+    expect(current().guidance?.target, guidance.target);
     expect(current().camera.project(guidance.target)!.dy, greaterThan(844));
     tester.view.physicalSize = const Size(844, 390);
     await tester.pump();
