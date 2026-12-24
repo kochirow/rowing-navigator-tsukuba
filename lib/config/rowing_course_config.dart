@@ -15,11 +15,10 @@ const courseMinimumSamples = 2;
 /// 測位誤差が大きいときは、その範囲内のずれを許す。
 const courseHalfBandFraction = 0.25;
 
-/// 現在の対地進路から目標点への補正角の絶対値がこの値以上なら、案内矢印を赤にする。
-const courseSevereHeadingDegrees = 45.0;
+/// 青い点線（対地進路）と目標方位の実角。画面の遠近や倍率にかかわらず同じ値を使う。
+/// 銭亀橋下流の1×の再生で、横距離約13m、補正角17.5度の時点から赤を出す。
+const courseCautionHeadingDegrees = 10.0;
+const courseSevereHeadingDegrees = 17.5;
 
-/// 桜川の模擬逸脱2,138件で、境界の3秒以上前に赤を出した割合は52%から80%に上昇。
-/// 大きな補正が必要なときは10秒先、角度が小さくても4秒先までの境界到達を拾う。
-const courseEarlyCorrectionDegrees = 20.0;
-const courseEarlyBoundarySeconds = 10.0;
+/// 小さな補正角でも、直進したとき4秒以内に自レーンの境界へ届けば赤を出す。
 const courseImmediateBoundarySeconds = 4.0;

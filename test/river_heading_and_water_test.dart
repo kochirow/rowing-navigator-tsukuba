@@ -64,7 +64,8 @@ void main() {
     for (final returning in [false, true]) {
       for (final (degrees, status) in [
         (0.0, CourseStatus.onCourse),
-        (returning ? 10.0 : 27.0, CourseStatus.caution),
+        (returning ? 5.0 : 19.0, CourseStatus.caution),
+        (returning ? 12.0 : 27.0, CourseStatus.correct),
         (30.0, CourseStatus.correct),
         (55.0, CourseStatus.correct),
       ]) {

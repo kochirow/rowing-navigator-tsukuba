@@ -325,9 +325,7 @@ void main() {
             aft: 8, returning: returning, headingOffset: returning ? -55 : 55);
         if (zoomSeries) {
           final caution = fixture.frame(
-              aft: 0,
-              returning: returning,
-              headingOffset: returning ? -10 : 27);
+              aft: 0, returning: returning, headingOffset: returning ? -5 : 19);
           expect(passing.guidance.status, CourseStatus.onCourse);
           expect(caution.guidance.status, CourseStatus.caution);
           expect(alert.guidance.status, CourseStatus.correct);

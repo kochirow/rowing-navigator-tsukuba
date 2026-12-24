@@ -225,31 +225,22 @@ void main() {
     expect(_resolve(_boat(_at(120, 10), heading: 359))!.correctionDegrees,
         closeTo(1, 0.01));
     final drifting = _resolve(_boat(_at(120, 10), heading: 19))!;
-    expect(drifting.status, CourseStatus.caution);
+    expect(drifting.status, CourseStatus.correct);
     expect(drifting.correctionDegrees, closeTo(-19, 0.01));
   });
 
-  test('境界まで約7秒なら左右とも補正角20度から赤に変わる', () {
-    final center = _at(120, 10);
-    final bearing = getHeading(center, _resolve(_boat(center))!.target);
-    for (final side in [-1.0, 1.0]) {
-      for (final angle in [19.9, 20.0, 20.1]) {
-        final heading = (bearing - side * angle) % 360;
-        final result = _resolve(_boat(center, heading: heading))!;
-        expect(result.status,
-            angle < 20 ? CourseStatus.caution : CourseStatus.correct,
-            reason: '補正角 ${result.correctionDegrees}°');
-      }
-    }
+  test('補正角10度未満でも6秒後に中央帯を出るなら注意', () {
+    final result = _resolve(_boat(_at(120, 14), heading: 2, speed: 5))!;
+    expect(result.correctionDegrees.abs(), lessThan(10));
+    expect(result.status, CourseStatus.caution);
   });
 
-  test('補正角30度では10秒先のレーン境界を越える速度から赤にする', () {
+  test('自レーンの境界まで10秒以上あっても補正角が17.5度以上なら赤', () {
     final center = _at(120, 10);
-    // 横距離10m、横速度は艇速の半分。境界は最後の頂点と最初の頂点を結ぶ辺。
+    // 横速度1 m/sなら境界は10秒先。さらに遅い場合も角度で赤を出す。
     for (final speed in [1.99, 2.01]) {
       final result = _resolve(_boat(center, heading: 330, speed: speed))!;
-      expect(result.status,
-          speed < 2 ? CourseStatus.caution : CourseStatus.correct);
+      expect(result.status, CourseStatus.correct);
     }
   });
 
@@ -260,18 +251,18 @@ void main() {
     expect(_resolve(_boat(point, speed: 3.8))!.status, CourseStatus.correct);
   });
 
-  test('10秒後に自レーン内へ戻っていても途中で通る凹部を拾う', () {
+  test('4秒後に自レーン内へ戻っていても途中で通る凹部を拾う', () {
     final lane = _lane([
       _at(0, 0),
       _at(0, 50),
       _at(129, 50),
-      _at(129, 29),
-      _at(130, 29),
+      _at(129, 25.7),
+      _at(130, 25.7),
       _at(130, 50),
       _at(300, 50),
       _at(300, 0),
     ]);
-    final boat = _boat(_at(120, 25), heading: 30);
+    final boat = _boat(_at(120, 25), heading: 6);
     final straight = _resolver([_lane(_box(0, 300, 0, 50))]);
     expect(_resolve(boat, lanes: straight)!.status, CourseStatus.onCourse);
     expect(
@@ -335,22 +326,26 @@ void main() {
     expect(_resolve(boat, lanes: beyond), isNull);
   });
 
-  test('中央帯内でも左右とも目標への補正角が45度に達した時点で赤にする', () {
+  test('広いレーンでも左右とも補正角10度から黄、17.5度から赤にする', () {
     final lanes = _resolver([_lane(_box(0, 300, 0, 140))]);
     final center = _at(120, 70);
     final target = _resolve(_boat(center), lanes: lanes)!.target;
     final bearing = getHeading(center, target);
     for (final side in [-1.0, 1.0]) {
-      for (final degrees in [44.9, 45.0, 45.1]) {
+      for (final (degrees, expected) in const [
+        (9.99, CourseStatus.onCourse),
+        (10.0, CourseStatus.caution),
+        (17.49, CourseStatus.caution),
+        (17.5, CourseStatus.correct),
+        (17.51, CourseStatus.correct),
+        (45.0, CourseStatus.correct),
+      ]) {
         final correction = side * degrees;
         final result = _resolve(
             _boat(center, heading: (bearing - correction) % 360),
             lanes: lanes)!;
         expect(result.correctionDegrees, closeTo(correction, 1e-10));
-        if (degrees == 45) expect(result.correctionDegrees, correction);
-        expect(result.status,
-            degrees < 45 ? CourseStatus.onCourse : CourseStatus.correct,
-            reason: '補正角 $correction°');
+        expect(result.status, expected, reason: '補正角 $correction°');
       }
     }
   });
@@ -368,7 +363,7 @@ void main() {
       final toward =
           _resolve(_boat(position, heading: (-side * 55) % 360), lanes: lanes)!;
       expect(toward.correctionDegrees, closeTo(side * 15.2, .1));
-      expect(toward.status, CourseStatus.onCourse);
+      expect(toward.status, CourseStatus.caution);
     }
   });
 

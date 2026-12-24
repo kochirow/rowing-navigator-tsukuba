@@ -26,6 +26,39 @@ void main() {
   late RiverPassFixture pass;
   setUpAll(() async => pass = await RiverPassFixture.load());
 
+  test('銭亀橋下流の1×は8.33秒で注意、8.37秒で進路修正に変わる', () {
+    // capture_bow_drift_test の30 fps映像。青い点線と矢印の実角が17.5度をまたぐ2点。
+    for (final (lat, lng, heading, angle, status) in const [
+      (
+        36.076717299282045,
+        140.19507782706268,
+        269.923806,
+        17.381,
+        CourseStatus.caution
+      ),
+      (
+        36.07671729706208,
+        140.19507634511723,
+        269.863806,
+        17.503,
+        CourseStatus.correct
+      ),
+    ]) {
+      final boat = Boat(
+          boatId: 'self',
+          boatType: BoatType.r_1x,
+          lat: lat,
+          lng: lng,
+          heading: heading,
+          speed: 4,
+          accuracy: 2,
+          timestamp: DateTime.utc(2026, 12, 23));
+      final guidance = pass.atFix(boat)!.guidance;
+      expect(guidance.correctionDegrees, closeTo(angle, .001));
+      expect(guidance.status, status);
+    }
+  });
+
   test('桜川の岸間59.2m・艇間21mと両艇の横方向1mが全倍率で同じ縮尺になる', () {
     final frame = pass.frame(aft: 0);
     for (final size in const [Size(844, 390), Size(390, 844), Size(320, 568)]) {

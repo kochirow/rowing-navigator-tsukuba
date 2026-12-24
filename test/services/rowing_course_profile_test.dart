@@ -72,8 +72,13 @@ void main() {
       boats.add(boat);
       final result = resolve(boat);
       expect(result, isNotNull, reason: lane.id);
-      expect(result!.status, CourseStatus.onCourse, reason: lane.id);
-      expect(result.correctionDegrees.abs(), lessThan(20), reason: lane.id);
+      if (lane.id == 'lane_kasumikagaura_outbound') {
+        expect(result!.correctionDegrees, closeTo(-10.8, .1));
+        expect(result.status, CourseStatus.caution);
+      } else {
+        expect(result!.correctionDegrees.abs(), lessThan(10), reason: lane.id);
+        expect(result.status, CourseStatus.onCourse, reason: lane.id);
+      }
       final forward = line.project(result.target).alongMeters -
           line.project(LatLng(lat, lng)).alongMeters;
       expect(forward * sign, isPositive, reason: lane.id);
