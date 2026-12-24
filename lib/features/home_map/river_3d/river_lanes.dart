@@ -10,10 +10,11 @@ import 'river_palette.dart';
 
 /// レーンの水面をカメラ手前で切り、同じ多角形の内側に進行方向を添える。
 class RiverLane {
-  RiverLane._(this.title, this.direction, this.color, this.points);
-  final String title;
+  RiverLane._(this.title, this.direction, this.color, this.points, this._water);
+  final String? title;
   final Offset direction;
   final Color color;
+  final Color? _water;
   final List<Offset> points;
 
   static List<RiverLane> visible(
@@ -26,8 +27,9 @@ class RiverLane {
     final axis = camera.orient(math.sin(heading), math.cos(heading));
     final along = Offset(axis.dx, axis.dy * .58);
     final marks = <RiverLane>[];
-    void add(ChannelLane? lane, String? title, Color color) {
-      if (lane == null || title == null || lane.points.length < 3) return;
+    void add(ChannelLane? lane, String? title, Color color,
+        {Color? waterTint}) {
+      if (lane == null || lane.points.length < 3) return;
       final water = <Offset>[];
       void append(LatLng p) {
         final q = camera.project(p);
@@ -50,17 +52,21 @@ class RiverLane {
       }
       if (water.length < 3) return;
       final u = lane.direction == LaneDirection.along ? along : -along;
-      marks.add(RiverLane._(title, u / u.distance, color, water));
+      marks.add(RiverLane._(title, u / u.distance, color, water, waterTint));
     }
 
-    add(course.lane, course.laneLabel, RiverPalette(course.status).lane);
-    add(course.oppositeLane, course.oppositeLaneLabel, RiverPalette.otherLight);
+    final palette = RiverPalette(course.status);
+    add(course.lane, course.laneLabel, palette.lane, waterTint: palette.water);
+    add(course.oppositeLane, course.oppositeLaneLabel,
+        RiverPalette.oppositeLabel);
     return marks;
   }
 
   void paintWater(Canvas canvas) {
+    final tint = _water;
+    if (tint == null) return;
     final shape = Path()..addPolygon(points, true);
-    canvas.drawPath(shape, Paint()..color = color.withValues(alpha: .12));
+    canvas.drawPath(shape, Paint()..color = tint);
     canvas.drawPath(
         shape,
         Paint()
@@ -71,6 +77,7 @@ class RiverLane {
 
   // 画面上の水平線とレーンの交点を対にし、艇名と矢印を避けて標識を置く。
   Rect? labelBox(Rect free, List<Rect> occupied) {
+    if (title == null) return null;
     const w = 60.0, h = 26.0;
     for (final y in [free.center.dy, free.bottom - h / 2, free.top + h / 2]) {
       final xs = <double>[];

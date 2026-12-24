@@ -8,18 +8,26 @@ class RiverPalette {
 
   final CourseStatus status;
   static const otherLight = Color(0xff8bffbc);
+  static const oppositeLabel = Color(0xffd3e1ea);
+  static const heading = Color(0xff88efff);
+  static const ownLane = Color(0xff32e38b);
+  static const activeCourse = Color(0xffe346dc);
+  static const courseRim = Color(0xff12263d);
   static const warning = Color(0xfff02638);
 
   Color get arrow => switch (status) {
-        CourseStatus.onCourse => const Color(0xff1676ff),
+        CourseStatus.onCourse => activeCourse,
         CourseStatus.caution => const Color(0xffffb822),
         CourseStatus.correct => warning,
       };
 
+  // 逸脱の予告は矢印と上部の表示で伝え、水面は進路修正時だけ赤に切り替える。
   Color get route =>
-      status == CourseStatus.onCourse ? const Color(0xff45efff) : arrow;
-  Color get lane =>
-      status == CourseStatus.onCourse ? const Color(0xff75e4ff) : arrow;
+      status == CourseStatus.correct ? warning : const Color(0xfffa80ee);
+  Color get lane => status == CourseStatus.correct ? warning : ownLane;
+  Color get water => status == CourseStatus.correct
+      ? const Color(0x80d63b39)
+      : const Color(0x76299754);
 
   // 他艇の船体領域は描画中の受信座標から直接投影する。
   Color? selfPrediction(String id, String selfId, Color original) {

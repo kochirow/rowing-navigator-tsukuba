@@ -11,6 +11,7 @@ import 'banks.dart';
 import 'buildings.dart';
 import 'camera.dart';
 import 'course_arrow.dart';
+import 'heading_dots.dart';
 import 'landscape.dart';
 import 'river_palette.dart';
 import 'river_path.dart';
@@ -60,7 +61,6 @@ class RiverPainter extends CustomPainter {
     canvas.save();
     canvas.clipRect(Offset.zero & size);
     _surface(canvas, camera);
-    landscape?.paintLand(canvas, camera);
     final palette = RiverPalette(guidance.status);
     final lanes = divider.isEmpty
         ? const <RiverLane>[]
@@ -71,12 +71,17 @@ class RiverPainter extends CustomPainter {
       lane.paintWater(canvas);
     }
     canvas.restore();
+    // 先に水面を描き、進路が岸に向いたときも陸地や橋の上に点線を重ねない。
+    final shell = RiverShellProjection(boat.boatType, camera);
+    final heading = drawHeadingDots(canvas, shell);
+    landscape?.paintLand(canvas, camera);
     drawRiverBanks(canvas, camera, shores, landExtent: landscape?.extent);
     if (buildings case final town?) drawTownscape(canvas, camera, town);
     landscape?.paintStructures(canvas, camera);
     final path = riverPath(camera, guidance.route);
-    _stroke(canvas, path, palette.route.withValues(alpha: .28), 14);
-    _stroke(canvas, path, palette.route.withValues(alpha: .9), 3.0);
+    // 濃紺の縁でマゼンタの航路線と緑の水面を分ける。
+    _stroke(canvas, path, RiverPalette.courseRim.withValues(alpha: .84), 5.5);
+    _stroke(canvas, path, palette.route, 2.8);
     canvas.save();
     canvas.clipRect(
         Rect.fromLTRB(0, camera.local(0, -210, 0).dy, size.width, size.height));
@@ -119,7 +124,7 @@ class RiverPainter extends CustomPainter {
     final arrow = camera.arrow(guidance.target);
     final occupied =
         drawRiverTraffic(canvas, camera, contacts, arrow?.tip, meshes);
-    final shell = RiverShellProjection(boat.boatType, camera);
+    occupied.add(heading);
     occupied.add(shell.bounds.inflate(6));
     drawShellWake(canvas, shell, boat.speed);
     // 測位点と目標点を結ぶ線のうち艇首までの区間を空け、艇体を見せる。
@@ -196,9 +201,9 @@ void _surface(Canvas canvas, RiverCamera camera) {
       Rect.fromLTRB(0, horizon, size.width, size.height),
       Paint()
         ..shader = ui.Gradient.linear(top, bottom, const [
-          Color(0xffb6d5de),
-          Color(0xff316c86),
-          Color(0xff1f516e),
+          Color(0xffb6d5e1),
+          Color(0xff285c78),
+          Color(0xff193d5a),
         ], const [
           0,
           .40,

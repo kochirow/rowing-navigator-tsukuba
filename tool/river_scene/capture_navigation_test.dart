@@ -17,6 +17,7 @@ import 'package:rowing_navigator/features/home_map/river_3d/shell_mesh.dart';
 import 'package:rowing_navigator/features/home_map/widgets/nav_widgets.dart';
 import 'package:rowing_navigator/features/home_map/widgets/navigation_status_panel.dart';
 import 'package:rowing_navigator/services/collision_risk_evaluator_service.dart';
+import 'package:rowing_navigator/services/rowing_course_guidance.dart';
 import 'package:rowing_navigator/services/warning_audio_volume_settings_service.dart';
 import 'package:rowing_navigator/theme/app_theme.dart';
 import 'package:rowing_navigator/types/boat_type.dart';
@@ -318,6 +319,13 @@ void main() {
         final alert = fixture.frame(
             aft: 8, returning: returning, headingOffset: returning ? -55 : 55);
         if (zoomSeries) {
+          final caution = fixture.frame(
+              aft: 0,
+              returning: returning,
+              headingOffset: returning ? -30 : 30);
+          expect(passing.guidance.status, CourseStatus.onCourse);
+          expect(caution.guidance.status, CourseStatus.caution);
+          expect(alert.guidance.status, CourseStatus.correct);
           final wide = Size(longSide.toDouble(), shortSide.toDouble());
           for (final size in [wide, wide.flipped]) {
             final view = size == wide ? 'landscape' : 'portrait';
@@ -330,6 +338,8 @@ void main() {
               ('-max', 3.5),
             ]) {
               await capture('$view-$id$suffix', passing,
+                  size: size, zoom: zoom);
+              await capture('$view-$id-caution$suffix', caution,
                   size: size, zoom: zoom);
               await capture('$view-$id-alert$suffix', alert,
                   size: size, zoom: zoom);

@@ -81,7 +81,7 @@ class RiverLandscape {
       ..shader = Gradient.linear(
           Offset(camera.center.dx, camera.horizonY),
           camera.center,
-          const [Color(0xffdce8e8), Color(0xffb4cdbd), Color(0xff99baa7)],
+          const [Color(0xffdce8e8), Color(0xffdcd6bd), Color(0xffbfb396)],
           const [0, .46, 1]);
     canvas.drawPath(ground, paint);
   }

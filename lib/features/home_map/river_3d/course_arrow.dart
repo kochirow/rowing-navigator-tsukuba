@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
+import 'river_palette.dart';
+
 /// startからtipへ向かう立体矢印。tipOnly:trueは同一形状の頭部だけを再描画する。
 void drawCourseArrow(Canvas canvas, Offset start, Offset tip, Color color,
     {bool tipOnly = false, bool clipped = false}) {
@@ -76,13 +78,17 @@ void drawCourseArrow(Canvas canvas, Offset start, Offset tip, Color color,
       ], true));
   }
 
-  // 白縁(外側約1.5px)、側面、上面の順に重ねる。
+  // 濃紺と白の二重縁で、明るい岸と暗い水面の両方に輪郭を残す。
+  final rim = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeJoin = StrokeJoin.round
+    ..strokeWidth = 5
+    ..color = RiverPalette.courseRim;
+  canvas.drawPath(body, rim);
   canvas.drawPath(
       body,
-      Paint()
-        ..style = PaintingStyle.stroke
+      rim
         ..strokeWidth = 3
-        ..strokeJoin = StrokeJoin.round
         ..color = Colors.white);
   canvas.drawPath(body, Paint()..color = sideColor);
   canvas.drawPath(Path()..addPolygon(top, true), Paint()..color = base);

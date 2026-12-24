@@ -7,6 +7,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import '../../../config/map_style_config.dart';
 import '../../../services/rowing_course_guidance.dart';
 import '../../../theme/river_hud.dart';
+import '../river_3d/river_palette.dart';
 
 const _ink = Color(0xF20A1119);
 const _cyan = Color(0xFF00E4ED);
@@ -92,7 +93,7 @@ class FirstPersonOverlay extends StatelessWidget {
                 iconColor: danger
                     ? Colors.white
                     : spatial && status == CourseStatus.onCourse
-                        ? RiverHud.accent
+                        ? RiverPalette.ownLane
                         : color,
                 background: danger ? const Color(0xFFBB0814) : _ink,
               ),

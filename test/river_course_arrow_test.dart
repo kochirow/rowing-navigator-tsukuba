@@ -33,9 +33,9 @@ void main() {
         expect(lanes.first.title, returning ? '復路' : '往路');
         expect(lanes.first.color, palette.lane);
         expect(lanes.last.title, returning ? '往路' : '復路');
-        expect(lanes.last.color, RiverPalette.otherLight);
+        expect(lanes.last.color, RiverPalette.oppositeLabel);
         expect(palette.arrow,
-            delta == 0 ? const Color(0xff1676ff) : RiverPalette.warning);
+            delta == 0 ? const Color(0xffe346dc) : RiverPalette.warning);
         if (delta != 0) {
           expect(palette.route, RiverPalette.warning);
           expect(palette.lane, RiverPalette.warning);

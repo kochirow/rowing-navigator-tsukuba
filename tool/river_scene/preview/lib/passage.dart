@@ -7,7 +7,7 @@ const otherX = 21.0, otherZ = -8.0, dividerX = 12.0;
 const otherYaw = math.pi;
 // 本体の4人艇の船体領域。全長13.4 m、幅6 m、平行部8.5 m。
 const _bow = 6.7, _beam = 3.0, _side = 4.25;
-const otherLaneColor = Color(0xff8bffbc);
+const _ownBow = 4.18, _ownStern = -4.15, _laneEnd = 14.0;
 
 typedef CameraShot = ({
   double x,
@@ -63,20 +63,22 @@ class Passage extends CustomPainter {
 
     canvas.save();
     canvas.clipRect(Offset.zero & size);
-    const blue = Color(0xff247bff);
-    const own = Color(0xff7ddfff);
+    const guidance = Color(0xffe346dc);
+    const own = Color(0xff32e38b);
+    const route = Color(0xfffa80ee);
+    const opposite = Color(0xffd3e1ea);
+    const otherBoat = Color(0xff8bffbc);
     final pair = index != 1 && index != 2;
     final water = index == 4;
-    // レーンの帯を水面に沿って描き、往復境界は白の破線で示す。
-    void band(double x, double start, double end, Color color) {
-      final paint = Paint()..color = color.withValues(alpha: .13);
-      for (var i = start; i < end; i += 1) {
-        final next = math.min(i + 1, end);
+    // 自艇側だけを緑で塗り、往復境界は白の破線で示す。
+    if (pair) {
+      final paint = Paint()..color = const Color(0x76299754);
+      for (var i = -34.0; i < _laneEnd; i += 1) {
         final corners = [
-          project(x - 2.8, i),
-          project(x + 2.8, i),
-          project(x + 2.8, next),
-          project(x - 2.8, next),
+          project(-2.8, i),
+          project(2.8, i),
+          project(2.8, i + 1),
+          project(-2.8, i + 1),
         ];
         if (!corners.contains(null)) {
           canvas.drawPath(
@@ -85,12 +87,6 @@ class Passage extends CustomPainter {
           );
         }
       }
-    }
-
-    if (pair) {
-      band(0, -34, 14, own);
-      band(otherX, -34, otherZ - _bow - 1, otherLaneColor);
-      band(otherX, otherZ + _bow + 1, 14, otherLaneColor);
       final divider = Paint()
         ..strokeWidth = 2
         ..color = const Color(0xa7ffffff)
@@ -111,19 +107,51 @@ class Passage extends CustomPainter {
         a,
         b,
         stem
-          ..strokeWidth = math.max(3, size.height * .014)
-          ..color = color.withValues(alpha: .19),
+          ..strokeWidth = 5.5
+          ..color = const Color(0xd612263d),
       );
       canvas.drawLine(
         a,
         b,
         stem
-          ..strokeWidth = 2
-          ..color = color.withValues(alpha: .64),
+          ..strokeWidth = 2.8
+          ..color = color,
       );
     }
 
-    if (pair) path(0, -4.15, -35, own);
+    if (pair) path(0, _ownStern, -35, route);
+
+    // 艇首が画面外に出ても、艇尾側の3点で艇軸を示す。
+    void headingDots() {
+      final center = project(0, 0);
+      if (center == null) return;
+      const gap = 9.0;
+      final rim = Paint()..color = const Color(0xd2113043);
+      final ink = Paint()..color = const Color(0xff88efff);
+      void row(Offset start, double length, double radius) {
+        final axis = start - center;
+        if (axis.distance < .1) return;
+        final direction = axis / axis.distance;
+        for (var step = 7.0; step <= length; step += gap) {
+          final p = start + direction * step;
+          canvas.drawCircle(p, radius + 1.1, rim);
+          canvas.drawCircle(p, radius, ink);
+        }
+      }
+
+      final bow = project(0, _ownBow), end = project(0, _laneEnd);
+      if (bow != null) {
+        final maxLength = size.longestSide * 2;
+        row(
+          bow,
+          end == null ? maxLength : math.min((end - bow).distance, maxLength),
+          2.1,
+        );
+      }
+      final stern = project(0, _ownStern);
+      if (stern != null) row(stern, 3 * gap, 1.7);
+    }
+
     void arrow(double x, double z, double length, Color color) {
       final a = project(x, z), b = project(x, z + length);
       if (a == null || b == null || (a - b).distance < 10) return;
@@ -153,15 +181,16 @@ class Passage extends CustomPainter {
     }
 
     if (index != 2) {
+      headingDots();
       arrow(
         0,
-        4.18,
+        _ownBow,
         water
             ? 1.33
             : index == 1
             ? .78
             : 1.92,
-        blue,
+        guidance,
       );
     }
     Rect? scopeBounds;
@@ -184,7 +213,7 @@ class Passage extends CustomPainter {
         canvas.drawPath(
           scope,
           Paint()
-            ..color = otherLaneColor
+            ..color = otherBoat
             ..strokeJoin = StrokeJoin.round
             ..strokeWidth = 1.6
             ..style = PaintingStyle.stroke,
@@ -258,7 +287,7 @@ class Passage extends CustomPainter {
 
     if (index != 2) label(5.5, water ? 2 : -2, '往路', own, 1);
     if (index != 1) {
-      label(water ? 21 : 16, water ? 3 : -2, '復路', otherLaneColor, -1);
+      label(water ? 21 : 16, water ? 3 : -2, '復路', opposite, -1);
     }
 
     canvas.restore();

@@ -110,13 +110,15 @@ class RiverCamera {
     return center + Offset(right, forward * _sin - height * _cos) * scale;
   }
 
+  Rect get guideBounds => _targetBounds.contains(center)
+      ? _targetBounds
+      : (Offset.zero & size).deflate(22);
+
   /// 目標点が表示範囲を越えたら、艇央から目標へ向かう半直線と枠の交点に矢尻を置く。
   ({Offset start, Offset tip, bool clipped})? arrow(LatLng target) {
     final tip = project(target);
     if (tip == null || !tip.isFinite || tip.dy <= center.dy) return null;
-    final bounds = _targetBounds.contains(center)
-        ? _targetBounds
-        : (Offset.zero & size).deflate(22);
+    final bounds = guideBounds;
     final delta = tip - center;
     var fraction = (bounds.bottom - center.dy) / delta.dy;
     if (delta.dx != 0) {
