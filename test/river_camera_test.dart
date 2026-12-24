@@ -29,6 +29,45 @@ void main() {
       }
     }
   });
+  test('350%で上下左右の余白を確保し、画面端の矢尻も実目標と同じ方向を指す', () {
+    for (final (viewport, bounds) in const [
+      (Size(568, 320), Rect.fromLTRB(198, 56, 374, 298)),
+      (Size(320, 568), Rect.fromLTRB(22, 156, 298, 484)),
+      (Size(844, 390), Rect.fromLTRB(290, 56, 603, 347)),
+      (Size(390, 844), Rect.fromLTRB(22, 203, 368, 726)),
+    ]) {
+      for (final dx in [-.00022, -.00004, 0.0, .00004, .00022]) {
+        final goal = LatLng(36.00022, 140 + dx);
+        RiverCamera at(double zoom) => RiverCamera(
+            origin: origin,
+            heading: 0,
+            size: viewport,
+            target: goal,
+            targetBounds: bounds,
+            zoom: zoom);
+        final normal = at(1);
+        expect(normal.arrow(goal)!.clipped, isFalse);
+        final base = normal.project(goal)! - normal.center;
+        for (final zoom in [1.35, 2.0, 2.75, 3.5]) {
+          final c = at(zoom);
+          final projected = c.project(goal)!;
+          expect((projected - c.center - base * zoom).distance, lessThan(.001));
+          final arrow = c.arrow(goal)!;
+          final d = arrow.tip - arrow.start;
+          expect(arrow.start, c.center);
+          expect(bounds.inflate(.001).contains(arrow.tip), isTrue);
+          expect(d.direction, closeTo(base.direction, 1e-9));
+          if (zoom == 3.5) expect(arrow.clipped, isTrue);
+          if (arrow.clipped) {
+            expect(bounds.deflate(.001).contains(arrow.tip), isFalse);
+            expect(d.distance, lessThan((projected - c.center).distance));
+          } else {
+            expect(arrow.tip, projected);
+          }
+        }
+      }
+    }
+  });
   final camera = RiverCamera(origin: origin, heading: 0, size: size);
   test('12m先の目標までエイトの艇首と矢尻を収める。目標の世界座標は保つ', () {
     for (final viewport in const [Size(640, 320), size, Size(932, 430)]) {

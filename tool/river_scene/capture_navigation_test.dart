@@ -213,15 +213,27 @@ void main() {
             find.descendant(of: scene, matching: find.byType(CustomPaint));
         RiverPainter current() =>
             tester.widget<CustomPaint>(paint).painter! as RiverPainter;
-        // 本体の受け付ける操作で上限・下限まで動かし、倍率表示が消えてから撮影する。
+        // 艇央から短くスワイプし、カメラの実測倍率に合わせて残りの移動量を調整する。
         if (zoom != 1) {
           final center = tester.getTopLeft(scene) + current().camera.center;
-          final gesture = await tester.startGesture(center);
-          for (var i = 0; i < 9; i++) {
-            await gesture.moveBy(Offset(0, zoom > 1 ? -16 : 16));
+          final swipes = ((zoom - 1).abs() / .75).ceil();
+          for (var i = 1; i <= swipes; i++) {
+            final step = 1 + (zoom - 1) * i / swipes;
+            final gesture = await tester.startGesture(center);
+            var point = center;
+            for (var j = 0; j < 7; j++) {
+              final delta = (current().camera.zoom - step) * 100;
+              if (delta.abs() < .01) break;
+              point += Offset(0, delta.clamp(-22.0, 22.0));
+              expect((Offset.zero & size).contains(point), isTrue,
+                  reason: name);
+              await gesture.moveTo(point);
+              await tester.pump(const Duration(milliseconds: 16));
+            }
+            await gesture.up();
             await tester.pump(const Duration(milliseconds: 16));
+            expect(current().camera.zoom, closeTo(step, .001), reason: name);
           }
-          await gesture.up();
           await tester.pump(const Duration(seconds: 2));
           await tester.pump(const Duration(milliseconds: 250));
         }
@@ -244,6 +256,15 @@ void main() {
           }
         });
         final g = frame.guidance, b = frame.boat, other = frame.others.single;
+        final arrow = painter.camera.arrow(g.target);
+        final target = painter.camera.project(g.target);
+        if (zoomSeries) {
+          expect(arrow, isNotNull, reason: name);
+          expect(target, isNotNull, reason: name);
+          expect((Offset.zero & size).contains(arrow!.tip), isTrue,
+              reason: name);
+          if (!arrow.clipped) expect(arrow.tip, target, reason: name);
+        }
         final contact = painter.contacts.singleOrNull;
         final arrival = contact?.arrival;
         if (!zoomSeries || contact != null) expect(arrival, isNotNull);
@@ -258,7 +279,11 @@ void main() {
           if (zoomSeries) ...{
             'size': [size.width, size.height],
             'cameraZoom': painter.camera.zoom,
-            'contactVisible': contact?.center != null,
+            'clipped': arrow!.clipped,
+            'arrowTip': [arrow.tip.dx, arrow.tip.dy],
+            'projectedTarget': [target!.dx, target.dy],
+            'contactVisible': contact?.center != null &&
+                (Offset.zero & size).contains(contact!.center!),
           },
           'time': frame.now.toIso8601String(),
           'own': b.boatType.displayLabel,
@@ -299,7 +324,10 @@ void main() {
             for (final (suffix, zoom) in const [
               ('', 1.0),
               ('-min', .75),
-              ('-max', 1.35),
+              ('-135', 1.35),
+              ('-200', 2.0),
+              ('-275', 2.75),
+              ('-max', 3.5),
             ]) {
               await capture('$view-$id$suffix', passing,
                   size: size, zoom: zoom);

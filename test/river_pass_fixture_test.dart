@@ -29,7 +29,14 @@ void main() {
   test('桜川の岸間59.2m・艇間21mと両艇の横方向1mが全倍率で同じ縮尺になる', () {
     final frame = pass.frame(aft: 0);
     for (final size in const [Size(844, 390), Size(390, 844), Size(320, 568)]) {
-      for (final zoom in [RiverCamera.minZoom, 1.0, RiverCamera.maxZoom]) {
+      for (final zoom in [
+        RiverCamera.minZoom,
+        1.0,
+        1.35,
+        2.0,
+        2.75,
+        RiverCamera.maxZoom
+      ]) {
         final camera = RiverCamera(
             origin: _position(frame.boat),
             heading: frame.boat.heading,
@@ -59,18 +66,27 @@ void main() {
             (camera.local(right, 0, 0) - camera.local(left, 0, 0)).distance /
                 (right - left);
         final self = RiverShellProjection(frame.boat.boatType, camera);
-        final peer =
-            RiverContact.visible(camera, frame.boat, frame.others).single;
+        final contacts = RiverContact.visible(camera, frame.boat, frame.others);
         final viewport = Offset.zero & size;
-        for (final point in peer.scope) {
-          expect(viewport.contains(point), isTrue,
-              reason: '$size × $zoom $point');
-        }
-        expect((peer.center! - camera.center).distance / pxPerMeter,
+        final projected = camera.project(_position(frame.others.single))!;
+        expect((projected - camera.center).distance / pxPerMeter,
             closeTo(21, .01));
-        for (final project in [self.project, peer.project]) {
-          expect((project(1, 0, 0) - project(0, 0, 0)).distance,
-              closeTo(pxPerMeter, .001));
+        expect((self.project(1, 0, 0) - self.project(0, 0, 0)).distance,
+            closeTo(pxPerMeter, .001));
+        if (zoom > 1.35 && !viewport.inflate(8).contains(projected)) {
+          // 船体が画角の外に出ても予測範囲が入る場合は予測線だけが残る。
+          expect(contacts.every((p) => p.center == null && p.scope.isEmpty),
+              isTrue);
+          continue;
+        }
+        final peer = contacts.single;
+        expect((peer.center! - projected).distance, lessThan(.001));
+        expect((peer.project(1, 0, 0) - peer.project(0, 0, 0)).distance,
+            closeTo(pxPerMeter, .001));
+        if (zoom <= 1.35) {
+          expect(peer.scope.length, 6);
+          expect(peer.scope.every(viewport.contains), isTrue,
+              reason: '$size × $zoom');
         }
       }
     }

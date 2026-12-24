@@ -93,10 +93,11 @@ void main() {
         isTrue);
     final touch = find.byKey(const ValueKey('shellZoom'));
     expect(tester.getCenter(touch), before.camera.center);
-    await tester.drag(touch, const Offset(0, -156));
+    // tester.dragの最初の20pxでジェスチャーが確定し、続く35pxで135%になる。
+    await tester.drag(touch, const Offset(0, -55));
     await tester.pump();
     final enlarged = current();
-    expect(enlarged.camera.zoom, 1.35);
+    expect(enlarged.camera.zoom, closeTo(1.35, .001));
     expect(find.text('表示倍率 135%'), findsOneWidget);
     final arrow = enlarged.camera.arrow(guidance.target)!;
     expect(arrow.start, target.start);
@@ -130,13 +131,26 @@ void main() {
     expectSameNavigation(enlarged);
     await tester.pump(const Duration(milliseconds: 1200));
     expect(find.text('表示倍率 135%'), findsNothing);
+    await tester.drag(touch, const Offset(0, -270));
+    await tester.pump();
+    expect(current().camera.zoom, 3.5);
+    expect(find.text('表示倍率 350%'), findsOneWidget);
+    final closeup = current().camera.arrow(guidance.target)!;
+    expect(closeup.clipped, isTrue);
+    expect(closeup.tip.dy, closeTo(844 - 84, .001));
+    expect(current().guidance.target, guidance.target);
+    expect(current().camera.project(guidance.target)!.dy, greaterThan(844));
     tester.view.physicalSize = const Size(844, 390);
     await tester.pump();
-    expect(current().camera.zoom, 1.35);
+    expect(current().camera.zoom, 3.5);
+    expect(current().camera.arrow(guidance.target)!.tip.dy,
+        closeTo(390 - 22, .001));
     expect(current().camera.size, const Size(844, 390));
     expect(tester.getCenter(touch), current().camera.center);
-    await tester.drag(touch, const Offset(0, 245));
-    await tester.pump();
+    for (var i = 0; i < 2; i++) {
+      await tester.drag(touch, const Offset(0, 160));
+      await tester.pump();
+    }
     expect(current().camera.zoom, .75);
     expectSameNavigation(current());
     await tester.tap(touch);

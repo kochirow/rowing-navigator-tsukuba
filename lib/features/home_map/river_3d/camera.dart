@@ -15,7 +15,8 @@ class RiverCamera {
       this.zoom = 1,
       LatLng? target,
       Rect? targetBounds})
-      : _baseHorizon = size.height >= size.width
+      : _targetBounds = targetBounds ?? (Offset.zero & size).deflate(24),
+        _baseHorizon = size.height >= size.width
             ? math.max(size.height * .225, (targetBounds?.top ?? 0) + 4)
             : size.height * .145,
         _right =
@@ -23,7 +24,7 @@ class RiverCamera {
         _ahead = Vector3(math.sin(heading * _rad), math.cos(heading * _rad), 0),
         _longitudeScale = _meter * math.cos(origin.latitude * _rad) {
     if (target != null) {
-      final bounds = targetBounds ?? (Offset.zero & size).deflate(24);
+      final bounds = _targetBounds;
       final v = _meters(target);
       final x = _right.dot(v);
       final y = _ahead.dot(v);
@@ -37,13 +38,16 @@ class RiverCamera {
       final focus = y * _cos + _baseFocal * radius / (size.height * .31);
       // 縦持ちで接近しすぎると対向レーンの艇とオールが左右に切れる。
       _distance = math.max(focus.clamp(_portrait ? 40.0 : 28.0, _distance),
-          y * _cos + _baseFocal * maxZoom * scale);
+          y * _cos + _baseFocal * _framingZoom * scale);
     }
   }
 
   final LatLng origin;
   final Size size;
-  static const minZoom = .75, maxZoom = 1.35;
+  static const minZoom = .75, maxZoom = 3.5;
+  // 135%まで目標点を含む従来の構図を固定し、さらに近づくときは画角を絞る。
+  static const _framingZoom = 1.35;
+  final Rect _targetBounds;
   final double zoom;
   final Vector3 _right, _ahead;
   final double _longitudeScale;
@@ -58,7 +62,7 @@ class RiverCamera {
   // 縦向きでは横幅を基準に画角を決め、真横を通る対向艇も視野に入れる。
   late final _baseFocal = _portrait ? size.width * .54 : size.height * 1.25;
   final double _baseHorizon;
-  // 最大倍率でも案内目標が収まる距離を保ち、艇央を軸に画角だけを変える。
+  // 艇・岸・構造物に同一の倍率を適用する。
   late final _focal = _baseFocal * zoom;
   late final double horizonY = center.dy + (_baseHorizon - center.dy) * zoom;
   late final _pitch = math.atan2(center.dy - _baseHorizon, _baseFocal);
@@ -106,10 +110,21 @@ class RiverCamera {
     return center + Offset(right, forward * _sin - height * _cos) * scale;
   }
 
-  /// 始点と目標を同じ透視カメラで投影する。
-  ({Offset start, Offset tip})? arrow(LatLng target) {
+  /// 目標点が表示範囲を越えたら、艇央から目標へ向かう半直線と枠の交点に矢尻を置く。
+  ({Offset start, Offset tip, bool clipped})? arrow(LatLng target) {
     final tip = project(target);
     if (tip == null || !tip.isFinite || tip.dy <= center.dy) return null;
-    return (start: center, tip: tip);
+    final bounds = _targetBounds.contains(center)
+        ? _targetBounds
+        : (Offset.zero & size).deflate(22);
+    final delta = tip - center;
+    var fraction = (bounds.bottom - center.dy) / delta.dy;
+    if (delta.dx != 0) {
+      final edge = delta.dx < 0 ? bounds.left : bounds.right;
+      fraction = math.min(fraction, (edge - center.dx) / delta.dx);
+    }
+    if (fraction <= 0) return null;
+    if (fraction >= 1) return (start: center, tip: tip, clipped: false);
+    return (start: center, tip: center + delta * fraction, clipped: true);
   }
 }

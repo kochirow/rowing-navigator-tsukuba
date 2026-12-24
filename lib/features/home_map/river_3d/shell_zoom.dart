@@ -79,7 +79,7 @@ class _ShellZoomState extends State<ShellZoom> {
               } else {
                 final delta = d.focalPointDelta;
                 if (delta.dy.abs() > delta.dx.abs()) {
-                  _change(widget.value.value - delta.dy / 320);
+                  _change(widget.value.value - delta.dy / 100);
                 }
               }
             },

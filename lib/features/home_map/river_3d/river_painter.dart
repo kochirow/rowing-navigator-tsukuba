@@ -128,7 +128,9 @@ class RiverPainter extends CustomPainter {
       final delta = arrow.tip - arrow.start;
       final room = shell.bounds.bottom - camera.center.dy + 4;
       shaft = arrow.start + delta * (room / delta.distance).clamp(0.0, .55);
-      drawCourseArrow(canvas, shaft, arrow.tip, palette.arrow);
+      if (!arrow.clipped) {
+        drawCourseArrow(canvas, shaft, arrow.tip, palette.arrow);
+      }
     }
     final mesh = meshes[boat.boatType];
     if (mesh == null) {
@@ -136,11 +138,12 @@ class RiverPainter extends CustomPainter {
     } else {
       mesh.draw(canvas, shell.project, shell.depth, const Offset(0, 1));
     }
-    // 横ずれが大きく、オールと目標が重なる構図でも矢尻と白い輪を前面に出す。
+    // 拡大時は短くした矢印を前面に出し、艇首やオールに隠れるのを防ぐ。
     if (arrow != null &&
         shaft != null &&
-        shell.bounds.inflate(24).contains(arrow.tip)) {
-      drawCourseArrow(canvas, shaft, arrow.tip, palette.arrow, tipOnly: true);
+        (arrow.clipped || shell.bounds.inflate(24).contains(arrow.tip))) {
+      drawCourseArrow(canvas, shaft, arrow.tip, palette.arrow,
+          tipOnly: !arrow.clipped, clipped: arrow.clipped);
     }
     if (arrow != null) {
       occupied.add(Rect.fromPoints(arrow.start, arrow.tip).inflate(15));

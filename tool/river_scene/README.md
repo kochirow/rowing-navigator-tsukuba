@@ -4,7 +4,7 @@
 
 ## 縦横と表示倍率の再現
 
-自艇の付近で上・下にスワイプ、またはピンチで75〜135％に調整する。ダブルタップで100％に戻る。次のコマンドで縦横・往復・通常と修正・3倍率の24枚を本体の操作から書き出す。小型画面は `--dart-define=RIVER_SHORT=320 --dart-define=RIVER_LONG=568` を追加する。
+自艇の付近で上下にスワイプ、またはピンチで75〜350％に調整する。ダブルタップで100％に戻る。次のコマンドで縦横・往復・通常と進路修正の各場面を75、100、135、200、275、350％の6段階で撮影し、計48枚を書き出す。`frames.json` に実倍率、矢尻の表示位置、目標の投影位置、矢印を短縮したかどうかを残す。小型画面は `--dart-define=RIVER_SHORT=320 --dart-define=RIVER_LONG=568` を追加する。
 
 ```powershell
 $env:FLUTTER_ROOT = Split-Path -Parent (Split-Path -Parent (Get-Command flutter).Source)

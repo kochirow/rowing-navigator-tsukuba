@@ -53,6 +53,26 @@ void main() {
     }
   });
 
+  test('画角端には矢尻、実目標には矢尻と白い輪を描く', () async {
+    final recorder = PictureRecorder();
+    final canvas = Canvas(recorder);
+    const color = RiverPalette(CourseStatus.correct);
+    for (final x in [30.0, 90.0]) {
+      drawCourseArrow(canvas, Offset(x, 12), Offset(x, 96), color.arrow,
+          clipped: x == 90);
+    }
+    final picture = recorder.endRecording();
+    final image = await picture.toImage(120, 120);
+    picture.dispose();
+    final data = (await image.toByteData(format: ImageByteFormat.rawRgba))!;
+    image.dispose();
+    int alpha(int x, int y) => data.getUint8((y * 120 + x) * 4 + 3);
+    expect(alpha(30, 103), greaterThan(200));
+    expect(alpha(90, 103), 0);
+    expect(alpha(90, 93), 255);
+    expect(alpha(99, 74), 255);
+  });
+
   test('進路修正の軸と矢尻は両面が赤く、中央の稜線と側面の輝度が異なる', () async {
     final recorder = PictureRecorder();
     final canvas = Canvas(recorder);

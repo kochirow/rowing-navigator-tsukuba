@@ -3,12 +3,14 @@ import 'package:flutter/material.dart';
 
 /// startからtipへ向かう立体矢印。tipOnly:trueは同一形状の頭部だけを再描画する。
 void drawCourseArrow(Canvas canvas, Offset start, Offset tip, Color color,
-    {bool tipOnly = false}) {
+    {bool tipOnly = false, bool clipped = false}) {
   if (!tip.isFinite) return;
   final base = color.withAlpha(255); // 再描画時の濃度変化を防ぐ
   final sideColor = Color.lerp(base, Colors.black, 0.5)!;
 
   void drawRing() {
+    // 白い輪は水面上の目標座標にだけ付ける。
+    if (clipped) return;
     final ring = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 3.5
