@@ -36,7 +36,7 @@ class RiverCamera {
       final radius = math.sqrt(x * x + vertical * vertical);
       final focus = y * _cos + _baseFocal * radius / (size.height * .31);
       // 縦持ちで接近しすぎると対向レーンの艇とオールが左右に切れる。
-      _distance = math.max(focus.clamp(_portrait ? 35.0 : 28.0, _distance),
+      _distance = math.max(focus.clamp(_portrait ? 40.0 : 28.0, _distance),
           y * _cos + _baseFocal * maxZoom * scale);
     }
   }

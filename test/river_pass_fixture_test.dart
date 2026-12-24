@@ -28,7 +28,7 @@ void main() {
 
   test('桜川の岸間59.2m・艇間21mと両艇の横方向1mが全倍率で同じ縮尺になる', () {
     final frame = pass.frame(aft: 0);
-    for (final size in const [Size(844, 390), Size(390, 844)]) {
+    for (final size in const [Size(844, 390), Size(390, 844), Size(320, 568)]) {
       for (final zoom in [RiverCamera.minZoom, 1.0, RiverCamera.maxZoom]) {
         final camera = RiverCamera(
             origin: _position(frame.boat),
@@ -61,6 +61,11 @@ void main() {
         final self = RiverShellProjection(frame.boat.boatType, camera);
         final peer =
             RiverContact.visible(camera, frame.boat, frame.others).single;
+        final viewport = Offset.zero & size;
+        for (final point in peer.scope) {
+          expect(viewport.contains(point), isTrue,
+              reason: '$size × $zoom $point');
+        }
         expect((peer.center! - camera.center).distance / pxPerMeter,
             closeTo(21, .01));
         for (final project in [self.project, peer.project]) {
