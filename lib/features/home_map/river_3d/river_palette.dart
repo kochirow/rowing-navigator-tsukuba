@@ -1,12 +1,14 @@
 import 'dart:ui';
 
+import '../../../config/rowing_course_config.dart';
 import '../../../services/rowing_course_guidance.dart';
 
 /// 一人称の案内色。往復のどちらでも自艇の補正角を基準にする。
 class RiverPalette {
-  const RiverPalette(this.status);
+  const RiverPalette(this.status, {this.correctionDegrees});
 
   final CourseStatus status;
+  final double? correctionDegrees;
   static const otherLight = Color(0xff8bffbc);
   static const oppositeLabel = Color(0xffd3e1ea);
   static const heading = Color(0xff88efff);
@@ -16,6 +18,10 @@ class RiverPalette {
   static const warning = Color(0xfff02638);
 
   Color get arrow => switch (status) {
+        CourseStatus.onCourse
+            when (correctionDegrees?.abs() ?? double.infinity) <=
+                courseAlignedHeadingDegrees =>
+          ownLane,
         CourseStatus.onCourse => activeCourse,
         CourseStatus.caution => const Color(0xffffb822),
         CourseStatus.correct => warning,

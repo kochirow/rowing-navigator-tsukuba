@@ -16,6 +16,9 @@ const courseMinimumSamples = 2;
 const courseHalfBandFraction = 0.25;
 
 /// 青い点線（対地進路）と目標方位の実角。画面の遠近や倍率にかかわらず同じ値を使う。
+/// 針路良好のときだけ、左右0.5度以内の矢印を緑で示す。
+const courseAlignedHeadingDegrees = 0.5;
+
 /// 銭亀橋下流の1×の再生で、横距離約13m、補正角17.5度の時点から赤を出す。
 const courseCautionHeadingDegrees = 10.0;
 const courseSevereHeadingDegrees = 17.5;

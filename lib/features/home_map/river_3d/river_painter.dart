@@ -70,7 +70,8 @@ class RiverPainter extends CustomPainter {
     final groundAt = terrain?.groundFor(camera) ?? _flatGround;
     terrain?.paintRidges(canvas, camera);
     final course = guidance;
-    final palette = RiverPalette(course?.status ?? CourseStatus.onCourse);
+    final palette = RiverPalette(course?.status ?? CourseStatus.onCourse,
+        correctionDegrees: course?.correctionDegrees);
     final lanes = divider.isEmpty || course == null
         ? const <RiverLane>[]
         : RiverLane.visible(camera, course);

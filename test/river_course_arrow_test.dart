@@ -12,6 +12,34 @@ import 'support/river_pass_fixture.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('左右0.5度以内は良好時の矢印だけが緑になり、注意・修正が常に優先する', () {
+    const normal = RiverPalette(CourseStatus.onCourse);
+    for (final angle in [-.5, -.01, 0.0, .01, .5]) {
+      final aligned =
+          RiverPalette(CourseStatus.onCourse, correctionDegrees: angle);
+      expect(aligned.arrow, RiverPalette.ownLane);
+      expect(aligned.route, normal.route);
+      expect(aligned.water, normal.water);
+      expect(RiverPalette(CourseStatus.caution, correctionDegrees: angle).arrow,
+          const Color(0xffffb822));
+      expect(RiverPalette(CourseStatus.correct, correctionDegrees: angle).arrow,
+          RiverPalette.warning);
+    }
+    for (final angle in [
+      -.5001,
+      .5001,
+      9.99,
+      double.nan,
+      double.infinity,
+      null
+    ]) {
+      expect(
+          RiverPalette(CourseStatus.onCourse, correctionDegrees: angle).arrow,
+          RiverPalette.activeCourse);
+    }
+  });
+
   test('往復とも他艇の予測線を省き、自艇の補正色を切り替える', () async {
     final pass = await RiverPassFixture.load();
     for (final returning in [true, false]) {
@@ -19,7 +47,8 @@ void main() {
         final frame =
             pass.frame(aft: 8, returning: returning, headingOffset: delta);
         final b = frame.boat, g = frame.guidance;
-        final palette = RiverPalette(g.status);
+        final palette =
+            RiverPalette(g.status, correctionDegrees: g.correctionDegrees);
         final camera = RiverCamera(
             origin: LatLng(b.lat, b.lng),
             heading: b.heading,
