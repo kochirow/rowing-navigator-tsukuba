@@ -67,6 +67,75 @@ RowingCourseGuidance? _resolve(
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('一人称の表示線は往復とも艇尾から艇首の順に伸び、近距離の目標を保つ', () {
+    for (final sign in [1.0, -1.0]) {
+      final result =
+          _resolve(_boat(_at(121, 10 * sign), heading: sign > 0 ? 0 : 180))!;
+      final route = result.route;
+      final full = result.visibleRoute;
+      expect(result.visibleRoute, same(full));
+      expect(() => full.clear(), throwsUnsupportedError);
+      expect(full.length, greaterThan(route.length));
+      final start = full.indexOf(route.first);
+      expect(start, isPositive);
+      expect(full.sublist(start, start + route.length), route);
+      expect(_line.project(result.target).alongMeters,
+          closeTo(121 + 24 * sign, .01));
+      expect(_line.project(route.first).alongMeters,
+          closeTo(121 - 42 * sign, .01));
+      expect(
+          _line.project(route.last).alongMeters, closeTo(121 + 72 * sign, .01));
+      final frames = full.map(_line.project).toList();
+      expect(frames.first.alongMeters, closeTo(sign > 0 ? 1 : 295, .01));
+      expect(frames.last.alongMeters, closeTo(sign > 0 ? 295 : 1, .01));
+      for (var i = 1; i < frames.length; i++) {
+        expect(frames[i].crossMeters, closeTo(sign * 10, .01));
+        expect(frames[i].alongMeters - frames[i - 1].alongMeters,
+            closeTo(sign * 6, .01));
+      }
+    }
+  });
+
+  test('遠方で標本の間や追加区間のつなぎ目を塞ぐ細い障害物・別レーンで止まる', () {
+    final boat = _boat(_at(121, 10));
+    final near = _box(74, 75, 3, 14);
+    final far = _box(267, 268, 3, 14);
+    for (final result in [
+      _resolve(boat, excludedAreas: [near, far])!,
+      _resolve(boat, lanes: _resolver([_north, _lane(near), _lane(far)]))!,
+    ]) {
+      final full = result.visibleRoute;
+      expect(_line.project(full.first).alongMeters, closeTo(79, .01));
+      expect(_line.project(full.last).alongMeters, closeTo(265, .01));
+      expect(result.route, _resolve(boat)!.route);
+    }
+  });
+
+  test('手前で切れた側の表示線を再開せず、反対側は測位精度で止まる', () {
+    final lanes = _resolver([
+      _lane([
+        _at(0, 0),
+        _at(0, 20),
+        _at(210, 20),
+        _at(240, 4),
+        _at(300, 4),
+        _at(300, 0),
+      ])
+    ]);
+    final boat = _boat(_at(121, 10), accuracy: 3);
+    final result =
+        _resolve(boat, lanes: lanes, excludedAreas: [_box(109.5, 110, 5, 15)])!;
+    final full = result.visibleRoute;
+    expect(full.first, result.route.first);
+    expect(_line.project(full.first).alongMeters, closeTo(115, .01));
+    expect(_line.project(full.last).alongMeters, closeTo(235, .01));
+    final clipped = _resolve(boat, excludedAreas: [
+      _box(109.5, 110, 5, 15),
+      _box(163.5, 164, 5, 15),
+    ])!;
+    expect(clipped.visibleRoute, clipped.route);
+  });
+
   test('往復それぞれのレーン中央を通り、艇尾側から艇首側に経路を描く', () {
     for (final side in [1.0, -1.0]) {
       final position = _at(120, side * 10);

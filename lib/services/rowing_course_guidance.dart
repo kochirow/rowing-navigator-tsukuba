@@ -45,8 +45,20 @@ class RowingCourseGuidance {
   /// 艇尾側から艇首側へ並べたレーン中央の線。
   final List<LatLng> route;
 
-  const RowingCourseGuidance._(this.correctionDegrees, this.status, this.target,
-      this.divider, this.lane, this.oppositeLane, this.route);
+  /// 一人称の表示用に、同じレーンの連続する範囲まで [route] を延ばす。
+  /// 測位ごとに初回の描画でだけ計算し、画角や倍率の変更時には再利用する。
+  late final List<LatLng> visibleRoute = _buildVisibleRoute();
+  final List<LatLng> Function() _buildVisibleRoute;
+
+  RowingCourseGuidance._(
+      this.correctionDegrees,
+      this.status,
+      this.target,
+      this.divider,
+      this.lane,
+      this.oppositeLane,
+      this.route,
+      this._buildVisibleRoute);
 
   /// [available] は測位・方位の信頼性、ほかの警告、区域読込の状態を反映する。
   /// [excludedAreas] は港・転回区域や障害物など、案内線を通せない範囲。
@@ -106,9 +118,9 @@ class RowingCourseGuidance {
     final here = _section(line, lane, frame.alongMeters);
     if (here == null || accuracy >= here.halfWidth) return null;
 
-    List<_Section> sample(int direction, int count) {
+    List<_Section> sample(int direction, int count, {int skip = 0}) {
       final sections = <_Section>[];
-      for (var i = 1; i <= count; i++) {
+      for (var i = skip + 1; i <= skip + count; i++) {
         final along = frame.alongMeters + direction * i * courseSampleMeters;
         final next = _section(line, lane, along);
         if (next == null || accuracy >= next.halfWidth) break;
@@ -120,16 +132,17 @@ class RowingCourseGuidance {
     final ahead = sample(sign, courseForwardSamples);
     if (ahead.length < courseMinimumSamples) return null;
     final behind = sample(-sign, courseRearSamples);
+    final boundaries = [
+      for (final lane in laneResolver.lanes) lane.points,
+      ...excluded,
+    ];
     // 現在位置・各候補点・目標への直線はすべてこの矩形に収まる。
     final edges = _nearbyEdges([
       position,
       here.center,
       for (final section in ahead) section.center,
       for (final section in behind) section.center,
-    ], [
-      for (final lane in laneResolver.lanes) lane.points,
-      ...excluded,
-    ]);
+    ], boundaries);
     if (_blocked(position, here.center, edges)) return null;
     // レーンの重複・凹部や除外区域に触れた時点で、その先の点も切る。
     void clip(List<_Section> sections) {
@@ -183,19 +196,53 @@ class RowingCourseGuidance {
             other.centerlineId == lane.centerlineId &&
             other.direction != lane.direction)
         .singleOrNull;
-    return RowingCourseGuidance._(
-      correction,
-      status,
-      goal.center,
-      line,
-      lane,
-      oppositeLane,
-      List.unmodifiable([
-        for (final p in behind.reversed) p.center,
-        here.center,
-        for (final p in ahead) p.center
-      ]),
-    );
+    final route = List<LatLng>.unmodifiable([
+      for (final p in behind.reversed) p.center,
+      here.center,
+      for (final p in ahead) p.center
+    ]);
+
+    List<LatLng> extend() {
+      if (behind.length < courseRearSamples &&
+          ahead.length < courseForwardSamples) {
+        return route;
+      }
+      // 自レーンに関係する辺を一度だけ抜き、12断面ずつ候補をさらに絞る。
+      final candidates = _nearbyEdges(lane.points, boundaries);
+      List<LatLng> trace(int direction, int skip, LatLng previous) {
+        final points = <LatLng>[];
+        while (true) {
+          final batch = sample(direction, courseForwardSamples, skip: skip);
+          if (batch.isEmpty) break;
+          final touches =
+              _withinBounds([previous, for (final s in batch) s.center]);
+          final local = [
+            for (final edge in candidates)
+              if (touches(edge.$1, edge.$2)) edge
+          ];
+          for (final section in batch) {
+            if (_blocked(previous, section.center, local)) return points;
+            previous = section.center;
+            points.add(previous);
+          }
+          if (batch.length < courseForwardSamples) break;
+          skip += batch.length;
+        }
+        return points;
+      }
+
+      // 近距離の判定で切れた側では、障害物の先から描画を再開しない。
+      return List<LatLng>.unmodifiable([
+        if (behind.length == courseRearSamples)
+          ...trace(-sign, behind.length, route.first).reversed,
+        ...route,
+        if (ahead.length == courseForwardSamples)
+          ...trace(sign, ahead.length, route.last),
+      ]);
+    }
+
+    return RowingCourseGuidance._(correction, status, goal.center, line, lane,
+        oppositeLane, route, extend);
   }
 }
 
@@ -238,8 +285,7 @@ _Section? _section(ChannelCenterline line, ChannelLane lane, double along) {
 
 typedef _Edge = (LatLng, LatLng);
 
-/// 各測位で全境界を一度だけ走査し、案内線を横切り得る辺を残す。
-List<_Edge> _nearbyEdges(List<LatLng> points, List<List<LatLng>> polygons) {
+bool Function(LatLng, LatLng) _withinBounds(List<LatLng> points) {
   var north = points.first.latitude, south = north;
   var east = points.first.longitude, west = east;
   for (final p in points) {
@@ -248,12 +294,18 @@ List<_Edge> _nearbyEdges(List<LatLng> points, List<List<LatLng>> polygons) {
     east = math.max(east, p.longitude);
     west = math.min(west, p.longitude);
   }
+  return (c, d) => _overlaps(c, d, north, south, east, west);
+}
+
+/// 標本列の外接矩形を横切り得る境界の辺を残す。
+List<_Edge> _nearbyEdges(List<LatLng> points, List<List<LatLng>> polygons) {
+  final touches = _withinBounds(points);
   final edges = <_Edge>[];
   for (final polygon in polygons) {
     if (polygon.isEmpty) continue;
     var c = polygon.last;
     for (final d in polygon) {
-      if (_overlaps(c, d, north, south, east, west)) edges.add((c, d));
+      if (touches(c, d)) edges.add((c, d));
       c = d;
     }
   }

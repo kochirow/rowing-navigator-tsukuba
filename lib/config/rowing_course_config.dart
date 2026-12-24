@@ -2,7 +2,7 @@
 /// 狭所の片側幅12.5mの半分程度の間隔でレーンの断面を拾う。
 const courseSampleMeters = 6.0;
 
-/// 5m/sで従来の13秒予測（65m）を収める。艇尾側は直近の航路を短く残す。
+/// 5m/sで従来の13秒予測（65m）を収める。3D表示時は判定後に線の描画範囲を延ばす。
 const courseForwardSamples = 12;
 const courseRearSamples = 7;
 

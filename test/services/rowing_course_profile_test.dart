@@ -78,7 +78,9 @@ void main() {
           line.project(LatLng(lat, lng)).alongMeters;
       expect(forward * sign, isPositive, reason: lane.id);
       expect(result.route, contains(result.target), reason: lane.id);
-      for (final point in result.route) {
+      expect(result.visibleRoute, containsAllInOrder(result.route),
+          reason: lane.id);
+      for (final point in result.visibleRoute) {
         expect(resolver.resolveLane(point), same(lane), reason: lane.id);
         expect(line.project(point).crossMeters.abs(),
             lessThanOrEqualTo(maxChannelProjectionOffsetMeters),
