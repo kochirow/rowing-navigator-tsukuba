@@ -20,12 +20,28 @@ from pathlib import Path
 from urllib.request import urlopen
 
 import mapbox_vector_tile
-from shapely import Polygon, box, line_merge, make_valid, set_precision, union_all
+from shapely import (
+    MultiPolygon,
+    Point,
+    Polygon,
+    box,
+    line_merge,
+    make_valid,
+    set_precision,
+    union_all,
+)
 from shapely.affinity import affine_transform
 from shapely.geometry import LineString, shape
 
 ASSETS = Path(__file__).resolve().parents[2] / "assets/data"
 SOURCE = "国土地理院ベクトルタイル提供実験（https://maps.gsi.go.jp/development/vt.html）を加工して作成"
+# 桜川の河道掘削後を想定した表示用の補正。旧中州の内部点（経度、緯度）と面積 m²。
+# 土浦橋上流の B・C だけが対象。工事後の水際は未確認。詳細は COURSE_PROPOSAL.md。
+PROVISIONAL_ISLETS = (
+    (140.1850736, 36.0808102, 2625),
+    (140.1862671, 36.0797780, 1855),
+    (140.1888124, 36.0789030, 1904),
+)
 TILES = "https://cyberjapandata.gsi.go.jp/xyz/experimental_bvmap"
 GROUPS = (
     "navigableWaters",
@@ -175,6 +191,18 @@ def collect(area, cache, layers=LAYERS):
     return features
 
 
+def provisional_land(area, land):
+    """格子分割前の独立した旧中州のみを水面に戻す。地形更新時は再判定する。"""
+    keep = list(parts(land, "Polygon"))
+    for lon, lat, expected in PROVISIONAL_ISLETS:
+        point = Point(area.xy(lon, lat))
+        target = next((p for p in keep if p.contains(point)), None)
+        if target is None or abs(target.area - expected) > 5:
+            raise ValueError(f"旧中州の位置または面積が変化（経度 {lon}、緯度 {lat}）")
+        keep.remove(target)
+    return MultiPolygon(keep)
+
+
 def cells(area, surface):
     for x in range(0, math.ceil(area.width), GRID_M):
         for y in range(0, math.ceil(area.height), GRID_M):
@@ -249,11 +277,11 @@ def main():
     water = water.intersection(area.region).simplify(0.3)
     if water.is_empty:
         raise ValueError("waterarea missing")
-    land = area.region.difference(water)
+    land = provisional_land(area, area.region.difference(water))
     doc = {
         "version": 1,
         "bounds": area.bounds,
-        "source": SOURCE,
+        "source": SOURCE + "。土浦橋上流の旧中州3か所を暫定的に水面として表示。",
         "land": list(cells(area, land)),
         **bank_surfaces(area, features, land),
         "bridges": outlines(area, decks(features, water, area.decks)),

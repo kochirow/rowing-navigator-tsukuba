@@ -18,7 +18,7 @@ void main() {
         'assets/data/sakuragawa_obstacles.json')) as Map<String, dynamic>;
     expect(RiverLandscape.cached, same(terrain));
     expect(await RiverLandscape.load(), same(terrain));
-    expect(terrain.landCount, 330);
+    expect(terrain.landCount, 324);
     expect(terrain.wetlandCount, 16);
     expect(terrain.embankmentCount, 92);
     expect(terrain.bridgeCount, 26);
@@ -50,6 +50,11 @@ void main() {
 
   test('地図上の陸面だけを塗り、桜川と霞ヶ浦の水面を空ける', () async {
     for (final (p, land) in const [
+      // B・Cの旧中州3か所は暫定水面、学園大橋下流の中州は陸面。
+      (LatLng(36.0808102, 140.1850736), false),
+      (LatLng(36.0797780, 140.1862671), false),
+      (LatLng(36.0789030, 140.1888124), false),
+      (LatLng(36.0849885, 140.1814654), true),
       (LatLng(36.0768958, 140.1936893), false),
       (LatLng(36.07645, 140.19368), true),
       (LatLng(36.08242, 140.22071), false),
