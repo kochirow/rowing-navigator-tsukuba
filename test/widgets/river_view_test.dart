@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:rowing_navigator/features/home_map/river_3d/buildings.dart';
+import 'package:rowing_navigator/features/home_map/river_3d/landscape.dart';
 import 'package:rowing_navigator/features/home_map/river_3d/river_painter.dart';
 import 'package:rowing_navigator/features/home_map/river_3d/river_view.dart';
 import 'package:rowing_navigator/features/home_map/river_3d/shell_mesh.dart';
@@ -48,6 +49,7 @@ void main() {
   const map = ColoredBox(key: ValueKey('map'), color: Colors.blue);
   testWidgets('縦横の回転、拡大・縮小、地図復帰で測位と進路、他艇の予測を保つ', (tester) async {
     await tester.runAsync(RiverBuildings.load);
+    await tester.runAsync(RiverLandscape.load);
     await tester.runAsync(ShellMesh.load);
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(390, 844);
@@ -173,6 +175,7 @@ void main() {
   });
   testWidgets('案内が消えると同じ地図を全面に戻し、矢印を消す', (tester) async {
     final assets = await tester.runAsync(RiverBuildings.load);
+    await tester.runAsync(RiverLandscape.load);
     await tester.runAsync(ShellMesh.load);
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(844, 390);

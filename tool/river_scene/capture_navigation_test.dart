@@ -11,6 +11,7 @@ import 'package:rowing_navigator/config/map_style_config.dart';
 import 'package:rowing_navigator/config/risk_evaluator_config.dart';
 import 'package:rowing_navigator/features/home_map/prediction_shapes.dart';
 import 'package:rowing_navigator/features/home_map/river_3d/buildings.dart';
+import 'package:rowing_navigator/features/home_map/river_3d/landscape.dart';
 import 'package:rowing_navigator/features/home_map/river_3d/river_painter.dart';
 import 'package:rowing_navigator/features/home_map/river_3d/shell_mesh.dart';
 import 'package:rowing_navigator/features/home_map/widgets/nav_widgets.dart';
@@ -46,6 +47,7 @@ Future<void> fonts() async {
   expect((await ShellMesh.load()).keys,
       containsAll([BoatType.r_1x, BoatType.r_4p]));
   expect((await RiverBuildings.load()).count, greaterThan(0));
+  expect((await RiverLandscape.load())?.landCount, greaterThan(0));
   final dir =
       "${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts/";
   Future<void> load(String family, List<String> files) async {
@@ -224,6 +226,7 @@ void main() {
           await tester.pump(const Duration(milliseconds: 250));
         }
         final painter = current();
+        expect(painter.landscape, isNotNull);
         expect(painter.camera.zoom, closeTo(zoom, .001), reason: name);
         expect(tester.takeException(), isNull);
         await tester.runAsync(() async {

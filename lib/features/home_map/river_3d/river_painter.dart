@@ -11,6 +11,7 @@ import 'banks.dart';
 import 'buildings.dart';
 import 'camera.dart';
 import 'course_arrow.dart';
+import 'landscape.dart';
 import 'river_palette.dart';
 import 'river_path.dart';
 import 'river_traffic.dart';
@@ -33,6 +34,7 @@ class RiverPainter extends CustomPainter {
       required this.nearby,
       required this.shores,
       required this.buildings,
+      required this.landscape,
       required this.meshes,
       required this.structures,
       required this.predictions,
@@ -47,6 +49,7 @@ class RiverPainter extends CustomPainter {
   final List<StaticObstacle> nearby;
   final List<StaticObstacle> shores;
   final RiverBuildings? buildings;
+  final RiverLandscape? landscape;
   final Map<BoatType, ShellMesh> meshes;
   final List<NearbyStructure> structures;
   final Set<Polyline> predictions;
@@ -57,6 +60,7 @@ class RiverPainter extends CustomPainter {
     canvas.save();
     canvas.clipRect(Offset.zero & size);
     _surface(canvas, camera);
+    landscape?.paintLand(canvas, camera);
     final palette = RiverPalette(guidance.status);
     final lanes = divider.isEmpty
         ? const <RiverLane>[]
@@ -67,8 +71,9 @@ class RiverPainter extends CustomPainter {
       lane.paintWater(canvas);
     }
     canvas.restore();
-    drawRiverBanks(canvas, camera, shores);
+    drawRiverBanks(canvas, camera, shores, landExtent: landscape?.extent);
     if (buildings case final town?) drawTownscape(canvas, camera, town);
+    landscape?.paintStructures(canvas, camera);
     final path = riverPath(camera, guidance.route);
     _stroke(canvas, path, palette.route.withValues(alpha: .28), 14);
     _stroke(canvas, path, palette.route.withValues(alpha: .9), 3.0);
@@ -168,6 +173,7 @@ class RiverPainter extends CustomPainter {
       oldDelegate.nearby != nearby ||
       oldDelegate.shores != shores ||
       oldDelegate.buildings != buildings ||
+      oldDelegate.landscape != landscape ||
       oldDelegate.meshes != meshes ||
       oldDelegate.structures != structures ||
       oldDelegate.trafficBounds != trafficBounds ||

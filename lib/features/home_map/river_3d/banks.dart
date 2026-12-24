@@ -13,7 +13,8 @@ const bankTopMeters = 2.6;
 /// 校正済みの岸線をつないで護岸を描く。高さと法面の幅は表示用の寸法（m）。
 /// 湖のように岸線が途切れる場所は、登録された区間だけを描画する。
 void drawRiverBanks(
-    Canvas canvas, RiverCamera camera, Iterable<StaticObstacle> nearby) {
+    Canvas canvas, RiverCamera camera, Iterable<StaticObstacle> nearby,
+    {Rect? landExtent}) {
   final edges = <(LatLng, LatLng)>[];
   final normals = <LatLng, Offset>{};
   for (final obstacle in nearby) {
@@ -62,6 +63,13 @@ void drawRiverBanks(
     final strip = Path();
     for (final (a, b) in edges) {
       final u = crossSections[a]!, v = crossSections[b]!;
+      // 地形の収録範囲外まで伸びる護岸には従来の草地を補う。
+      if (i == 0 &&
+          landExtent != null &&
+          landExtent.contains(Offset(u.first.longitude, u.first.latitude)) &&
+          landExtent.contains(Offset(v.first.longitude, v.first.latitude))) {
+        continue;
+      }
       final face = _projectFace(camera, [
         (u[i], h),
         (v[i], h),

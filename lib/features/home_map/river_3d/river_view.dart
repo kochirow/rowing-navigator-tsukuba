@@ -16,6 +16,7 @@ import '../../../utils/geo_math.dart' show distanceMeters;
 import '../widgets/first_person_overlay.dart';
 import 'buildings.dart';
 import 'camera.dart';
+import 'landscape.dart';
 import 'river_traffic.dart';
 import 'river_painter.dart';
 import 'shell_mesh.dart';
@@ -69,6 +70,8 @@ class RiverView extends HookWidget {
     final buildingLoad =
         useMemoized(() => active ? RiverBuildings.load() : null, [active]);
     final town = useFuture(buildingLoad).data ?? RiverBuildings.cached;
+    final terrain = useFuture(active ? RiverLandscape.load() : null).data ??
+        RiverLandscape.cached;
     final models =
         useFuture(active ? ShellMesh.load() : null).data ?? ShellMesh.cached;
     final index = useMemoized(
@@ -163,6 +166,7 @@ class RiverView extends HookWidget {
                   nearby: nearby,
                   shores: shores,
                   buildings: town,
+                  landscape: terrain,
                   meshes: models,
                   structures: structures,
                   predictions: predictions,

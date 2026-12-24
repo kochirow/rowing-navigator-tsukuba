@@ -223,6 +223,11 @@ Stream<LicenseEntry> _appLicenses() async* {
   } catch (error) {
     debugPrint('Building data license is unavailable: $error');
   }
+  yield LicenseEntryWithLineBreaks(
+      ['国土地理院ベクトルタイル提供実験'],
+      '桜川・霞ヶ浦の地形、橋面、工作物は、国土地理院ベクトルタイル提供実験のデータを加工して作成。\n'
+      'https://maps.gsi.go.jp/development/vt.html\n'
+      'https://www.gsi.go.jp/kikakuchousei/kikakuchousei40182.html');
   for (final asset in const ['NOTICE', 'LICENSE']) {
     try {
       final text = await rootBundle.loadString(asset);
