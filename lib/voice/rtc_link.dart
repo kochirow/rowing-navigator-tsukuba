@@ -2,9 +2,10 @@ import 'dart:async';
 
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 
-import '../config/warning_audio_config.dart';
-import 'pilot_api.dart';
+import 'pilot_build.dart';
+import 'rtc_audio.dart';
 import 'voice_session.dart';
+import 'voice_signal.dart';
 
 // Passing null asks flutter_webrtc for extra audio/video receivers.
 // Publish only the send-only transceiver. SFU offers add receivers later.
@@ -24,98 +25,120 @@ Future<RTCSessionDescription> voiceOffer(RTCPeerConnection pc) async {
 }
 
 class RtcLink implements VoiceLink {
-  RtcLink(String uid, String team, this.failed)
-      : api = PilotApi(uid, team, failed);
-  final void Function() failed;
-  final PilotApi api;
+  RtcLink(String uid, String team, this.audio, this.events) {
+    signal = VoiceSignal(
+      url: Uri.parse(pilotUrl).resolve('/call'),
+      uid: uid,
+      team: team,
+      prove: () => proveMember(uid, team),
+      onMessage: _message,
+      onOnline: (value) {
+        _signalOk = value;
+        _report();
+      },
+      onFailed: events.failed,
+    );
+  }
+  final RtcAudio audio;
+  final VoiceEvents events;
+  late final VoiceSignal signal;
   RTCPeerConnection? _pc;
-  MediaStream? _stream;
-  MediaStreamTrack? _mic;
+  Timer? _drop;
   bool _closed = false;
+  bool _signalOk = true;
+  bool _mediaOk = true;
 
   @override
-  Future<void> microphone(bool enabled) async {
-    if (enabled && _closed) return;
-    // One platform call per edge. Helper.setMicrophoneMute also writes
-    // track.enabled *after* an await, which could undo a later release.
-    await WebRTC.invokeMethod(
-            'setMicrophoneMute', {'trackId': _mic!.id, 'mute': !enabled})
-        .timeout(const Duration(seconds: 1));
+  String? get key => signal.key;
+
+  void _report() {
+    if (!_closed) events.online(_signalOk && _mediaOk);
   }
 
   @override
-  Future<void> open() async {
-    await api.call({'op': 'preflight'});
-    if (_closed) return;
+  Future<void> open({String? replaces}) async {
+    void check() {
+      if (_closed) throw const VoiceError('退出済み');
+    }
+
+    await signal.open();
+    check();
     final pc = await voiceStep(
         '通話準備',
         () => createPeerConnection(
             {'sdpSemantics': 'unified-plan', 'iceServers': []}));
-    if (_closed) return pc.dispose();
+    if (_closed) await pc.dispose();
+    check();
     _pc = pc;
-    voiceAudioActive = true;
-    await voiceStep(
-        '音声設定',
-        () => Helper.setAppleAudioIOMode(AppleAudioIOMode.localAndRemote,
-            preferSpeakerOutput: true));
-    if (_closed) return;
-    MediaStream stream;
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        'video': false,
-        'audio': {
-          'echoCancellation': true,
-          'noiseSuppression': true,
-          'autoGainControl': true
-        }
-      });
-    } catch (_) {
-      throw const VoiceError('マイク設定を確認');
-    }
-    if (_closed) {
-      for (final track in stream.getTracks()) {
-        await track.stop();
-      }
-      return stream.dispose();
-    }
-    _stream = stream;
-    _mic = stream.getAudioTracks().single;
-    _mic!.enabled = false;
-    await voiceStep('マイク消音', () => microphone(false));
-    if (_closed) return;
+    final mic = await audio.open();
+    check();
     await voiceStep(
         '送信設定',
         () => pc.addTransceiver(
-            track: _mic!,
+            track: mic,
             init: RTCRtpTransceiverInit(
                 direction: TransceiverDirection.SendOnly)));
     final offer =
         await voiceStep('音声経路作成', () async => _local(pc, await voiceOffer(pc)));
-    if (_closed) return;
-    final data = await api.call({'op': 'join', 'sdp': offer});
-    if (_closed) return;
-    api.key = data['key'] as String;
+    check();
+    final answer = await signal.join(offer, replaces: replaces);
+    check();
     await voiceStep(
         '音声応答設定',
         () => pc.setRemoteDescription(
-            RTCSessionDescription(opusAnswer(data['sdp']), 'answer')));
+            RTCSessionDescription(opusAnswer(answer), 'answer')));
     for (int i = 0; i < 100 && !_closed; i++) {
       if (await pc.getConnectionState() ==
           RTCPeerConnectionState.RTCPeerConnectionStateConnected) {
-        pc.onConnectionState = (state) {
-          if (!_closed &&
-              (state == RTCPeerConnectionState.RTCPeerConnectionStateFailed ||
-                  state ==
-                      RTCPeerConnectionState
-                          .RTCPeerConnectionStateDisconnected)) {
-            failed();
-          }
-        };
+        pc.onConnectionState = _state;
+        await signal.call({'op': 'ready'});
         return;
       }
       await Future<void>.delayed(const Duration(milliseconds: 100));
     }
+    check();
     throw const VoiceError('RTC接続時間超過', retry: true);
+  }
+
+  // "Disconnected" often recovers by itself, so wait before rebuilding.
+  void _state(RTCPeerConnectionState state) {
+    if (_closed) return;
+    switch (state) {
+      case RTCPeerConnectionState.RTCPeerConnectionStateConnected:
+        _drop?.cancel();
+        _mediaOk = true;
+        _report();
+      case RTCPeerConnectionState.RTCPeerConnectionStateDisconnected:
+        _mediaOk = false;
+        _report();
+        _drop?.cancel();
+        _drop = Timer(const Duration(seconds: 8), _lostMedia);
+        unawaited(signal.probe());
+      case RTCPeerConnectionState.RTCPeerConnectionStateFailed:
+        _lostMedia();
+      default:
+        break;
+    }
+  }
+
+  void _lostMedia() {
+    if (!_closed) events.failed(const VoiceError('音声が途切れました', retry: true));
+  }
+
+  Future<void> _message(Json data) async {
+    if (_closed) return;
+    if (data['op'] == 'room') return events.room(data);
+    if (data['op'] != 'offer') return;
+    // The server sends the next offer only after this answer is accepted.
+    try {
+      final pc = _pc!;
+      await pc.setRemoteDescription(
+          RTCSessionDescription(data['sdp'] as String, 'offer'));
+      final answer = await _local(pc, await pc.createAnswer(_transceiversOnly));
+      await command({'op': 'answer', 'sdp': answer});
+    } catch (_) {
+      _lostMedia();
+    }
   }
 
   Future<String> _local(
@@ -132,48 +155,26 @@ class RtcLink implements VoiceLink {
   }
 
   @override
-  Future<Json> poll() async {
-    final data = await api.call({'op': 'poll'});
-    if (!_closed && data['sdp'] != null) {
-      final pc = _pc!;
-      await pc
-          .setRemoteDescription(RTCSessionDescription(data['sdp'], 'offer'));
-      final answer = await _local(pc, await pc.createAnswer(_transceiversOnly));
-      if (!_closed) await command({'op': 'answer', 'sdp': answer});
-    }
-    return data;
+  Future<void> command(Json data) async {
+    if (!_closed) await signal.call(data);
   }
 
   @override
-  Future<void> command(Json data) async {
-    if (!_closed) await api.call(data);
+  void detach() {
+    _closed = true;
+    _drop?.cancel();
+    signal.detach();
   }
 
   @override
   Future<void> close() async {
     _closed = true;
-    if (_pc != null) voiceAudioActive = false;
-    Future<void> attempt(Future<void> Function() f) async {
-      try {
-        await f().timeout(const Duration(seconds: 2));
-      } catch (_) {
-        // Continue releasing remaining resources even if a plugin fails.
-      }
-    }
-
-    final leave = attempt(api.close);
-    if (_mic != null) {
-      unawaited(attempt(() => microphone(false)));
-      unawaited(attempt(_mic!.stop));
-    }
-    if (_pc != null) {
-      await attempt(_pc!.close);
-      await attempt(_pc!.dispose);
-    }
-    if (_stream != null) await attempt(_stream!.dispose);
-    if (_pc != null) {
-      await attempt(
-          () => Helper.setAppleAudioIOMode(AppleAudioIOMode.remoteOnly));
+    _drop?.cancel();
+    final leave = attempt(signal.close);
+    final pc = _pc;
+    if (pc != null) {
+      await attempt(pc.close);
+      await attempt(pc.dispose);
     }
     await leave;
   }
