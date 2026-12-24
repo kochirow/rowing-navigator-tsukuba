@@ -14,6 +14,7 @@ import 'camera.dart';
 import 'course_arrow.dart';
 import 'heading_dots.dart';
 import 'landscape.dart';
+import 'river_boat_labels.dart';
 import 'river_palette.dart';
 import 'river_path.dart';
 import 'river_traffic.dart';
@@ -158,6 +159,10 @@ class RiverPainter extends CustomPainter {
     }
     if (arrow != null) {
       occupied.add(Rect.fromPoints(arrow.start, arrow.tip).inflate(15));
+    }
+    if (contacts.isNotEmpty) {
+      drawRiverBoatLabels(
+          canvas, contacts, trafficBounds, occupied, trafficStyle);
     }
     if (laneBounds.height >= 26) {
       for (final lane in lanes) {

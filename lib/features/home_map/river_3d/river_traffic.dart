@@ -19,8 +19,9 @@ import 'shell_mesh.dart';
 /// 測位点と針路を基準に、漕手の右・艇首・水面からの高さをカメラへ渡す。
 class RiverContact {
   RiverContact._(this.boat, this.camera, this.origin, this.center, this.meters,
-      this.axis, this.arrival);
+      this.axis, this.arrival, this.fresh);
   final Boat boat;
+  final bool fresh;
   final RiverCamera camera;
   final Offset origin, axis;
   // 画角外から進入する予測だけが見える艇には現在位置の印を描かない。
@@ -43,6 +44,9 @@ class RiverContact {
 
   // 船体と同じ時点の位置から、本体の船体領域6頂点を再投影する。
   late final List<Offset> scope = _scope();
+  late final Path? outline =
+      scope.length == 6 ? (Path()..addPolygon(scope, true)) : null;
+
   List<Offset> _scope() {
     final point = center;
     if (point == null) return const [];
@@ -111,7 +115,7 @@ class RiverContact {
           moving ? RiverArrival.predict(other, warningTimeSeconds) : null;
       if (center == null && !(arrival?.intersects(camera) ?? false)) continue;
       contacts.add(RiverContact._(other, camera, origin, center,
-          distanceMeters(camera.origin, position), axis, arrival));
+          distanceMeters(camera.origin, position), axis, arrival, fresh));
     }
     // 同じ画面に複数艇が入るときはカメラの奥から描く。
     return contacts
@@ -209,8 +213,8 @@ List<Rect> drawRiverTraffic(Canvas canvas, RiverCamera camera,
     if (target != null) occupied.add(target);
   }
   for (final c in contacts) {
-    if (c.scope.length != 6) continue;
-    final ring = Path()..addPolygon(c.scope, true);
+    final ring = c.outline;
+    if (ring == null) continue;
     canvas.drawPath(ring, outline);
     occupied.add(ring.getBounds().inflate(5));
     if (!c.detailed) continue;
