@@ -127,13 +127,17 @@ void drawRiverBanks(
 }
 
 // 奥の草地から斜面、天端、壁面、水際へ。各色はこの頂点から次までの面に使う。
-const _near = [0, 1, 2, 3, 4, 5, 6, 7, 8];
-const _far = [0, 1, 4, 8];
+const _near = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+const _far = [0, 1, 8, 12];
 const _profile = <(double, double, Color)>[
-  (180, bankTopMeters, Color(0xffdcd6bd)),
-  (11, bankTopMeters, Color(0xffbfb396)),
-  (4, 1.4, Color(0xffded3b5)),
-  (1.2, 1.4, Color(0xfff9f7ec)),
+  (180, bankTopMeters, Color(0xffc4ccab)),
+  (11, bankTopMeters, Color(0xffb2c3a1)),
+  (9.6, 2.52, Color(0xffe4e4d9)),
+  (7.25, 2.5, Color(0xff98b198)),
+  (4, 1.4, Color(0xffa9bfa1)),
+  (2.7, 1.4, Color(0xffc1cbb1)),
+  (1.2, 1.4, Color(0xffebece3)),
+  (.25, 1.4, Color(0xfffcfcf5)),
   (0, 1.4, Color(0xffb6c4c1)),
   (0, 1.16, Color(0xffede9dd)),
   (0, .20, Color(0xff768d95)),

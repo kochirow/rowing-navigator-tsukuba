@@ -9,13 +9,84 @@ import 'camera.dart';
 Path riverPath(RiverCamera camera, List<LatLng> points,
     {bool closed = false, bool gapAtMidpoint = false, double clipMargin = 10}) {
   final path = Path();
-  if (points.length < 2) return path;
+  Offset? pen;
+  _project(camera, points, closed, clipMargin, (from, to, entire) {
+    final previous = pen;
+    if (previous == null || (previous - from).distanceSquared > .01) {
+      path.moveTo(from.dx, from.dy);
+    }
+    // 到達域の頂点を残し、画面内に両端が見える長い辺だけ中央を切る。
+    if (gapAtMidpoint && entire && (to - from).distanceSquared >= 16 * 16) {
+      final middle = (from + to) * .5;
+      final halfGap = (to - from) * (3 / (to - from).distance);
+      path.lineTo(middle.dx - halfGap.dx, middle.dy - halfGap.dy);
+      path.moveTo(middle.dx + halfGap.dx, middle.dy + halfGap.dy);
+    }
+    path.lineTo(to.dx, to.dy);
+    pen = to;
+  });
+  return path;
+}
+
+/// 水面上では水平線からの画素距離が投影倍率に比例する。遠景にも細い芯を残す。
+void drawLaneCenter(Canvas canvas, RiverCamera camera, List<LatLng> points,
+    Color color, Color rim) {
+  final border = Path(), core = Path(), distant = Path();
+  Offset? last;
+  final base = camera.center.dy - camera.horizonY;
+  double radius(Offset p) =>
+      (1.55 * (p.dy - camera.horizonY) / base).clamp(.62, 3.2);
+  _project(camera, points, false, 6, (a, b, entire) {
+    final d = b - a;
+    if (d.distanceSquared < 1e-8) return;
+    final ra = radius(a), rb = radius(b);
+    // 最小幅に達した遠景では線をまとめ、断面ごとの縁と継ぎ目の生成を省く。
+    if (ra == .62 && rb == .62) {
+      if (last != a) distant.moveTo(a.dx, a.dy);
+      distant.lineTo(b.dx, b.dy);
+      last = b;
+      return;
+    }
+    last = null;
+    final normal = Offset(-d.dy, d.dx) / d.distance;
+    void strip(Path path, double start, double end) {
+      final u = normal * start, v = normal * end;
+      path
+        ..addPolygon([a - u, b - v, b + v, a + u], true)
+        ..addOval(Rect.fromCircle(center: b, radius: end));
+    }
+
+    strip(border, ra * 1.46 + .4, rb * 1.46 + .4);
+    strip(core, ra, rb);
+  });
+  final paint = Paint()
+    ..strokeJoin = StrokeJoin.round
+    ..strokeCap = StrokeCap.round;
+  void draw(Path tapered, Color fill, double width) {
+    paint
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = width
+      ..color = fill;
+    canvas.drawPath(distant, paint);
+    canvas.drawPath(tapered, paint..style = PaintingStyle.fill);
+  }
+
+  draw(border, rim, 2.61);
+  draw(core, color, 1.24);
+}
+
+void _project(
+    RiverCamera camera,
+    List<LatLng> points,
+    bool closed,
+    double clipMargin,
+    void Function(Offset a, Offset b, bool entire) segmentAt) {
+  if (points.length < 2) return;
   const near = 3.0;
   var a = closed ? points.last : points.first;
   var da = camera.depth(a);
   final screen = Offset.zero & camera.size;
   final bounds = screen.inflate(clipMargin);
-  Offset? pen;
   for (final b in points.skip(closed ? 0 : 1)) {
     final db = camera.depth(b);
     if (da >= near || db >= near) {
@@ -36,31 +107,19 @@ Path riverPath(RiverCamera camera, List<LatLng> points,
         final segment = closed ? (p, q) : _clip(p, q, bounds);
         if (segment != null) {
           final (from, to) = segment;
-          if (pen == null || (pen - from).distanceSquared > .01) {
-            path.moveTo(from.dx, from.dy);
-          }
-          // 到達域の頂点を残し、画面内に両端が見える長い辺だけ中央を切る。
-          if (gapAtMidpoint &&
+          segmentAt(
+              from,
+              to,
               da >= near &&
-              db >= near &&
-              screen.contains(p) &&
-              screen.contains(q) &&
-              (to - from).distanceSquared >= 16 * 16) {
-            final middle = (from + to) * .5;
-            final halfGap = (to - from) * (3 / (to - from).distance);
-            path.lineTo(middle.dx - halfGap.dx, middle.dy - halfGap.dy);
-            path.moveTo(middle.dx + halfGap.dx, middle.dy + halfGap.dy);
-          }
-          path.lineTo(to.dx, to.dy);
-          pen = to;
+                  db >= near &&
+                  screen.contains(p) &&
+                  screen.contains(q));
         }
       }
     }
-    if (db < near && !closed) pen = null;
     a = b;
     da = db;
   }
-  return path;
 }
 
 /// 画面に入る線分だけを破線に分割する。

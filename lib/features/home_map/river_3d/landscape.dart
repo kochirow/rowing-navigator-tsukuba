@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:flutter/foundation.dart' show compute, debugPrint;
@@ -7,15 +8,19 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:google_maps_flutter/google_maps_flutter.dart' show LatLng;
 
 import 'camera.dart';
+import 'elevation.dart';
+import 'streets.dart';
 import 'structures.dart' show structureRadiusKm;
 
 /// 国土地理院の水域外周から生成した陸面と、水際の工作物・橋面。
 /// 登録済みの警告図形とは別の景観データとして端末内で読み込む。
 class RiverLandscape {
   RiverLandscape._(this.extent, this._land, this._wetlands, this._embankments,
-      this._bridges, this._works);
+      this._bridges, this._works, this.elevation, this.streets);
 
   final Rect extent;
+  final RiverElevation? elevation;
+  final RiverStreets? streets;
   final List<_Patch> _land, _wetlands, _embankments, _bridges, _works;
   int get landCount => _land.length;
   int get wetlandCount => _wetlands.length;
@@ -30,17 +35,43 @@ class RiverLandscape {
       _pending ??= _load().then((data) => _cached = data);
 
   static Future<RiverLandscape?> _load() async {
+    Future<ByteData?> optional(String name) async {
+      try {
+        return await rootBundle.load('assets/data/river_$name.bin');
+      } catch (error) {
+        debugPrint('景観の $name を省略します。$error');
+        return null;
+      }
+    }
+
     try {
-      final text =
-          await rootBundle.loadString('assets/data/river_landscape.json');
-      return await compute(decode, text, debugLabel: 'river landscape');
+      final layers = await (
+        rootBundle.loadString('assets/data/river_landscape.json'),
+        optional('elevation'),
+        optional('streets'),
+      ).wait;
+      return await compute(_decodeLayers, layers,
+          debugLabel: 'river landscape');
     } catch (error) {
       debugPrint('登録済みの護岸と構造物を描画します。$error');
       return null;
     }
   }
 
-  static RiverLandscape decode(String raw) {
+  static RiverLandscape decode(String raw) => _decodeLayers((raw, null, null));
+
+  static RiverLandscape _decodeLayers((String, ByteData?, ByteData?) layers) {
+    final (raw, heights, roads) = layers;
+    T? optional<T>(ByteData? bytes, T Function(ByteData) parse) {
+      if (bytes == null) return null;
+      try {
+        return parse(bytes);
+      } on FormatException catch (error) {
+        debugPrint('景観の $T を省略します。$error');
+        return null;
+      }
+    }
+
     final data = jsonDecode(raw) as Map<String, dynamic>;
     final box = (data['bounds'] as List).cast<num>();
     if (data['version'] != 1 || box.length != 4) {
@@ -71,28 +102,43 @@ class RiverLandscape {
     List<_Patch> structures(String key) => [
           for (final polygon in data[key] as List) _Patch([ring(polygon)])
         ];
-    return RiverLandscape._(extent, land, surfaces('wetlands'),
-        surfaces('embankments'), structures('bridges'), structures('works'));
+    return RiverLandscape._(
+        extent,
+        land,
+        surfaces('wetlands'),
+        surfaces('embankments'),
+        structures('bridges'),
+        structures('works'),
+        optional(heights, RiverElevation.decode),
+        optional(roads, RiverStreets.decode));
   }
 
   /// 地表の種類ごとに一括で塗り、250m区画の継ぎ目と内側の水面を保つ。
-  void paintLand(Canvas canvas, RiverCamera camera) {
+  void paintLand(Canvas canvas, RiverCamera camera,
+      {double Function(Offset)? groundAt}) {
     final horizon = Offset(camera.center.dx, camera.horizonY);
     final paint = Paint();
-    void draw(List<_Patch> surface, Color middle, Color near) {
+    Path? draw(List<_Patch> surface, Color middle, Color near) {
       Path? ground;
       for (final patch in surface) {
         if (!patch.visible(camera)) continue;
         ground ??= Path()..fillType = PathFillType.evenOdd;
         patch.append(ground, camera, 0);
       }
-      if (ground == null) return;
+      if (ground == null) return null;
       paint.shader = Gradient.linear(horizon, camera.center,
           [const Color(0xffdce8e8), middle, near], const [0, .46, 1]);
       canvas.drawPath(ground, paint);
+      return ground;
     }
 
-    draw(_land, const Color(0xffdcd6bd), const Color(0xffbfb396));
+    final land = draw(_land, const Color(0xffd6ddd0), const Color(0xffc4ccab));
+    if (land != null && groundAt != null && streets != null) {
+      canvas.save();
+      canvas.clipPath(land, doAntiAlias: false);
+      streets!.paint(canvas, camera, groundAt);
+      canvas.restore();
+    }
     draw(_wetlands, const Color(0xffc1cbb4), const Color(0xff93a68a));
     draw(_embankments, const Color(0xffbcc9c9), const Color(0xff89a0a5));
   }

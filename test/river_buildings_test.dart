@@ -31,26 +31,27 @@ ByteData buildings(List<(int, int, int)> rows) {
   return data;
 }
 
-// 自艇の南100mを区画中心にしたRFT2。北東が欠けたL字、内庭を1か所持つ。
-ByteData footprint() {
-  const rings = [
-    [(-24, -18), (-24, 18), (-8, 18), (-8, -4), (24, -4), (24, -18)],
-    [(-22, 6), (-12, 6), (-12, 14), (-22, 14)],
-  ];
+// 自艇の南100mを区画中心にしたRFT2。既定は北東が欠けた中庭付きのL字。
+ByteData footprint(
+    {List<List<(int, int)>> rings = const [
+      [(-24, -18), (-24, 18), (-8, 18), (-8, -4), (24, -4), (24, -18)],
+      [(-22, 6), (-12, 6), (-12, 14), (-22, 14)],
+    ]}) {
   const le = Endian.little;
   const north = 111319.49079327358;
   final east = north * math.cos(36.08 * math.pi / 180);
-  final data = ByteData(55 + 4 + 10 * 4)
-    ..setUint32(0, 0x52465432)
-    ..setUint32(4, 1, le)
-    ..setFloat64(8, 140.2 - 64 / east, le)
-    ..setFloat64(16, 36.08 - 164 / north, le)
-    ..setFloat64(24, east, le)
-    ..setFloat64(32, north, le)
-    ..setUint16(40, 128, le)
-    ..setUint16(42, 1, le)
-    ..setUint16(46, 1, le)
-    ..setUint8(54, rings.length);
+  final data =
+      ByteData(55 + rings.length * 2 + rings.expand((r) => r).length * 4)
+        ..setUint32(0, 0x52465432)
+        ..setUint32(4, 1, le)
+        ..setFloat64(8, 140.2 - 64 / east, le)
+        ..setFloat64(16, 36.08 - 164 / north, le)
+        ..setFloat64(24, east, le)
+        ..setFloat64(32, north, le)
+        ..setUint16(40, 128, le)
+        ..setUint16(42, 1, le)
+        ..setUint16(46, 1, le)
+        ..setUint8(54, rings.length);
   var cursor = 55;
   for (final ring in rings) {
     data.setUint16(cursor, ring.length, le);
@@ -167,6 +168,16 @@ void main() {
     }
   });
 
+  test('小さい四角形の建物は外形が凸形のときだけ棟を付ける', () {
+    for (final (corner, pitched) in const [((6, 4), true), ((-1, -1), false)]) {
+      final data = footprint(rings: [
+        [(-6, -4), (6, -4), corner, (-6, 4)],
+      ]);
+      final town = RiverBuildings.decodeLayers((null, data));
+      expect(town.visible(camera(0)).single.pitched, pitched);
+    }
+  });
+
   test('L字形の壁と屋根を描き、張り出しの内側を空ける', () async {
     final recorder = PictureRecorder();
     final cam = camera(0);
@@ -203,6 +214,51 @@ void main() {
     expect(alpha(cam.center), 0);
     image.dispose();
     picture.dispose();
+  });
+
+  test('両方向から見た住宅の手前の壁は地面まで続く', () async {
+    final town = RiverBuildings.decode(buildings([(0, -60, 12), (0, 60, 12)]));
+    for (final heading in [0.0, 180.0]) {
+      final cam = camera(heading);
+      final recorder = PictureRecorder();
+      drawTownscape(Canvas(recorder), cam, town);
+      final picture = recorder.endRecording();
+      final image = await picture.toImage(844, 390);
+      final pixels = (await image.toByteData())!;
+      int alpha(double height) {
+        final p = cam.local(0, -56, bankTopMeters + height);
+        return pixels.getUint8((844 * p.dy.round() + p.dx.round()) * 4 + 3);
+      }
+
+      expect(alpha(.55), 255);
+      expect(alpha(-1), 0);
+      image.dispose();
+      picture.dispose();
+    }
+  });
+
+  test('建物の中心の地盤高に合わせ、カメラを横切る棟を除く', () async {
+    final town = RiverBuildings.decode(buildings([(0, -60, 12)]));
+    final cam = camera(0);
+    for (final ground in [9.0, 400.0]) {
+      final recorder = PictureRecorder();
+      drawTownscape(Canvas(recorder), cam, town, groundAt: (p) {
+        expect(p, const Offset(0, -60));
+        return ground;
+      });
+      final picture = recorder.endRecording();
+      final image = await picture.toImage(844, 390);
+      final pixels = (await image.toByteData())!;
+      int alpha(double height) {
+        final p = cam.local(0, -56, height);
+        return pixels.getUint8((844 * p.dy.round() + p.dx.round()) * 4 + 3);
+      }
+
+      expect(alpha(10), ground == 9 ? 255 : 0);
+      expect(alpha(5), 0);
+      image.dispose();
+      picture.dispose();
+    }
   });
 
   test('同梱データを共有し、桜川上流・河口・霞ヶ浦の往復で視野を絞る', () async {

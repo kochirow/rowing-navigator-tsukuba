@@ -64,6 +64,8 @@ class RiverCamera {
   final double _baseHorizon;
   // 艇・岸・構造物に同一の倍率を適用する。
   late final _focal = _baseFocal * zoom;
+  late final horizontalHalfAngle =
+      math.atan(math.max(center.dx, size.width - center.dx) / _focal);
   late final double horizonY = center.dy + (_baseHorizon - center.dy) * zoom;
   late final _pitch = math.atan2(center.dy - _baseHorizon, _baseFocal);
   late final _sin = math.sin(_pitch);

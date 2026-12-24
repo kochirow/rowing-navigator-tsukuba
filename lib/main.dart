@@ -225,9 +225,13 @@ Stream<LicenseEntry> _appLicenses() async* {
   }
   yield LicenseEntryWithLineBreaks(
       ['国土地理院ベクトルタイル提供実験'],
-      '桜川・霞ヶ浦の地形、橋面、工作物は、国土地理院ベクトルタイル提供実験のデータを加工して作成。\n'
+      '桜川・霞ヶ浦の地形、建物、道路、橋面、工作物は、国土地理院ベクトルタイル提供実験のデータを加工して作成。\n'
       'https://maps.gsi.go.jp/development/vt.html\n'
       'https://www.gsi.go.jp/kikakuchousei/kikakuchousei40182.html');
+  yield LicenseEntryWithLineBreaks(
+      ['国土地理院 標高タイル'],
+      '沿岸の地盤高と山並みは、国土地理院の標高タイル（DEM5A・DEM10B）を加工して作成。\n'
+      'https://maps.gsi.go.jp/development/ichiran.html#dem');
   for (final asset in const ['NOTICE', 'LICENSE']) {
     try {
       final text = await rootBundle.loadString(asset);

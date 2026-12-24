@@ -65,6 +65,9 @@ class RiverPainter extends CustomPainter {
     canvas.save();
     canvas.clipRect(Offset.zero & size);
     _surface(canvas, camera);
+    final terrain = landscape?.elevation;
+    final groundAt = terrain?.groundFor(camera) ?? _flatGround;
+    terrain?.paintRidges(canvas, camera);
     final course = guidance;
     final palette = RiverPalette(course?.status ?? CourseStatus.onCourse);
     final lanes = divider.isEmpty || course == null
@@ -75,26 +78,22 @@ class RiverPainter extends CustomPainter {
     for (final lane in lanes) {
       lane.paintWater(canvas);
     }
-    canvas.restore();
-    // 先に水面を描き、進路が岸に向いたときも陸地や橋の上に点線を重ねない。
     final shell = RiverShellProjection(boat.boatType, camera);
     final heading = drawHeadingDots(canvas, shell);
-    landscape?.paintLand(canvas, camera);
-    drawRiverBanks(canvas, camera, shores, landExtent: landscape?.extent);
-    if (buildings case final town?) drawTownscape(canvas, camera, town);
-    landscape?.paintStructures(canvas, camera);
     if (course != null) {
-      final path = riverPath(camera, course.route);
-      // 濃紺の縁でマゼンタの航路線と緑の水面を分ける。
-      _stroke(canvas, path, RiverPalette.courseRim.withValues(alpha: .84), 5.5);
-      _stroke(canvas, path, palette.route, 2.8);
-      canvas.save();
-      canvas.clipRect(Rect.fromLTRB(
-          0, camera.local(0, -210, 0).dy, size.width, size.height));
-      _stroke(canvas, riverPath(camera, divider), const Color(0xeaffffff), 2.4,
+      // 案内線と境界は水面に描き、手前の岸、建物、橋で隠す。
+      _stroke(canvas, riverPath(camera, divider), const Color(0xeaffffff), 2,
           dashed: true);
-      canvas.restore();
+      drawLaneCenter(canvas, camera, course.visibleRoute, palette.route,
+          RiverPalette.courseRim.withValues(alpha: .84));
     }
+    canvas.restore();
+    landscape?.paintLand(canvas, camera, groundAt: groundAt);
+    drawRiverBanks(canvas, camera, shores, landExtent: landscape?.extent);
+    if (buildings case final town?) {
+      drawTownscape(canvas, camera, town, groundAt: groundAt);
+    }
+    landscape?.paintStructures(canvas, camera);
     for (final area in nearby) {
       if (area.points.length < 3) continue;
       final shore = area.kind == StaticObstacleKind.shore;
@@ -198,12 +197,20 @@ class RiverPainter extends CustomPainter {
       oldDelegate.domains != domains;
 }
 
+double _flatGround(Offset p) => bankTopMeters;
+
 void _surface(Canvas canvas, RiverCamera camera) {
   final size = camera.size;
   final horizon = camera.horizonY;
   final top = Offset(0, horizon);
   final bottom = Offset(0, size.height);
-  canvas.drawRect(Offset.zero & size, Paint()..color = const Color(0xffe8f3f6));
+  if (horizon > 0) {
+    canvas.drawRect(
+        Rect.fromLTWH(0, 0, size.width, horizon + 1),
+        Paint()
+          ..shader = ui.Gradient.linear(Offset.zero, Offset(0, horizon),
+              const [Color(0xffcde6f2), Color(0xfff2f6f1)]));
+  }
   // 水平線近くの明度だけを上げ、航路線と警告色の背景を静かに保つ。
   canvas.drawRect(
       Rect.fromLTRB(0, horizon, size.width, size.height),

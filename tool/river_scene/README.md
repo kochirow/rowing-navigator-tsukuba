@@ -8,6 +8,8 @@
 
 ```powershell
 uv run --script tool/river_scene/build_river_landscape.py --cache-dir build/gsi-tiles
+uv run --script tool/river_scene/build_river_elevation.py
+uv run --script tool/river_scene/build_river_streets.py --cache-dir build/gsi-tiles
 uv run --script tool/river_scene/build_river_footprints.py --cache-dir build/gsi-tiles
 blender --background --factory-startup --python-exit-code 1 --python tool/river_scene/build_bridges.py -- --blend-dir build/bridges
 $env:FLUTTER_ROOT = Split-Path -Parent (Split-Path -Parent (Get-Command flutter).Source)

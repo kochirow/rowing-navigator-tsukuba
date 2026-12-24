@@ -136,11 +136,12 @@ class _Footprint {
     }
     bounds = box;
     radius = .51 * math.sqrt(box.width * box.width + box.height * box.height);
-    pitched = area < 200 && rings.length == 1 && corners.length == 4;
+    // 凹形や中庭のある棟は、輪郭内で納まる陸屋根にする。
+    pitched = area < 200 && rings.length == 1 && _convexQuad(corners);
     if (pitched &&
         (corners[1] - corners[0]).distanceSquared <
             (corners[2] - corners[1]).distanceSquared) {
-      // 切妻屋根の棟を長い辺に沿わせる。
+      // 切妻・寄棟屋根の棟を長い辺に沿わせる。
       rings[0] = [corners[1], corners[2], corners[3], corners[0]];
     }
   }
@@ -150,4 +151,14 @@ class _Footprint {
   late final Rect bounds;
   late final double radius;
   late final bool pitched;
+
+  static bool _convexQuad(List<Offset> p) {
+    if (p.length != 4) return false;
+    for (int i = 0; i < 4; i++) {
+      final a = p[(i + 1) % 4] - p[i];
+      final b = p[(i + 2) % 4] - p[(i + 1) % 4];
+      if (a.dx * b.dy <= b.dx * a.dy) return false;
+    }
+    return true;
+  }
 }

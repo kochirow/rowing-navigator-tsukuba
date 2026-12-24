@@ -81,7 +81,7 @@ void main() {
     for (final (p, color) in const [
       (LatLng(36.0836452, 140.2322716), Color(0xff93a68a)),
       (LatLng(36.0795930, 140.2153071), Color(0xff89a0a5)),
-      (LatLng(36.0773754, 140.1930644), Color(0xffbfb396)),
+      (LatLng(36.0773754, 140.1930644), Color(0xffc4ccab)),
     ]) {
       final camera = RiverCamera(
           origin: p, heading: 0, zoom: 2, size: const Size(400, 400));

@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui';
 
@@ -7,6 +8,7 @@ import 'package:rowing_navigator/features/home_map/river_3d/camera.dart';
 import 'package:rowing_navigator/features/home_map/river_3d/heading_dots.dart';
 import 'package:rowing_navigator/features/home_map/river_3d/river_lanes.dart';
 import 'package:rowing_navigator/features/home_map/river_3d/river_palette.dart';
+import 'package:rowing_navigator/features/home_map/river_3d/river_path.dart';
 import 'package:rowing_navigator/features/home_map/river_3d/shell.dart';
 import 'package:rowing_navigator/services/rowing_course_guidance.dart';
 import 'package:rowing_navigator/types/boat_type.dart';
@@ -26,6 +28,36 @@ Future<Uint8List> _render(Size size, void Function(Canvas) paint) async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('中心線は画面の手前まで届き、遠くほど細くなる。背面への折返しを描かない', () async {
+    const size = Size(844, 390);
+    const origin = LatLng(36, 140);
+    for (final zoom in [.75, 1.0, 2.0]) {
+      final camera =
+          RiverCamera(origin: origin, heading: 0, size: size, zoom: zoom);
+      final data = await _render(
+          size,
+          (canvas) => drawLaneCenter(
+              canvas,
+              camera,
+              const [
+                LatLng(35.992, 140),
+                origin,
+                LatLng(36.002, 140),
+                LatLng(36.003, 140.002)
+              ],
+              RiverPalette.activeCourse,
+              RiverPalette.courseRim));
+      int width(int y) => [
+            for (int x = 0; x < 844; x++)
+              if (data[4 * (844 * y + x) + 3] > 90) x
+          ].length;
+      final farY = math.max(2, (camera.horizonY + 14).ceil());
+      expect(width(farY), greaterThan(0));
+      expect(width(farY), lessThan(width(389)));
+      expect(width(389), lessThanOrEqualTo(12));
+      if (camera.horizonY > 0) expect(width(0), 0);
+    }
+  });
   test('往復とも自艇側の水面は良好と注意で緑、修正で赤。対向側の水面と外周は透明', () async {
     final fixture = await RiverPassFixture.load();
     const size = Size(844, 390);
