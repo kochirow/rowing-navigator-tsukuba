@@ -82,7 +82,7 @@ void main() {
     }
   });
 
-  test('画角端には矢尻、実目標には矢尻と白い輪を描く', () async {
+  test('白い点は目標が画面内にあるときだけ矢尻の内側に描く', () async {
     final recorder = PictureRecorder();
     final canvas = Canvas(recorder);
     const color = RiverPalette(CourseStatus.correct);
@@ -96,13 +96,16 @@ void main() {
     final data = (await image.toByteData(format: ImageByteFormat.rawRgba))!;
     image.dispose();
     int alpha(int x, int y) => data.getUint8((y * 120 + x) * 4 + 3);
-    expect(alpha(30, 103), greaterThan(200));
+    int green(int x, int y) => data.getUint8((y * 120 + x) * 4 + 1);
+    expect(green(30, 86), greaterThan(240));
+    expect(green(90, 86), lessThan(80));
+    expect(alpha(30, 103), 0);
     expect(alpha(90, 103), 0);
     expect(alpha(90, 93), 255);
     expect(alpha(99, 74), 255);
   });
 
-  test('進路修正の軸と矢尻は両面が赤く、中央の稜線と側面の輝度が異なる', () async {
+  test('進路修正時は細い軸と矢尻の両面に赤い陰影が残る', () async {
     final recorder = PictureRecorder();
     final canvas = Canvas(recorder);
     const color = RiverPalette(CourseStatus.correct);
@@ -125,13 +128,14 @@ void main() {
       return r;
     }
 
-    for (final y in [42, 78]) {
-      expect(red(29, y), greaterThan(red(34, y)));
-    }
-    expect(red(37, 42), lessThan(red(34, 42)));
-    expect(red(31, 42), greaterThan(red(34, 42)));
-    red(24, 78);
-    red(40, 78);
+    expect(red(30, 42), greaterThan(red(33, 42)));
+    expect(red(25, 78), greaterThan(red(38, 78)));
+    // 軸は幅4.7、二重縁を含めても左右5論理ピクセルの外に出ない。
+    int alpha(int x) => pixels.getUint8((64 * 42 + x) * 4 + 3);
+    expect(alpha(26), 0);
+    expect(alpha(28), 255);
+    expect(alpha(35), 255);
+    expect(alpha(37), 0);
   });
 
   test('短い矢印と無効な座標で描画状態を保持する', () {

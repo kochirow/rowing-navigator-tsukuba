@@ -3,118 +3,87 @@ import 'package:flutter/material.dart';
 
 import 'river_palette.dart';
 
-/// startからtipへ向かう立体矢印。tipOnly:trueは同一形状の頭部だけを再描画する。
+/// 艇首から目標へ伸びる進路矢印。艇と重なる場合は矢尻だけを前面に描き直す。
 void drawCourseArrow(Canvas canvas, Offset start, Offset tip, Color color,
     {bool tipOnly = false, bool clipped = false}) {
-  if (!tip.isFinite) return;
-  final base = color.withAlpha(255); // 再描画時の濃度変化を防ぐ
-  final sideColor = Color.lerp(base, Colors.black, 0.5)!;
-
-  void drawRing() {
-    // 白い輪は水面上の目標座標にだけ付ける。
-    if (clipped) return;
-    final ring = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3.5
-      ..color = sideColor;
-    canvas.drawCircle(tip, 7, ring);
-    canvas.drawCircle(
-        tip,
-        7,
-        ring
-          ..strokeWidth = 2
-          ..color = Colors.white);
-  }
-
   final delta = tip - start;
-  final len = delta.distance;
-  if (!len.isFinite || len < 1) {
-    drawRing(); // 方向が定まらない場合は目標リングのみ
-    return;
-  }
+  final length = delta.distance;
+  if (!length.isFinite || length < 1) return;
 
-  final u = delta / len;
+  final u = delta / length;
   final n = Offset(-u.dy, u.dx);
-  Offset at(double along, double side) => start + u * along + n * side;
+  Offset at(double back, double side) => tip - u * back + n * side;
 
-  // 25px未満は全体を縮小。短い矢印では頭部を詰めて軸を残す。
-  final k = math.min(1.0, len / 25);
-  final headLen = math.min(24.0, len * 0.64);
-  final headHalf = 13 * k * (headLen / 24).clamp(0.8, 1.0);
-  final shaftHalf = 4.5 * k;
-  final neck = len - headLen;
-  final depth = const Offset(2.5, 3.5) * k; // 画面右下への厚み
-
-  final top = <Offset>[
-    at(0, -shaftHalf),
-    at(neck, -shaftHalf),
-    at(neck, -headHalf),
-    tip,
-    at(neck, headHalf),
-    at(neck, shaftHalf),
-    at(0, shaftHalf),
-  ];
-
-  // 上面を厚み方向に掃引した外形。巻き方向を揃えて穴を防ぐ。
-  final body = Path()
-    ..addPolygon(top, true)
-    ..addPolygon([for (final p in top) p + depth], true);
-  for (var i = 0; i < top.length; i++) {
-    final a = top[i], b = top[(i + 1) % top.length];
-    final e = b - a;
-    final quad = [a, b, b + depth, a + depth];
-    final positive = e.dx * depth.dy - e.dy * depth.dx >= 0;
-    body.addPolygon(positive ? quad : quad.reversed.toList(), true);
-  }
+  // 先端を目標に固定し、画面端で短くなったときも軸を残す。
+  final scale = (length / 46).clamp(.42, 1.0);
+  final head = math.min(22.0 * scale, length * .65);
+  final wing = 11.5 * scale;
+  final stem = 2.35 * scale;
+  final neck = head * .74;
+  final tail = math.max(head, length - 1);
+  final shape = Path()
+    ..addPolygon([
+      tip,
+      at(head, wing),
+      at(neck, stem),
+      at(tail, stem),
+      at(tail, -stem),
+      at(neck, -stem),
+      at(head, -wing),
+    ], true);
 
   canvas.save();
   if (tipOnly) {
     canvas.clipPath(Path()
       ..addPolygon([
-        at(neck - 6, -24),
-        at(len + 14, -24),
-        at(len + 14, 24),
-        at(neck - 6, 24),
+        at(-8, -22),
+        at(-8, 22),
+        at(head + 4, 22),
+        at(head + 4, -22),
       ], true));
   }
 
-  // 濃紺と白の二重縁で、明るい岸と暗い水面の両方に輪郭を残す。
-  final rim = Paint()
+  // 濃紺と白の二重縁で、岸や水面の上でも細い軸を見分けられるようにする。
+  final edge = Paint()
     ..style = PaintingStyle.stroke
     ..strokeJoin = StrokeJoin.round
-    ..strokeWidth = 5
-    ..color = RiverPalette.courseRim;
-  canvas.drawPath(body, rim);
+    ..strokeCap = StrokeCap.round;
   canvas.drawPath(
-      body,
-      rim
-        ..strokeWidth = 3
+      shape,
+      edge
+        ..strokeWidth = 4.2 * scale
+        ..color = RiverPalette.courseRim);
+  canvas.drawPath(
+      shape,
+      edge
+        ..strokeWidth = 2.25 * scale
         ..color = Colors.white);
-  canvas.drawPath(body, Paint()..color = sideColor);
-  canvas.drawPath(Path()..addPolygon(top, true), Paint()..color = base);
+  canvas.drawPath(shape, Paint()..color = color);
 
-  // 左上光源による稜線両側の明暗。
-  for (final s in const [-1.0, 1.0]) {
-    final light = s * (n.dx * -0.58 + n.dy * -0.81);
-    final facet = Color.lerp(
-        base, light >= 0 ? Colors.white : Colors.black, 0.24 * light.abs())!;
-    canvas.drawPath(
-        Path()
-          ..addPolygon([
-            start,
-            at(0, s * shaftHalf),
-            at(neck, s * shaftHalf),
-            at(neck, s * headHalf),
-            tip,
-          ], true),
-        Paint()..color = facet);
-  }
-  canvas.drawLine(
-      start,
+  final shadow = Path()
+    ..addPolygon([
       tip,
-      Paint()
-        ..strokeWidth = 1
-        ..color = Color.lerp(base, Colors.white, 0.35)!);
+      at(head, -wing),
+      at(neck, -stem),
+      at(tail, -stem),
+      at(tail, 0),
+    ], true);
+  canvas.drawPath(shadow, Paint()..color = const Color(0x2b0b1f36));
+  final highlight = Path()
+    ..addPolygon([
+      tip,
+      at(head, wing),
+      at(head * .72, stem),
+      at(head * .65, 0),
+    ], true);
+  canvas.drawPath(highlight, Paint()..color = const Color(0x28ffffff));
+
+  // 目標が画面内にあるときだけ、矢尻の内側に白い点を置く。
+  if (!clipped) {
+    final dot = at(head * .46, 0);
+    canvas.drawCircle(
+        dot, 2.5 * scale, Paint()..color = const Color(0x66042438));
+    canvas.drawCircle(dot, 1.75 * scale, Paint()..color = Colors.white);
+  }
   canvas.restore();
-  drawRing();
 }
