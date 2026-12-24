@@ -62,13 +62,14 @@ void main() {
     final fixture = await RiverPassFixture.load();
     const size = Size(844, 390);
     for (final returning in [false, true]) {
-      for (final (degrees, status) in const [
+      for (final (degrees, status) in [
         (0.0, CourseStatus.onCourse),
-        (30.0, CourseStatus.caution),
+        (returning ? 10.0 : 27.0, CourseStatus.caution),
+        (30.0, CourseStatus.correct),
         (55.0, CourseStatus.correct),
       ]) {
         final frame = fixture.frame(
-            aft: status == CourseStatus.correct ? 8 : 0,
+            aft: degrees == 55 ? 8 : 0,
             returning: returning,
             headingOffset: returning ? -degrees : degrees);
         final course = frame.guidance;

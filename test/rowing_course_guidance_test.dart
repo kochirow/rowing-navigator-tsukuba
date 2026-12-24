@@ -224,9 +224,58 @@ void main() {
         isPositive);
     expect(_resolve(_boat(_at(120, 10), heading: 359))!.correctionDegrees,
         closeTo(1, 0.01));
-    final drifting = _resolve(_boat(_at(120, 10), heading: 20))!;
+    final drifting = _resolve(_boat(_at(120, 10), heading: 19))!;
     expect(drifting.status, CourseStatus.caution);
-    expect(drifting.correctionDegrees, closeTo(-20, 0.01));
+    expect(drifting.correctionDegrees, closeTo(-19, 0.01));
+  });
+
+  test('境界まで約7秒なら左右とも補正角20度から赤に変わる', () {
+    final center = _at(120, 10);
+    final bearing = getHeading(center, _resolve(_boat(center))!.target);
+    for (final side in [-1.0, 1.0]) {
+      for (final angle in [19.9, 20.0, 20.1]) {
+        final heading = (bearing - side * angle) % 360;
+        final result = _resolve(_boat(center, heading: heading))!;
+        expect(result.status,
+            angle < 20 ? CourseStatus.caution : CourseStatus.correct,
+            reason: '補正角 ${result.correctionDegrees}°');
+      }
+    }
+  });
+
+  test('補正角30度では10秒先のレーン境界を越える速度から赤にする', () {
+    final center = _at(120, 10);
+    // 横距離10m、横速度は艇速の半分。境界は最後の頂点と最初の頂点を結ぶ辺。
+    for (final speed in [1.99, 2.01]) {
+      final result = _resolve(_boat(center, heading: 330, speed: speed))!;
+      expect(result.status,
+          speed < 2 ? CourseStatus.caution : CourseStatus.correct);
+    }
+  });
+
+  test('補正角がほぼ0度でも直進して4秒以内にレーン端へ届く場合は赤', () {
+    final point = _at(285, 10);
+    expect(_resolve(_boat(point, speed: 3.7))!.status,
+        isNot(CourseStatus.correct));
+    expect(_resolve(_boat(point, speed: 3.8))!.status, CourseStatus.correct);
+  });
+
+  test('10秒後に自レーン内へ戻っていても途中で通る凹部を拾う', () {
+    final lane = _lane([
+      _at(0, 0),
+      _at(0, 50),
+      _at(129, 50),
+      _at(129, 29),
+      _at(130, 29),
+      _at(130, 50),
+      _at(300, 50),
+      _at(300, 0),
+    ]);
+    final boat = _boat(_at(120, 25), heading: 30);
+    final straight = _resolver([_lane(_box(0, 300, 0, 50))]);
+    expect(_resolve(boat, lanes: straight)!.status, CourseStatus.onCourse);
+    expect(
+        _resolve(boat, lanes: _resolver([lane]))!.status, CourseStatus.correct);
   });
 
   test('停止、逆走、横断、古い測位、測位精度不足、警告中は方向を示さない', () {
@@ -337,7 +386,7 @@ void main() {
     }
   });
 
-  test('レーンの曲がりで直進すると中央帯を外れる場合、進路の修正を予告する', () {
+  test('曲がりで5秒後に境界に達し補正角が約27度なら赤にする', () {
     final lanes = _resolver([
       _lane([
         _at(0, 0),
@@ -351,7 +400,7 @@ void main() {
       ])
     ]);
     final result = _resolve(_boat(_at(120, 10)), lanes: lanes)!;
-    expect(result.status, CourseStatus.caution);
+    expect(result.status, CourseStatus.correct);
     expect(result.correctionDegrees, closeTo(26.565, 0.1));
   });
 }

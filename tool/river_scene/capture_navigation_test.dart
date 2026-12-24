@@ -186,6 +186,57 @@ Widget preview(RiverPassFrame frame, WarningAudioVolume volume, Size size) {
   );
 }
 
+Future<RiverPainter> recordScene(WidgetTester tester, GlobalKey key,
+    String name, Size size, double zoom) async {
+  expect(tester.takeException(), isNull);
+  final scene = find.byKey(const ValueKey('riverScene'));
+  expect(scene, findsOneWidget);
+  final paint = find.descendant(of: scene, matching: find.byType(CustomPaint));
+  RiverPainter current() =>
+      tester.widget<CustomPaint>(paint).painter! as RiverPainter;
+  // 艇央から短くスワイプし、カメラの実測倍率に合わせて残りの移動量を調整する。
+  if ((current().camera.zoom - zoom).abs() > .001) {
+    final center = tester.getTopLeft(scene) + current().camera.center;
+    final swipes = ((zoom - 1).abs() / .75).ceil();
+    for (var i = 1; i <= swipes; i++) {
+      final step = 1 + (zoom - 1) * i / swipes;
+      final gesture = await tester.startGesture(center);
+      var point = center;
+      for (var j = 0; j < 7; j++) {
+        final delta = (current().camera.zoom - step) * 100;
+        if (delta.abs() < .01) break;
+        point += Offset(0, delta.clamp(-22.0, 22.0));
+        expect((Offset.zero & size).contains(point), isTrue, reason: name);
+        await gesture.moveTo(point);
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await gesture.up();
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(current().camera.zoom, closeTo(step, .001), reason: name);
+    }
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(milliseconds: 250));
+  }
+  final painter = current();
+  expect(painter.landscape, isNotNull);
+  expect(painter.camera.zoom, closeTo(zoom, .001), reason: name);
+  expect(tester.takeException(), isNull);
+  await tester.runAsync(() async {
+    final boundary =
+        key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+    final image = await boundary.toImage(pixelRatio: 2);
+    try {
+      final png = (await image.toByteData(format: ui.ImageByteFormat.png))!;
+      File('$out/$name.png')
+        ..createSync(recursive: true)
+        ..writeAsBytesSync(png.buffer.asUint8List());
+    } finally {
+      image.dispose();
+    }
+  });
+  return painter;
+}
+
 void main() {
   testWidgets('桜川の模擬測位を本体の一人称画面に出力する', (tester) async {
     tester.view.devicePixelRatio = 3;
@@ -209,55 +260,7 @@ void main() {
         await tester.pumpWidget(
             RepaintBoundary(key: key, child: preview(frame, volume, size)));
         await tester.pump(const Duration(milliseconds: 250));
-        expect(tester.takeException(), isNull);
-        final scene = find.byKey(const ValueKey('riverScene'));
-        expect(scene, findsOneWidget);
-        final paint =
-            find.descendant(of: scene, matching: find.byType(CustomPaint));
-        RiverPainter current() =>
-            tester.widget<CustomPaint>(paint).painter! as RiverPainter;
-        // 艇央から短くスワイプし、カメラの実測倍率に合わせて残りの移動量を調整する。
-        if (zoom != 1) {
-          final center = tester.getTopLeft(scene) + current().camera.center;
-          final swipes = ((zoom - 1).abs() / .75).ceil();
-          for (var i = 1; i <= swipes; i++) {
-            final step = 1 + (zoom - 1) * i / swipes;
-            final gesture = await tester.startGesture(center);
-            var point = center;
-            for (var j = 0; j < 7; j++) {
-              final delta = (current().camera.zoom - step) * 100;
-              if (delta.abs() < .01) break;
-              point += Offset(0, delta.clamp(-22.0, 22.0));
-              expect((Offset.zero & size).contains(point), isTrue,
-                  reason: name);
-              await gesture.moveTo(point);
-              await tester.pump(const Duration(milliseconds: 16));
-            }
-            await gesture.up();
-            await tester.pump(const Duration(milliseconds: 16));
-            expect(current().camera.zoom, closeTo(step, .001), reason: name);
-          }
-          await tester.pump(const Duration(seconds: 2));
-          await tester.pump(const Duration(milliseconds: 250));
-        }
-        final painter = current();
-        expect(painter.landscape, isNotNull);
-        expect(painter.camera.zoom, closeTo(zoom, .001), reason: name);
-        expect(tester.takeException(), isNull);
-        await tester.runAsync(() async {
-          final boundary =
-              key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-          final image = await boundary.toImage(pixelRatio: 2);
-          try {
-            final png =
-                (await image.toByteData(format: ui.ImageByteFormat.png))!;
-            File('$out/$name.png')
-              ..createSync(recursive: true)
-              ..writeAsBytesSync(png.buffer.asUint8List());
-          } finally {
-            image.dispose();
-          }
-        });
+        final painter = await recordScene(tester, key, name, size, zoom);
         final g = frame.guidance, b = frame.boat, other = frame.others.single;
         final arrow = painter.camera.arrow(g.target);
         final target = painter.camera.project(g.target);
@@ -324,7 +327,7 @@ void main() {
           final caution = fixture.frame(
               aft: 0,
               returning: returning,
-              headingOffset: returning ? -30 : 30);
+              headingOffset: returning ? -10 : 27);
           expect(passing.guidance.status, CourseStatus.onCourse);
           expect(caution.guidance.status, CourseStatus.caution);
           expect(alert.guidance.status, CourseStatus.correct);

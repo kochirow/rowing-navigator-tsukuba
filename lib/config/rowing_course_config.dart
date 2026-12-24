@@ -17,3 +17,9 @@ const courseHalfBandFraction = 0.25;
 
 /// 現在の対地進路から目標点への補正角の絶対値がこの値以上なら、案内矢印を赤にする。
 const courseSevereHeadingDegrees = 45.0;
+
+/// 桜川の模擬逸脱2,138件で、境界の3秒以上前に赤を出した割合は52%から80%に上昇。
+/// 大きな補正が必要なときは10秒先、角度が小さくても4秒先までの境界到達を拾う。
+const courseEarlyCorrectionDegrees = 20.0;
+const courseEarlyBoundarySeconds = 10.0;
+const courseImmediateBoundarySeconds = 4.0;

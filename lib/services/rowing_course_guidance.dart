@@ -15,7 +15,7 @@ import 'channel_centerline.dart';
 import 'channel_lane_resolver.dart';
 import 'ship_domain_service.dart';
 
-/// レーン中央の帯内、帯を外れる見込み、帯外または大きな針路差。
+/// 針路良好、中央帯を外れる見込み、境界への接近や針路のずれによる修正。
 enum CourseStatus { onCourse, caution, correct }
 
 /// 漕手の画面に重ねる航路の目安。衝突判定と警告は既存の経路で継続する。
@@ -184,8 +184,10 @@ class RowingCourseGuidance {
     final deviating = !forecast.isInsideCoverage ||
         forward <= 0 ||
         ahead[index - 1].outsideBand(forecast.crossMeters, accuracy);
-    final severe = correction.abs() >= courseSevereHeadingDegrees;
-    final status = severe || here.outsideBand(frame.crossMeters, accuracy)
+    final needsCorrection = correction.abs() >= courseSevereHeadingDegrees ||
+        here.outsideBand(frame.crossMeters, accuracy) ||
+        _approachingBoundary(position, boat, lane, correction.abs());
+    final status = needsCorrection
         ? CourseStatus.correct
         : deviating
             ? CourseStatus.caution
@@ -284,6 +286,18 @@ _Section? _section(ChannelCenterline line, ChannelLane lane, double along) {
 }
 
 typedef _Edge = (LatLng, LatLng);
+
+/// 現在の対地進路上で、自レーンの境界に初めて届く時刻が閾値以内かを判定する。
+/// 線分全体を調べるため、途中でレーンを出て再び入る曲がりでも検出できる。
+bool _approachingBoundary(
+    LatLng position, Boat boat, ChannelLane lane, double angle) {
+  final seconds = angle >= courseEarlyCorrectionDegrees
+      ? courseEarlyBoundarySeconds
+      : courseImmediateBoundarySeconds;
+  final end = computeOffset(position, boat.speed * seconds, boat.heading);
+  final edges = _nearbyEdges([position, end], [lane.points]);
+  return _blocked(position, end, edges);
+}
 
 bool Function(LatLng, LatLng) _withinBounds(List<LatLng> points) {
   var north = points.first.latitude, south = north;
