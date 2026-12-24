@@ -165,9 +165,10 @@ test("end of the trial window closes every session and refuses new ones", async 
 
 test("budget cutoff closes every session and stays closed", async (t) => {
   const { phones, phone, sfu, sim } = await trio(t, {
-    OTHER_BYTES: "946500000000",
+    // Room for one full minute plus about two minutes of three phones.
+    OTHER_BYTES: String(950e9 - 14 * 13 * 960000 - 2.5 * 6 * 960000),
   });
-  for (let i = 0; i < 9 && phones[0].closeCode === null; i++) {
+  for (let i = 0; i < 24 && phones[0].closeCode === null; i++) {
     await sim(10000);
     await Promise.race([
       Promise.all(phones.map((p) => p.call("beat"))),
@@ -178,6 +179,73 @@ test("budget cutoff closes every session and stays closed", async (t) => {
   await sim();
   await until(() => sfu.closed.size === 3, "closure");
   assert.equal(await phone("D").connect(), 429);
+});
+
+test("a cutoff found by a new caller persists after everyone left", async (t) => {
+  // Three phones fit in the first minute. The next minute does not.
+  const { phones, phone, sfu, sim, restart } = await trio(t, {
+    OTHER_BYTES: String(950e9 - 14 * 13 * 960000 - 9 * 960000),
+  });
+  assert.equal((await sim()).stopped, false);
+  let status = 101;
+  for (let i = 0; i < 5 && status === 101; i++) {
+    await sim(15000);
+    status = await phone("D" + i).connect();
+    if (status === 101) await Promise.all(phones.map((p) => p.call("beat")));
+  }
+  assert.equal(status, 429);
+  await until(async () => (await sim()).peers.length === 0, "everyone gone");
+  assert.equal((await sim(60000)).stopped, true);
+  assert.equal(await phone("E").connect(), 429);
+  await restart();
+  assert.equal(await phone("E").connect(), 429);
+  assert.equal((await sim()).stopped, true);
+  assert.equal(sfu.closed.size, 3);
+});
+
+test("all 14 phones recover together after a short and a long outage", async (t) => {
+  const { phone, sfu, sim } = await simulate(t);
+  const phones = Array.from({ length: 14 }, (_, i) => phone("P" + i));
+  await Promise.all(phones.map((p) => p.enter()));
+  const full = () =>
+    until(() => phones.every((p) => p.names().length === 13), "all 14");
+  await full();
+  for (const p of phones) p.ws.close(1000);
+  await sim(20000);
+  const resumed = await Promise.all(phones.map((p) => p.connect(p)));
+  assert.deepEqual(resumed, Array(14).fill(101));
+  assert.equal(sfu.sessions.size, 14);
+  for (const p of phones) p.ws.close(1000);
+  await sim(40000);
+  for (const p of phones) p.room = { people: [] };
+  const joined = await Promise.all(phones.map((p) => p.enter()));
+  assert.deepEqual(joined, Array(14).fill(200));
+  await full();
+  assert.equal((await sim()).peers.length, 14);
+  assert.deepEqual(sfu.violations, []);
+});
+
+test("repeated force quits never fill the room with ghosts", async (t) => {
+  const { phone, sfu, sim } = await simulate(t);
+  const phones = Array.from({ length: 14 }, (_, i) => phone("P" + i));
+  await Promise.all(phones.map((p) => p.enter()));
+  for (let i = 0; i < 40; i++) {
+    const p = phones[i % 7];
+    p.ws.close(1000);
+    await tick(5);
+    // The app retries a refused join. The closing session needs a moment.
+    assert.equal(await p.connect(), 101);
+    await until(async () => (await p.join()) === 200 || void (await sim()));
+    await sim(3000);
+    await Promise.all(phones.map((x) => x.call("beat")));
+  }
+  await sim();
+  const { peers } = await sim();
+  assert.equal(peers.length, 14);
+  assert.equal(sfu.closed.size, 40);
+  assert.equal(phones.some((p) => p.reset), false);
+  await until(() => phones.every((p) => p.names().length === 13), "all 14");
+  assert.deepEqual(sfu.violations, []);
 });
 
 test("unconfirmed closure is retried and still counts toward 14", async (t) => {
@@ -221,7 +289,7 @@ test("closure needs every track, or proof that the session is gone", async (t) =
 });
 
 test("14 phones join at once and stay for an hour within free limits", async (t) => {
-  // The trial window is capped at one hour. Compare double the use with limits.
+  // One simulated hour. Compare double the use with the daily limits.
   const { phone, sfu, sim, db } = await simulate(t, {
     UNTIL: String(Date.now() + 3590000),
   });

@@ -134,6 +134,12 @@ export async function simulate(t, env = {}) {
   const sim = async (shift = 0) =>
     (await mf.dispatchFetch("https://x/sim?shift=" + shift)).json();
 
+  const restart = () =>
+    mf.dispatchFetch("https://x/sim?restart").then(
+      (r) => r.text(),
+      () => {},
+    );
+
   class Phone {
     constructor(uid) {
       this.uid = uid;
@@ -170,7 +176,9 @@ export async function simulate(t, env = {}) {
         else if (m.op === "room") this.room = m;
         else if (m.op === "offer") {
           this.offers++;
-          if (this.answering) this.call("answer", { sdp: "v=0" });
+          // A closed app cannot answer an offer that was already on its way.
+          if (this.answering && ws.readyState === 1)
+            this.call("answer", { sdp: "v=0" });
         }
       });
       this.call = (op, extra = {}) =>
@@ -199,5 +207,5 @@ export async function simulate(t, env = {}) {
       return this.room.people.map((p) => p.name).sort();
     }
   }
-  return { url, proof, sfu, db, sim, phone: (uid) => new Phone(uid) };
+  return { url, proof, sfu, db, sim, restart, phone: (uid) => new Phone(uid) };
 }

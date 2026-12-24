@@ -38,6 +38,7 @@ export class SimRoom extends Room {
     const url = new URL(request.url);
     if (url.pathname !== "/sim") return super.fetch(request);
     shift += Number(url.searchParams.get("shift") ?? 0);
+    if (url.searchParams.has("restart")) this.ctx.abort();
     const { count } = this;
     if (count.alarmAt !== null && count.alarmAt <= Date.now()) {
       count.alarmAt = null;
@@ -47,6 +48,7 @@ export class SimRoom extends Room {
       rows: count.rows,
       peers: this.state.peers,
       reserved: this.state.reserved,
+      stopped: this.state.stopped,
     });
   }
 }

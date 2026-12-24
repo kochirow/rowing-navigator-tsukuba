@@ -67,6 +67,7 @@ class VoiceSession extends ChangeNotifier {
   int? _pointer;
   int _seq = 0;
   int _attempt = 0;
+  int _audioUse = 0;
   bool _disposed = false;
   bool _opened = false;
   bool _online = true;
@@ -191,11 +192,19 @@ class VoiceSession extends ChangeNotifier {
 
   void _gate(bool enabled) {
     // Issue native mute immediately, never queue it behind the network.
-    final link = _link;
-    audio.microphone(enabled).catchError((Object e) {
-      if (link != null) _fail(link, const VoiceError('マイク制御', retry: true));
+    final use = _audioUse;
+    audio.microphone(enabled).catchError((Object _) {
+      if (use == _audioUse) _cutMicrophone();
     });
     _command({'op': 'press', 'seq': ++_seq, 'down': enabled});
+  }
+
+  // The microphone may still be live. Never keep it for a fast recovery:
+  // leaving also makes the server close this phone's audio, which works even
+  // if the native side no longer responds.
+  void _cutMicrophone() {
+    _release();
+    _retryLater('マイクを準備し直します');
   }
 
   void stopOther(Speaker p) {
@@ -239,9 +248,13 @@ class VoiceSession extends ChangeNotifier {
       unawaited(_quiet(link.close()));
     }
     _opened = false;
+    _retryLater(known?.message ?? '切断・再接続します');
+  }
+
+  void _retryLater(String reason) {
     people = const [];
     status = '再接続待ち';
-    notice = known?.message ?? '切断・再接続します';
+    notice = reason;
     final delay = _delays[_attempt.clamp(0, _delays.length - 1)];
     _attempt++;
     _retry = Timer(Duration(seconds: delay), _start);
@@ -249,6 +262,15 @@ class VoiceSession extends ChangeNotifier {
   }
 
   void leave([String label = '通話に参加']) {
+    _release();
+    status = label;
+    people = const [];
+    notice = null;
+    _update();
+  }
+
+  /// Closes every link and the microphone. A later join opens fresh ones.
+  void _release() {
     final links = [_link, _old].nonNulls.toList();
     final active = joined;
     _link = _old = null;
@@ -257,17 +279,14 @@ class VoiceSession extends ChangeNotifier {
     _tick?.cancel();
     _pointer = null;
     _opened = sending = false;
-    status = label;
-    people = const [];
-    notice = null;
     if (active) {
+      _audioUse++;
       final previous = _closing;
       _closing = _quiet(audio.close(Future.wait([
         if (previous != null) previous,
         for (final link in links) _quiet(link.close()),
       ])));
     }
-    _update();
   }
 
   @override
