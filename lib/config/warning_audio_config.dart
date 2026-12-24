@@ -132,6 +132,28 @@ AudioContextConfig createWarningAudioContextConfig() {
   );
 }
 
+/// [createWarningAudioContextConfig] を、プレイヤーへ渡せる形にしたもの。
+///
+/// iOS の設定はアプリ全体に効き、警告を鳴らすたびに上書きする。
+/// `speaker` は Bluetooth の許可を含まないので、そのままでは通話中の警告で
+/// イヤホンが外れ、警告も通話もスピーカーから出る。通話中だけ許可を足す。
+/// `defaultToSpeaker` は残るため、イヤホンが無ければスピーカーから鳴る。
+AudioContext createWarningAudioContext() {
+  final context = createWarningAudioContextConfig().build();
+  final iOS = context.iOS;
+  // Android では iOS 側が既定の playback になり、この許可を付けられない。
+  if (!voiceAudioActive ||
+      iOS.category != AVAudioSessionCategory.playAndRecord) {
+    return context;
+  }
+  return context.copy(
+    iOS: iOS.copy(options: {
+      ...iOS.options,
+      AVAudioSessionOptions.allowBluetooth,
+    }),
+  );
+}
+
 String defaultWarningAudioAssetFor(StaticObstacleKind? kind) {
   switch (kind) {
     case StaticObstacleKind.shore:
