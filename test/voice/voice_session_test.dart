@@ -304,11 +304,20 @@ void main() {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
     addTearDown(() => voiceAudioActive = false);
-    expect(createWarningAudioContextConfig().buildIOS()!.category,
-        AVAudioSessionCategory.playback);
+    final before = createWarningAudioContext().iOS;
+    expect(before.category, AVAudioSessionCategory.playback);
+    expect(before.options, {AVAudioSessionOptions.mixWithOthers});
     voiceAudioActive = true;
-    final c = createWarningAudioContextConfig().buildIOS()!;
+    final c = createWarningAudioContext().iOS;
     expect(c.category, AVAudioSessionCategory.playAndRecord);
-    expect(c.options, contains(AVAudioSessionOptions.mixWithOthers));
+    // Applied to the whole app before every warning. Without allowBluetooth,
+    // the first warning in a call moves all sound from earphones to the speaker.
+    expect(c.options, {
+      AVAudioSessionOptions.mixWithOthers,
+      AVAudioSessionOptions.defaultToSpeaker,
+      AVAudioSessionOptions.allowBluetooth,
+    });
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    expect(createWarningAudioContext().android.isSpeakerphoneOn, isTrue);
   });
 }

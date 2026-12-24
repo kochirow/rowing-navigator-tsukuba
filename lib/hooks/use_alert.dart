@@ -394,7 +394,7 @@ UseAlert useAlert({
     await platformCall(
       'setAudioContext',
       () => (target ?? player.value).setAudioContext(
-        createWarningAudioContextConfig().build(),
+        createWarningAudioContext(),
       ),
     );
     emitDiagnostic('audio_context_applied', {
@@ -566,7 +566,7 @@ UseAlert useAlert({
         // 変えることはない。適用は初期化時の1回だけにして、既存プレイヤーが
         // 再生ごとに出す `audio_context_applied` の系列を汚さない。
         await cuePlayer.setAudioContext(
-          createWarningAudioContextConfig().build(),
+          createWarningAudioContext(),
         );
         await cuePlayer.setPlayerMode(PlayerMode.mediaPlayer);
         // 合図は単発。ループさせない。

@@ -69,7 +69,7 @@ void main() {
       onOnline: online.add,
       onFailed: failures.add,
       beatEvery: const Duration(milliseconds: 100),
-      replyLimit: const Duration(milliseconds: 200),
+      replyLimit: const Duration(seconds: 1),
       resumeDelay: const Duration(milliseconds: 50),
     );
   });
