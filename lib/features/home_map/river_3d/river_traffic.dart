@@ -197,7 +197,6 @@ class RiverArrival {
 List<Rect> drawRiverTraffic(Canvas canvas, RiverCamera camera,
     List<RiverContact> contacts, Offset? tip, Map<BoatType, ShellMesh> meshes) {
   final occupied = <Rect>[
-    Rect.fromCenter(center: camera.center, width: 142, height: 148),
     if (tip != null) Rect.fromCircle(center: tip, radius: 20),
   ];
   final outline = Paint()

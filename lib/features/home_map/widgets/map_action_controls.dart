@@ -4,7 +4,7 @@ import '../../../theme/river_hud.dart';
 import '../../../widgets/map_control_button.dart';
 
 /// 航行中は自艇の追従と練習操作、監視中は艇一覧と全艇表示を使う。
-/// 横向きの一人称では終了と音量を左下に分け、艇首の前を空ける。
+/// 立体表示では終了と音量を左下に分け、艇首の前を空ける。
 class MapActionControls extends StatelessWidget {
   const MapActionControls({
     super.key,
@@ -41,7 +41,11 @@ class MapActionControls extends StatelessWidget {
   final bool spatial;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(
+      builder: (_, constraints) =>
+          _controls(tight: spatial && constraints.maxWidth < 370));
+
+  Widget _controls({required bool tight}) {
     final controls = [
       if (!split && volume != null) volume!,
       if (!navigating && watching) ...[
@@ -79,7 +83,11 @@ class MapActionControls extends StatelessWidget {
               : split
                   ? 4
                   : 48,
-          horizontal: spatial ? 10 : 17),
+          horizontal: tight
+              ? 4
+              : spatial
+                  ? 10
+                  : 17),
       child: Stack(fit: StackFit.expand, children: [
         Align(
           alignment: navigating && !split
@@ -139,9 +147,15 @@ class MapActionControls extends StatelessWidget {
                 crossAxisAlignment: spatial
                     ? CrossAxisAlignment.end
                     : CrossAxisAlignment.center,
-                spacing: spatial ? 8 : 12,
+                spacing: tight
+                    ? 4
+                    : spatial
+                        ? 8
+                        : 12,
                 children: [
-                  if (end != null) end!,
+                  if (end != null)
+                    SizedBox(
+                        width: spatial ? (tight ? 48 : 80) : null, child: end),
                   if (volume != null) volume!,
                 ]),
           ),

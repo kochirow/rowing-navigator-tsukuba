@@ -1504,10 +1504,7 @@ class HomeMapScreen extends HookConsumerWidget {
                           LayoutBuilder(builder: (context, overlayConstraints) {
                         final isLandscape = overlayConstraints.maxWidth >
                             overlayConstraints.maxHeight;
-                        // 縦向きは上部40%以内。横向きは画面高さ自体が小さく、
-                        // 30%だと計器カードの下端(距離・経過時間)が切れて
-                        // しまうため広く取る。横向きのカードは幅が
-                        // 380px以内なので、高さを許しても地図は右側に残る。
+                        // 縦向きは上部40%、横向きは左側で高さ72%までを使う。
                         final topOverlayBudget = overlayConstraints.maxHeight *
                             (isLandscape ? 0.72 : 0.4);
                         // 航行中は、注意表示(陸上・逆走の静音・音声の不具合・
@@ -1658,8 +1655,9 @@ class HomeMapScreen extends HookConsumerWidget {
                                         onOpenMenuItem: (id) =>
                                             menuActions()[id]?.onTap(),
                                       ),
-                                    // 縦向きは上部40%以内、横向きは左上の小型カードにする。
-                                    // 警告バナーはカードに含めず、独立した細い表示を保つ。
+                                    // 地図ボタンのタップ領域は計器のスクロール領域から外す。
+                                    if (spatial && !isLandscape)
+                                      const SizedBox(height: 56),
                                     if (navigator.mode.value ==
                                         NavMode.navigator)
                                       ConstrainedBox(
@@ -1778,7 +1776,7 @@ class HomeMapScreen extends HookConsumerWidget {
                                 navigating:
                                     navigator.mode.value == NavMode.navigator,
                                 watching: navigator.isWatching.value,
-                                split: landscapeView,
+                                split: spatial || landscapeView,
                                 spatial: spatial,
                                 following:
                                     tracking.mode.value == TrackingMode.track,
@@ -1794,7 +1792,7 @@ class HomeMapScreen extends HookConsumerWidget {
                                             navigator.setWarningAudioVolume,
                                         onLeft: navigator.mode.value ==
                                             NavMode.navigator,
-                                        bottomAligned: landscapeView,
+                                        bottomAligned: spatial || landscapeView,
                                       )
                                     : null,
                                 end: !navigator.isTransitioning.value &&

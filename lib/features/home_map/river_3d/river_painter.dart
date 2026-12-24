@@ -114,13 +114,16 @@ class RiverPainter extends CustomPainter {
     final arrow = camera.arrow(guidance.target);
     final occupied =
         drawRiverTraffic(canvas, camera, contacts, arrow?.tip, meshes);
-    final shell = RiverShellProjection(
-        boat.boatType, size.height, camera.center,
-        distance: camera.distance);
+    final shell = RiverShellProjection(boat.boatType, camera);
+    occupied.add(shell.bounds.inflate(6));
     drawShellWake(canvas, shell, boat.speed);
-    // 矢印の起点は測位点。艇体を手前に重ねて甲板と漕手を見せる。
+    // 測位点と目標点を結ぶ線のうち艇首までの区間を空け、艇体を見せる。
+    Offset? shaft;
     if (arrow != null) {
-      drawCourseArrow(canvas, arrow.start, arrow.tip, palette.arrow);
+      final delta = arrow.tip - arrow.start;
+      final room = shell.bounds.bottom - camera.center.dy + 4;
+      shaft = arrow.start + delta * (room / delta.distance).clamp(0.0, .55);
+      drawCourseArrow(canvas, shaft, arrow.tip, palette.arrow);
     }
     final mesh = meshes[boat.boatType];
     if (mesh == null) {
@@ -130,9 +133,9 @@ class RiverPainter extends CustomPainter {
     }
     // 横ずれが大きく、オールと目標が重なる構図でも矢尻と白い輪を前面に出す。
     if (arrow != null &&
-        (arrow.tip - arrow.start).distance < 104 * shell.scale) {
-      drawCourseArrow(canvas, arrow.start, arrow.tip, palette.arrow,
-          tipOnly: true);
+        shaft != null &&
+        shell.bounds.inflate(24).contains(arrow.tip)) {
+      drawCourseArrow(canvas, shaft, arrow.tip, palette.arrow, tipOnly: true);
     }
     if (arrow != null) {
       occupied.add(Rect.fromPoints(arrow.start, arrow.tip).inflate(15));
@@ -156,6 +159,7 @@ class RiverPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(RiverPainter oldDelegate) =>
+      oldDelegate.camera.zoom != camera.zoom ||
       oldDelegate.boat != boat ||
       oldDelegate.contacts != contacts ||
       oldDelegate.trafficStyle != trafficStyle ||

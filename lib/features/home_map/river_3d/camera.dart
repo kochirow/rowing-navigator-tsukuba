@@ -12,9 +12,13 @@ class RiverCamera {
       {required this.origin,
       required double heading,
       required this.size,
+      this.zoom = 1,
       LatLng? target,
       Rect? targetBounds})
-      : _right =
+      : _baseHorizon = size.height >= size.width
+            ? math.max(size.height * .225, (targetBounds?.top ?? 0) + 4)
+            : size.height * .145,
+        _right =
             Vector3(-math.cos(heading * _rad), math.sin(heading * _rad), 0),
         _ahead = Vector3(math.sin(heading * _rad), math.cos(heading * _rad), 0),
         _longitudeScale = _meter * math.cos(origin.latitude * _rad) {
@@ -30,14 +34,17 @@ class RiverCamera {
       // 低速時はカメラを近づけ、短い先読みでも艇首と矢尻の間に余白を作る。
       final vertical = y * _sin;
       final radius = math.sqrt(x * x + vertical * vertical);
-      final focus = y * _cos + _focal * radius / (size.height * .31);
-      _distance =
-          math.max(focus.clamp(28.0, _distance), y * _cos + _focal * scale);
+      final focus = y * _cos + _baseFocal * radius / (size.height * .31);
+      // 縦持ちで接近しすぎると対向レーンの艇とオールが左右に切れる。
+      _distance = math.max(focus.clamp(_portrait ? 35.0 : 28.0, _distance),
+          y * _cos + _baseFocal * maxZoom * scale);
     }
   }
 
   final LatLng origin;
   final Size size;
+  static const minZoom = .75, maxZoom = 1.35;
+  final double zoom;
   final Vector3 _right, _ahead;
   final double _longitudeScale;
   static const _rad = math.pi / 180;
@@ -47,9 +54,14 @@ class RiverCamera {
   static const _near = 2.0;
   late final center = Offset(
       size.width * firstPersonLandscapeX, size.height * firstPersonSelfY);
-  late final _focal = size.height * 1.25;
-  late final horizonY = size.height * .145;
-  late final _pitch = math.atan2(center.dy - horizonY, _focal);
+  bool get _portrait => size.height >= size.width;
+  // 縦向きでは横幅を基準に画角を決め、真横を通る対向艇も視野に入れる。
+  late final _baseFocal = _portrait ? size.width * .54 : size.height * 1.25;
+  final double _baseHorizon;
+  // 最大倍率でも案内目標が収まる距離を保ち、艇央を軸に画角だけを変える。
+  late final _focal = _baseFocal * zoom;
+  late final double horizonY = center.dy + (_baseHorizon - center.dy) * zoom;
+  late final _pitch = math.atan2(center.dy - _baseHorizon, _baseFocal);
   late final _sin = math.sin(_pitch);
   late final _cos = math.cos(_pitch);
 

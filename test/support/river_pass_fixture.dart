@@ -24,12 +24,12 @@ class RiverPassFrame {
   final RowingCourseGuidance guidance;
 }
 
-/// 土浦橋の西ですれ違う往路1×と復路4+を、前後の間隔が1m変わるごとに記録する。
+/// 銭亀橋の下流側ですれ違う往路1×と復路4+を、前後の間隔が1m変わるごとに記録する。
 class RiverPassFixture {
   RiverPassFixture._(this._resolver, this._obstacles, this._excluded);
 
-  static const _singleOrigin = LatLng(36.078895313795236, 140.18970910169915);
-  static const _fourOrigin = LatLng(36.078720672784044, 140.1896208477836);
+  static const _singleOrigin = LatLng(36.07698413787287, 140.1937302905954);
+  static const _fourOrigin = LatLng(36.07680749445402, 140.19364836167);
   static const _first = -8, _last = 18;
   final ChannelLaneResolver _resolver;
   final List<StaticObstacle> _obstacles;
@@ -63,7 +63,7 @@ class RiverPassFixture {
         monotonicNow: () => now.difference(start));
     final service = DynamicObstacleService();
     const singleSpeed = 4.0, fourSpeed = 4.4;
-    const singleHeading = 292.2168465070967, fourHeading = singleHeading - 180;
+    const singleHeading = 290.548718741997, fourHeading = singleHeading - 180;
     int millis(int step) => (1000 * step / (singleSpeed + fourSpeed)).round();
     final passingMs = millis(-_first);
     for (var aft = _first; aft <= _last; aft++) {

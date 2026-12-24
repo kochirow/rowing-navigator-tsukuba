@@ -1,7 +1,12 @@
+import 'dart:ui';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:rowing_navigator/config/risk_evaluator_config.dart';
 import 'package:rowing_navigator/features/home_map/prediction_shapes.dart';
+import 'package:rowing_navigator/features/home_map/river_3d/camera.dart';
+import 'package:rowing_navigator/features/home_map/river_3d/river_traffic.dart';
+import 'package:rowing_navigator/features/home_map/river_3d/shell.dart';
 import 'package:rowing_navigator/models/boat_model.dart';
 import 'package:rowing_navigator/services/collision_risk_evaluator_service.dart';
 import 'package:rowing_navigator/services/rowing_course_guidance.dart';
@@ -20,6 +25,51 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late RiverPassFixture pass;
   setUpAll(() async => pass = await RiverPassFixture.load());
+
+  test('桜川の岸間59.2m・艇間21mと両艇の横方向1mが全倍率で同じ縮尺になる', () {
+    final frame = pass.frame(aft: 0);
+    for (final size in const [Size(844, 390), Size(390, 844)]) {
+      for (final zoom in [RiverCamera.minZoom, 1.0, RiverCamera.maxZoom]) {
+        final camera = RiverCamera(
+            origin: _position(frame.boat),
+            heading: frame.boat.heading,
+            size: size,
+            target: frame.guidance.target,
+            zoom: zoom);
+        final crossings = <double>[];
+        for (final area in frame.obstacles) {
+          final shore = area.shoreline;
+          if (shore == null) continue;
+          final a = camera.relative(shore.$1), b = camera.relative(shore.$2);
+          if ((a.dy > 0) == (b.dy > 0)) continue;
+          crossings.add(a.dx - a.dy * (b.dx - a.dx) / (b.dy - a.dy));
+        }
+        final left =
+            crossings.where((x) => x < 0).reduce((a, b) => a > b ? a : b);
+        final right =
+            crossings.where((x) => x > 0).reduce((a, b) => a < b ? a : b);
+        expect(right - left, closeTo(59.21, .05));
+        // 国土地理院の水域外周と同じ直交断面。出典と座標は運用資料に記載。
+        const north = LatLng(36.0771517220, 140.1938080177);
+        const south = LatLng(36.0766443717, 140.1935727038);
+        expect(distanceMeters(north, south), closeTo(60.32, .03));
+        expect((camera.relative(north).dx - left).abs(), lessThan(.05));
+        expect((camera.relative(south).dx - right).abs(), lessThan(1.15));
+        final pxPerMeter =
+            (camera.local(right, 0, 0) - camera.local(left, 0, 0)).distance /
+                (right - left);
+        final self = RiverShellProjection(frame.boat.boatType, camera);
+        final peer =
+            RiverContact.visible(camera, frame.boat, frame.others).single;
+        expect((peer.center! - camera.center).distance / pxPerMeter,
+            closeTo(21, .01));
+        for (final project in [self.project, peer.project]) {
+          expect((project(1, 0, 0) - project(0, 0, 0)).distance,
+              closeTo(pxPerMeter, .001));
+        }
+      }
+    }
+  });
 
   test('すれ違い前後の各測位区間で、移動速度と方位が両艇の受信値に一致する', () {
     for (final returning in [false, true]) {
@@ -42,7 +92,7 @@ void main() {
     }
   });
 
-  test('土浦橋の27地点で自艇を入れ替えると、同時刻の相手の位置とレーンが一致する', () {
+  test('銭亀橋下流の27時点で自艇を入れ替えると、同時刻の相手の位置とレーンが一致する', () {
     DateTime? previous;
     for (var aft = -8; aft <= 18; aft++) {
       final out = pass.frame(aft: aft);
@@ -74,11 +124,11 @@ void main() {
       if (aft == 0) {
         expect(
             distanceMeters(_position(out.boat),
-                const LatLng(36.078895313795236, 140.18970910169915)),
+                const LatLng(36.07698413787287, 140.1937302905954)),
             lessThan(.001));
         expect(
             distanceMeters(_position(back.boat),
-                const LatLng(36.078720672784044, 140.1896208477836)),
+                const LatLng(36.07680749445402, 140.19364836167)),
             lessThan(.001));
         expect(distanceMeters(_position(out.boat), _position(back.boat)),
             closeTo(21, .05));

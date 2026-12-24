@@ -48,11 +48,12 @@ class FirstPersonOverlay extends StatelessWidget {
       final w = box.maxWidth;
       final h = box.maxHeight;
       final landscape = w > h;
+      final topRow = landscape || spatial;
       final x = w * selfX;
       final y = h * firstPersonSelfY;
       final size = (box.biggest.shortestSide * .12).clamp(34.0, 52.0);
       final reach = size * 1.15 + 6;
-      final badgeWidth = math.min(150.0, w * (landscape ? .23 : .48));
+      final badgeWidth = math.min(150.0, w * (landscape ? .23 : .44));
       return Stack(children: [
         if (!spatial && status != null && degrees != null && degrees.isFinite)
           Positioned(
@@ -69,7 +70,9 @@ class FirstPersonOverlay extends StatelessWidget {
           Positioned(
             left: x - badgeWidth / 2,
             width: badgeWidth,
-            top: landscape ? safe.top + 12 : y + reach + size * .75,
+            top: topRow
+                ? safe.top + (landscape ? 12 : 9)
+                : y + reach + size * .75,
             child: Center(
                 child: FittedBox(
               fit: BoxFit.scaleDown,
@@ -95,12 +98,16 @@ class FirstPersonOverlay extends StatelessWidget {
               ),
             )),
           ),
-        if (landscape)
+        if (topRow)
           Positioned(
-            right: math.max(safe.right, 44.0) + 6,
-            top: safe.top + 12,
+            left: landscape ? null : safe.left + 8,
+            right: landscape ? math.max(safe.right, 44.0) + 6 : null,
+            top: safe.top + (landscape ? 12 : 9),
             child: SizedBox(
-                width: math.min(104.0, w * .14),
+                width: landscape
+                    ? math.min(104.0, w * .14)
+                    : math.min(104.0, x - badgeWidth / 2 - safe.left - 12),
+                height: landscape ? null : 38,
                 child: FittedBox(
                     fit: BoxFit.scaleDown,
                     child: _Clock(clock ?? DateTime.now, spatial))),

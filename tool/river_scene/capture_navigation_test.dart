@@ -26,10 +26,21 @@ import '../../test/support/river_pass_fixture.dart';
 
 const out = String.fromEnvironment('RIVER_CAPTURE');
 const series = bool.fromEnvironment('RIVER_SERIES');
+const zoomSeries = bool.fromEnvironment('RIVER_ZOOM');
+const shortSide = int.fromEnvironment('RIVER_SHORT', defaultValue: 390);
+const longSide = int.fromEnvironment('RIVER_LONG', defaultValue: 844);
 const japaneseFont = String.fromEnvironment('RIVER_JP_FONT',
     defaultValue: 'C:/Windows/Fonts/NotoSansJP-VF.ttf');
-const size = Size(844, 390);
-const safe = EdgeInsets.fromLTRB(47, 0, 47, 21);
+
+EdgeInsets _safeArea(Size size) {
+  final portrait = size.height > size.width;
+  if (size.longestSide <= 667) {
+    return portrait ? const EdgeInsets.only(top: 20) : EdgeInsets.zero;
+  }
+  return portrait
+      ? const EdgeInsets.fromLTRB(0, 47, 0, 34)
+      : const EdgeInsets.fromLTRB(47, 0, 47, 21);
+}
 
 Future<void> fonts() async {
   expect((await ShellMesh.load()).keys,
@@ -54,7 +65,9 @@ Future<void> fonts() async {
   ]);
 }
 
-Widget preview(RiverPassFrame frame, WarningAudioVolume volume) {
+Widget preview(RiverPassFrame frame, WarningAudioVolume volume, Size size) {
+  final safe = _safeArea(size);
+  final landscape = size.width > size.height;
   final boat = frame.boat,
       others = frame.others,
       guidance = frame.guidance,
@@ -78,7 +91,7 @@ Widget preview(RiverPassFrame frame, WarningAudioVolume volume) {
         textTheme: theme.textTheme
             .apply(fontFamily: 'Roboto', fontFamilyFallback: const ['NotoJP'])),
     home: MediaQuery(
-      data: const MediaQueryData(
+      data: MediaQueryData(
           size: size, devicePixelRatio: 3, padding: safe, viewPadding: safe),
       child: Scaffold(
           body: Stack(fit: StackFit.expand, children: [
@@ -95,8 +108,10 @@ Widget preview(RiverPassFrame frame, WarningAudioVolume volume) {
           domains: predictions.polygons,
           map: const SizedBox.shrink(),
         ),
-        const EdgeAlertOverlay(
-            selfX: firstPersonLandscapeX, selfY: firstPersonSelfY, alert: null),
+        EdgeAlertOverlay(
+            selfX: landscape ? firstPersonLandscapeX : .5,
+            selfY: firstPersonSelfY,
+            alert: null),
         SafeArea(
             child: LayoutBuilder(
                 builder: (context, box) =>
@@ -107,10 +122,14 @@ Widget preview(RiverPassFrame frame, WarningAudioVolume volume) {
                               mainAxisSize: MainAxisSize.min,
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
+                                if (!landscape) const SizedBox(height: 56),
                                 ConstrainedBox(
                                     constraints: BoxConstraints(
-                                        maxWidth: box.maxWidth * .305,
-                                        maxHeight: box.maxHeight * .72),
+                                        maxWidth: landscape
+                                            ? box.maxWidth * .305
+                                            : double.infinity,
+                                        maxHeight: box.maxHeight *
+                                            (landscape ? .72 : .4)),
                                     child: SingleChildScrollView(
                                       child: NavigationStatusPanel(
                                           paceSeconds:
@@ -125,7 +144,8 @@ Widget preview(RiverPassFrame frame, WarningAudioVolume volume) {
                                           sessionStartedAt:
                                               now.subtract(elapsed),
                                           clock: () => now,
-                                          compact: true,
+                                          compact: landscape,
+                                          portraitCompact: !landscape,
                                           spatial: true,
                                           onLowerLeftChanged: (_) {},
                                           onLowerRightChanged: (_) {},
@@ -164,7 +184,6 @@ Widget preview(RiverPassFrame frame, WarningAudioVolume volume) {
 void main() {
   testWidgets('桜川の模擬測位を本体の一人称画面に出力する', (tester) async {
     tester.view.devicePixelRatio = 3;
-    tester.view.physicalSize = size * 3;
     addTearDown(tester.view.reset);
     final oldShadows = debugDisableShadows;
     debugDisableShadows = false;
@@ -175,13 +194,38 @@ void main() {
       addTearDown(volume.dispose);
       final log = <String, Object>{};
 
-      Future<void> capture(String name, RiverPassFrame frame) async {
+      Future<void> capture(String name, RiverPassFrame frame,
+          {Size size = const Size(844, 390), double zoom = 1}) async {
+        expect(showRiverScene(size, normalMap: true, guidance: frame.guidance),
+            isTrue,
+            reason: '$name: $size');
+        tester.view.physicalSize = size * 3;
         final key = GlobalKey();
         await tester.pumpWidget(
-            RepaintBoundary(key: key, child: preview(frame, volume)));
+            RepaintBoundary(key: key, child: preview(frame, volume, size)));
         await tester.pump(const Duration(milliseconds: 250));
         expect(tester.takeException(), isNull);
-        expect(find.byKey(const ValueKey('riverScene')), findsOneWidget);
+        final scene = find.byKey(const ValueKey('riverScene'));
+        expect(scene, findsOneWidget);
+        final paint =
+            find.descendant(of: scene, matching: find.byType(CustomPaint));
+        RiverPainter current() =>
+            tester.widget<CustomPaint>(paint).painter! as RiverPainter;
+        // 本体の受け付ける操作で上限・下限まで動かし、倍率表示が消えてから撮影する。
+        if (zoom != 1) {
+          final center = tester.getTopLeft(scene) + current().camera.center;
+          final gesture = await tester.startGesture(center);
+          for (var i = 0; i < 9; i++) {
+            await gesture.moveBy(Offset(0, zoom > 1 ? -16 : 16));
+            await tester.pump(const Duration(milliseconds: 16));
+          }
+          await gesture.up();
+          await tester.pump(const Duration(seconds: 2));
+          await tester.pump(const Duration(milliseconds: 250));
+        }
+        final painter = current();
+        expect(painter.camera.zoom, closeTo(zoom, .001), reason: name);
+        expect(tester.takeException(), isNull);
         await tester.runAsync(() async {
           final boundary =
               key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
@@ -197,17 +241,22 @@ void main() {
           }
         });
         final g = frame.guidance, b = frame.boat, other = frame.others.single;
-        final paint = find.descendant(
-            of: find.byKey(const ValueKey('riverScene')),
-            matching: find.byType(CustomPaint));
-        final painter =
-            tester.widget<CustomPaint>(paint).painter! as RiverPainter;
-        final arrival = painter.contacts.single.arrival!;
-        final reach =
-            distanceMeters(LatLng(other.lat, other.lng), arrival.center);
-        expect(reach, closeTo(other.speed * advanceWarningLeadSeconds, .05));
-        expect(arrival.scope, hasLength(6));
+        final contact = painter.contacts.singleOrNull;
+        final arrival = contact?.arrival;
+        if (!zoomSeries || contact != null) expect(arrival, isNotNull);
+        final reach = arrival == null
+            ? null
+            : distanceMeters(LatLng(other.lat, other.lng), arrival.center);
+        if (arrival != null) {
+          expect(reach, closeTo(other.speed * advanceWarningLeadSeconds, .05));
+          expect(arrival.scope, hasLength(6));
+        }
         log[name] = {
+          if (zoomSeries) ...{
+            'size': [size.width, size.height],
+            'cameraZoom': painter.camera.zoom,
+            'contactVisible': contact?.center != null,
+          },
           'time': frame.now.toIso8601String(),
           'own': b.boatType.displayLabel,
           'leg': g.laneLabel,
@@ -222,8 +271,8 @@ void main() {
           'contactHeading': other.heading,
           'contactSpeed': other.speed,
           'predictionSeconds': advanceWarningLeadSeconds,
-          'arrivalLat': arrival.center.latitude,
-          'arrivalLng': arrival.center.longitude,
+          'arrivalLat': arrival?.center.latitude,
+          'arrivalLng': arrival?.center.longitude,
           'arrivalMeters': reach,
           'distance': distanceMeters(
               LatLng(b.lat, b.lng), LatLng(other.lat, other.lng)),
@@ -237,13 +286,29 @@ void main() {
 
       for (final returning in [false, true]) {
         final id = returning ? 'return' : 'outbound';
-        await capture(id, fixture.frame(aft: 0, returning: returning));
-        await capture(
-            '$id-alert',
-            fixture.frame(
-                aft: 8,
-                returning: returning,
-                headingOffset: returning ? -55 : 55));
+        final passing = fixture.frame(aft: 0, returning: returning);
+        final alert = fixture.frame(
+            aft: 8, returning: returning, headingOffset: returning ? -55 : 55);
+        if (zoomSeries) {
+          final wide = Size(longSide.toDouble(), shortSide.toDouble());
+          for (final size in [wide, wide.flipped]) {
+            final view = size == wide ? 'landscape' : 'portrait';
+            for (final (suffix, zoom) in const [
+              ('', 1.0),
+              ('-min', .75),
+              ('-max', 1.35),
+            ]) {
+              await capture('$view-$id$suffix', passing,
+                  size: size, zoom: zoom);
+              await capture('$view-$id-alert$suffix', alert,
+                  size: size, zoom: zoom);
+            }
+          }
+        }
+        if (!zoomSeries || series) {
+          await capture(id, passing);
+          await capture('$id-alert', alert);
+        }
         if (series) {
           for (var aft = -8; aft <= 18; aft++) {
             await capture('$id-${aft + 8}',

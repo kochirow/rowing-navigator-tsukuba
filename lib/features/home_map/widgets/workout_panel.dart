@@ -26,12 +26,14 @@ class WorkoutPanel extends StatelessWidget {
     super.key,
     required this.plan,
     required this.status,
+    this.inline = false,
     this.onStart,
     this.onStop,
     this.onDismiss,
   });
 
   final WorkoutPlan plan;
+  final bool inline;
 
   /// null なら待機中。
   final WorkoutStatus? status;
@@ -62,6 +64,79 @@ class WorkoutPanel extends StatelessWidget {
     final corner = standby ? onDismiss : onStop;
     // レスト中の rep は「次に漕ぐ本」(next)。
     final repText = '${status.rep}/${status.totalReps}';
+    if (inline) {
+      // 縦向きの立体表示では、残量と本数を主計器の横にまとめる。
+      return Row(children: [
+        Expanded(
+          child: Semantics(
+            button: start != null,
+            label: start != null ? 'ワークアウトを始める' : null,
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                key: const ValueKey('workout-main-cell'),
+                onTap: start,
+                child: SizedBox(
+                  height: 64,
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
+                          flex: 2,
+                          child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Row(children: [
+                                if (start != null)
+                                  const Icon(Icons.play_arrow_rounded,
+                                      color: NavPalette.work),
+                                if (status.paused)
+                                  const Icon(Icons.pause,
+                                      color: NavPalette.label,
+                                      semanticLabel: '遅いので数えていない'),
+                                Text(
+                                    '${tag ?? ''} $repText ${resting ? 'next' : 'rep'}',
+                                    style: TextStyle(
+                                        color: work
+                                            ? NavPalette.work
+                                            : NavPalette.label,
+                                        fontWeight: FontWeight.bold)),
+                              ])),
+                        ),
+                        Expanded(
+                          flex: 3,
+                          child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text('$value $unit'.trim(),
+                                  style: TextStyle(
+                                      color: status.paused
+                                          ? NavPalette.valueMuted
+                                          : NavPalette.value,
+                                      fontSize: 28,
+                                      fontWeight: FontWeight.bold,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures()
+                                      ]))),
+                        ),
+                        if (status.restFraction != null)
+                          LinearProgressIndicator(
+                              value: status.restFraction!.clamp(0.0, 1.0),
+                              color: NavPalette.value,
+                              backgroundColor: NavPalette.line),
+                      ]),
+                ),
+              ),
+            ),
+          ),
+        ),
+        if (corner != null)
+          IconButton(
+              key: ValueKey(standby ? 'workout-dismiss' : 'workout-stop'),
+              tooltip: standby ? 'ワークアウトを外す' : 'ワークアウトを止める',
+              onPressed: corner,
+              icon: Icon(standby ? Icons.close : Icons.stop_rounded,
+                  color: NavPalette.label)),
+      ]);
+    }
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,

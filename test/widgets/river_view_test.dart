@@ -4,6 +4,7 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:rowing_navigator/features/home_map/river_3d/buildings.dart';
 import 'package:rowing_navigator/features/home_map/river_3d/river_painter.dart';
 import 'package:rowing_navigator/features/home_map/river_3d/river_view.dart';
+import 'package:rowing_navigator/features/home_map/river_3d/shell_mesh.dart';
 import 'package:rowing_navigator/models/boat_model.dart';
 import 'package:rowing_navigator/models/channel_lane.dart';
 import 'package:rowing_navigator/models/static_obstacle_model.dart';
@@ -45,7 +46,134 @@ void main() {
       available: true,
       excludedAreas: const [])!;
   const map = ColoredBox(key: ValueKey('map'), color: Colors.blue);
+  testWidgets('縦横の回転、拡大・縮小、地図復帰で測位と進路、他艇の予測を保つ', (tester) async {
+    await tester.runAsync(RiverBuildings.load);
+    await tester.runAsync(ShellMesh.load);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.reset);
+    final right = at(100, -11);
+    final peer = Boat(
+        boatId: 'peer',
+        boatType: BoatType.r_4p,
+        lat: right.latitude,
+        lng: right.longitude,
+        heading: 180,
+        speed: 4.4,
+        timestamp: boat.timestamp);
+    var opened = false;
+    Future<void> show(bool active) => tester.pumpWidget(MaterialApp(
+          home: RiverView(
+            boat: boat,
+            others: [peer],
+            predictionClock: () => boat.timestamp,
+            guidance: active ? guidance : null,
+            obstacles: const [],
+            divider: axis.vertices,
+            predictions: const {},
+            domains: const {},
+            map: map,
+            onExpand: () => opened = true,
+          ),
+        ));
+    final scene = find.descendant(
+        of: find.byKey(const ValueKey('riverScene')),
+        matching: find.byType(CustomPaint));
+    RiverPainter current() =>
+        tester.widget<CustomPaint>(scene).painter! as RiverPainter;
+    await show(true);
+    final before = current();
+    final target = before.camera.arrow(guidance.target)!;
+    expect(before.camera.zoom, 1);
+    expect(
+        before.contacts.single.scope
+            .every((Offset.zero & before.camera.size).contains),
+        isTrue);
+    final touch = find.byKey(const ValueKey('shellZoom'));
+    expect(tester.getCenter(touch), before.camera.center);
+    await tester.drag(touch, const Offset(0, -156));
+    await tester.pump();
+    final enlarged = current();
+    expect(enlarged.camera.zoom, 1.35);
+    expect(find.text('表示倍率 135%'), findsOneWidget);
+    final arrow = enlarged.camera.arrow(guidance.target)!;
+    expect(arrow.start, target.start);
+    expect((arrow.tip - arrow.start).distance,
+        closeTo((target.tip - target.start).distance * 1.35, .001));
+    final contact = enlarged.contacts.single;
+    final original = before.contacts.single;
+    expect(contact.scope.length, 6);
+    for (var i = 0; i < contact.scope.length; i++) {
+      final expected = target.start + (original.scope[i] - target.start) * 1.35;
+      expect((contact.scope[i] - expected).distance, lessThan(.001));
+    }
+    void expectSameNavigation(RiverPainter view) {
+      expect(view.camera.origin, fix);
+      expect(view.boat.heading, boat.heading);
+      expect(view.guidance.target, guidance.target);
+      expect(view.guidance.correctionDegrees, guidance.correctionDegrees);
+      expect(view.camera.relative(guidance.target),
+          before.camera.relative(guidance.target));
+      expect(view.divider, axis.vertices);
+      expect(view.divider.map(view.camera.relative),
+          before.divider.map(before.camera.relative));
+      final other = view.contacts.single;
+      expect(other.meters, original.meters);
+      expect(other.origin, original.origin);
+      expect(other.axis, original.axis);
+      expect(other.arrival!.center, original.arrival!.center);
+      expect(other.arrival!.scope, original.arrival!.scope);
+    }
+
+    expectSameNavigation(enlarged);
+    await tester.pump(const Duration(milliseconds: 1200));
+    expect(find.text('表示倍率 135%'), findsNothing);
+    tester.view.physicalSize = const Size(844, 390);
+    await tester.pump();
+    expect(current().camera.zoom, 1.35);
+    expect(current().camera.size, const Size(844, 390));
+    expect(tester.getCenter(touch), current().camera.center);
+    await tester.drag(touch, const Offset(0, 245));
+    await tester.pump();
+    expect(current().camera.zoom, .75);
+    expectSameNavigation(current());
+    await tester.tap(touch);
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(current().camera.zoom, .75);
+    await tester.tap(touch);
+    await tester.pump();
+    expect(current().camera.zoom, 1);
+    final center = current().camera.center;
+    // 両指を20pxずつ動かしてピンチ開始の閾値を超え、間隔を120→160→80pxにする。
+    final left =
+        await tester.startGesture(center - const Offset(60, 0), pointer: 31);
+    final rightFinger =
+        await tester.startGesture(center + const Offset(60, 0), pointer: 32);
+    await left.moveBy(const Offset(-20, 0));
+    await rightFinger.moveBy(const Offset(20, 0));
+    await tester.pump();
+    expect(current().camera.zoom, closeTo(160 / 120, .001));
+    await left.moveBy(const Offset(40, 0));
+    await rightFinger.moveBy(const Offset(-40, 0));
+    await tester.pump();
+    expect(current().camera.zoom, .75);
+    expectSameNavigation(current());
+    await left.up();
+    await rightFinger.up();
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(current().camera.zoom, .75);
+    await tester.tap(find.byTooltip('地図'));
+    expect(opened, isTrue);
+    await show(false);
+    expect(touch, findsNothing);
+    expect(find.byKey(map.key!), findsOneWidget);
+    await show(true);
+    expect(current().camera.zoom, .75);
+    await show(false);
+  });
   testWidgets('案内が消えると同じ地図を全面に戻し、矢印を消す', (tester) async {
+    final assets = await tester.runAsync(RiverBuildings.load);
+    await tester.runAsync(ShellMesh.load);
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(844, 390);
     addTearDown(tester.view.reset);
@@ -86,7 +214,6 @@ void main() {
         ])));
     final finder = find.byKey(map.key!);
     await show(false);
-    final assets = await tester.runAsync(RiverBuildings.load);
     expect(assets!.count, greaterThan(0));
     final previous = tester.element(finder);
     await show(true);
@@ -158,11 +285,16 @@ void main() {
     expect(find.byKey(const ValueKey('riverScene')), findsNothing);
     expect(find.text('針路良好'), findsNothing);
   });
-  test('3D表示は横画面、通常配色、案内中に限定する', () {
+  test('通常配色で案内中はスマホを縦横どちらに持っても3Dを表示する', () {
     bool active(Size size, {bool normal = true}) =>
         showRiverScene(size, normalMap: normal, guidance: guidance);
-    expect(active(const Size(390, 844)), isFalse);
-    expect(active(const Size(844, 390)), isTrue);
+    for (final size in const [Size(390, 844), Size(320, 568), Size(412, 915)]) {
+      expect(active(size), isTrue);
+      expect(active(size.flipped), isTrue);
+      expect(active(size, normal: false), isFalse);
+    }
+    expect(active(const Size(280, 640)), isFalse);
+    expect(active(const Size(360, 480)), isFalse);
     expect(active(const Size(844, 390), normal: false), isFalse);
     expect(
         showRiverScene(const Size(844, 390), normalMap: true, guidance: null),

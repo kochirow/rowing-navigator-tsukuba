@@ -104,13 +104,20 @@ class _MapVolumeState extends State<WarningAudioVolumeMapButton> {
 
   Widget _slider(BuildContext context) {
     final left = widget.onLeft;
+    // 縦画面では音量の真上に開き、隣の追従・タイマーを空ける。
+    final above = widget.spatial &&
+        MediaQuery.orientationOf(context) == Orientation.portrait;
     return Center(
       child: CompositedTransformFollower(
         link: _link,
         showWhenUnlinked: false,
-        targetAnchor: Alignment(left ? 1 : -1, widget.bottomAligned ? 1 : -1),
-        followerAnchor: Alignment(left ? -1 : 1, widget.bottomAligned ? 1 : -1),
-        offset: Offset(left ? 8 : -8, 0),
+        targetAnchor: above
+            ? Alignment.topLeft
+            : Alignment(left ? 1 : -1, widget.bottomAligned ? 1 : -1),
+        followerAnchor: above
+            ? Alignment.bottomLeft
+            : Alignment(left ? -1 : 1, widget.bottomAligned ? 1 : -1),
+        offset: above ? const Offset(0, -8) : Offset(left ? 8 : -8, 0),
         child: TapRegion(
           groupId: _link,
           child: Material(

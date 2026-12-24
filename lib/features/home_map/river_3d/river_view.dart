@@ -19,15 +19,15 @@ import 'camera.dart';
 import 'river_traffic.dart';
 import 'river_painter.dart';
 import 'shell_mesh.dart';
+import 'shell_zoom.dart';
 import 'structures.dart';
 
 bool showRiverScene(Size size,
         {required bool normalMap, required RowingCourseGuidance? guidance}) =>
     normalMap &&
     guidance != null &&
-    size.width >= 640 &&
-    size.height >= 320 &&
-    size.aspectRatio >= 1.6;
+    size.shortestSide >= 320 &&
+    size.longestSide >= 568;
 
 /// GoogleMapの状態を保ち、立体表示と地図を切り替える。
 class RiverView extends HookWidget {
@@ -101,17 +101,24 @@ class RiverView extends HookWidget {
             : structuresInRange(origin, objects),
         [origin, objects]);
     final safe = MediaQuery.paddingOf(context);
+    final sceneZoom = useState(1.0);
     return LayoutBuilder(builder: (context, box) {
       final w = box.maxWidth, h = box.maxHeight;
-      final bounds = Rect.fromLTRB(
-          safe.left + math.max(210.0, (w - safe.horizontal) * .305) + 14,
-          safe.top + 56,
-          w - safe.right - 194,
-          h - safe.bottom - 22);
+      final portrait = h >= w;
+      // 縦画面は上の計器帯と下の操作列の間に、横画面は左右のパネルの間に目標を置く。
+      final bounds = portrait
+          ? Rect.fromLTRB(safe.left + 22, safe.top + 156, w - safe.right - 22,
+              h - safe.bottom - 84)
+          : Rect.fromLTRB(
+              safe.left + math.max(184.0, (w - safe.horizontal) * .305) + 14,
+              safe.top + 56,
+              w - safe.right - 194,
+              h - safe.bottom - 22);
       final camera = active
           ? RiverCamera(
               origin: origin!,
               heading: self.heading,
+              zoom: sceneZoom.value,
               size: Size(w, h),
               target: course.target,
               targetBounds: bounds)
@@ -121,42 +128,50 @@ class RiverView extends HookWidget {
           : RiverContact.visible(camera, self!, others,
               warningTimeSeconds: warningTimeSeconds, now: now);
       // すれ違い中は、相手の位置が変わっても地図ボタンの大きさを一定に保つ。
-      final compact = contacts.isNotEmpty;
+      final compact = portrait || contacts.isNotEmpty;
       return Stack(fit: StackFit.expand, children: [
         Offstage(offstage: active, child: map),
         if (active) ...[
-          RepaintBoundary(
-            key: const ValueKey('riverScene'),
-            child: CustomPaint(
-                painter: RiverPainter(
-              boat: self,
-              camera: camera!,
-              contacts: contacts,
-              trafficStyle: Theme.of(context).textTheme.labelLarge,
-              laneBounds: Rect.fromLTRB(
-                  bounds.left,
-                  math.max(h * .56, safe.top + 208),
-                  w - safe.right - 14,
-                  math.min(h * .77, bounds.bottom - 45)),
-              trafficBounds: Rect.fromLTRB(
-                  bounds.left,
-                  bounds.top,
-                  compact ? w - safe.right - 79 : bounds.right,
-                  bounds.bottom - 45),
-              guidance: course,
-              divider: divider,
-              nearby: nearby,
-              shores: shores,
-              buildings: town,
-              meshes: models,
-              structures: structures,
-              predictions: predictions,
-              domains: domains,
-            )),
+          ShellZoom(
+            value: sceneZoom,
+            center: camera!.center,
+            child: RepaintBoundary(
+                key: const ValueKey('riverScene'),
+                child: CustomPaint(
+                    painter: RiverPainter(
+                  boat: self,
+                  camera: camera,
+                  contacts: contacts,
+                  trafficStyle: Theme.of(context).textTheme.labelLarge,
+                  laneBounds: portrait
+                      ? Rect.fromLTRB(safe.left + 8, h * .60,
+                          w - safe.right - 8, bounds.bottom - 10)
+                      : Rect.fromLTRB(
+                          bounds.left,
+                          math.max(h * .56, safe.top + 208),
+                          w - safe.right - 14,
+                          math.min(h * .77, bounds.bottom - 45)),
+                  trafficBounds: portrait
+                      ? bounds
+                      : Rect.fromLTRB(
+                          bounds.left,
+                          bounds.top,
+                          compact ? w - safe.right - 79 : bounds.right,
+                          bounds.bottom - 45),
+                  guidance: course,
+                  divider: divider,
+                  nearby: nearby,
+                  shores: shores,
+                  buildings: town,
+                  meshes: models,
+                  structures: structures,
+                  predictions: predictions,
+                  domains: domains,
+                ))),
           ),
           Positioned(
               right: safe.right + 10,
-              top: safe.top + 57,
+              top: safe.top + (portrait ? 4 : 57),
               child: compact
                   ? Material(
                       color: RiverHud.surface,

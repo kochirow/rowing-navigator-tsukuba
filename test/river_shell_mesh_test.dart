@@ -44,9 +44,23 @@ void main() {
       final mesh = (await ShellMesh.load())[type]!;
       expect(mesh.vertexCount, greaterThan(1000));
       expect(mesh.triangleCount, inInclusiveRange(2000, 10000));
-      final self = RiverShellProjection(type, 390, const Offset(100, 100));
-      final pixels = await render(const Size(200, 200),
-          (c) => mesh.draw(c, self.project, self.depth, const Offset(0, 1)));
+      final camera = RiverCamera(
+          origin: const LatLng(36, 140),
+          heading: 0,
+          size: const Size(844, 390));
+      final self = RiverShellProjection(type, camera);
+      var bow = 0.0, stern = 0.0;
+      Offset vertex(double x, double y, double z) {
+        if (y > bow) bow = y;
+        if (y < stern) stern = y;
+        return self.project(x, y, z);
+      }
+
+      final pixels = await render(const Size(200, 200), (c) {
+        c.translate(100 - camera.center.dx, 100 - camera.center.dy);
+        mesh.draw(c, vertex, self.depth, const Offset(0, 1));
+      });
+      expect(bow - stern, closeTo(self.length, .01));
       var light = 0, shadow = 0;
       for (var i = 0; i < pixels.length; i += 4) {
         final r = pixels[i];

@@ -70,26 +70,37 @@ class EndNavigationButton extends StatelessWidget {
           onTap: () => _confirmAndStop(context),
           child: SizedBox(
             height: spatial ? 54 : 40,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.stop_circle_outlined,
-                      size: spatial ? 21 : 18,
-                      color: spatial ? RiverHud.label : NavPalette.label),
-                  const SizedBox(width: 6),
-                  Text(
-                    '終了',
-                    style: TextStyle(
-                      color: spatial ? RiverHud.label : NavPalette.label,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            child: LayoutBuilder(
+                builder: (_, box) => spatial && box.maxWidth <= 48
+                    ? const Icon(Icons.stop_circle_outlined,
+                        size: 23, color: RiverHud.label)
+                    : Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.stop_circle_outlined,
+                                size: spatial ? 21 : 18,
+                                color: spatial
+                                    ? RiverHud.label
+                                    : NavPalette.label),
+                            const SizedBox(width: 6),
+                            Flexible(
+                                child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      '終了',
+                                      style: TextStyle(
+                                        color: spatial
+                                            ? RiverHud.label
+                                            : NavPalette.label,
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ))),
+                          ],
+                        ),
+                      )),
           ),
         ),
       ),

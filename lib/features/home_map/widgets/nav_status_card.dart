@@ -470,6 +470,58 @@ class NavStatusCard extends StatelessWidget {
     required EdgeInsets margin,
     double? width,
   }) {
+    final inline = spatial && portrait;
+    final pace = _RiverPace(
+        pace: _formatPace(paceSeconds),
+        rate: spmMeasurementEnabled ? spmValueText : null);
+    final secondary = workoutPlan != null
+        ? WorkoutPanel(
+            inline: inline,
+            plan: workoutPlan!,
+            status: workoutStatus,
+            onStart: onWorkoutStart,
+            onStop: onWorkoutStop,
+            onDismiss: onWorkoutDismiss,
+          )
+        : NavLowerDrums(
+            spatial: spatial,
+            values: lowerValues ??
+                NavLowerValues(
+                  distanceMeters: distanceMeters,
+                  chronoSeconds: elapsedTimeSeconds,
+                ),
+            leftIndex: lowerLeftIndex,
+            rightIndex: lowerRightIndex,
+            onLeftChanged: onLowerLeftChanged,
+            onRightChanged: onLowerRightChanged,
+            onReset: inline ? null : onLowerReset,
+          );
+    // 縦持ちでは水面が見える高さを確保するため、主計器と副計器を一列に並べる。
+    if (inline) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+        child: Container(
+          key: const ValueKey('nav-status-card-portrait-compact'),
+          decoration: RiverHud.panelDecoration,
+          height: 80,
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          child: Row(children: [
+            Expanded(flex: spmMeasurementEnabled ? 10 : 6, child: pace),
+            const VerticalDivider(
+                width: 7, indent: 11, endIndent: 11, color: RiverHud.rule),
+            Expanded(flex: workoutPlan == null ? 10 : 13, child: secondary),
+            if (workoutPlan == null && onLowerReset != null)
+              IconButton(
+                tooltip: '下の計器を0にする。記録は練習全体を残す',
+                onPressed: onLowerReset,
+                style: IconButton.styleFrom(minimumSize: const Size.square(48)),
+                icon: const Icon(Icons.restart_alt_rounded,
+                    color: RiverHud.label),
+              ),
+          ]),
+        ),
+      );
+    }
     // 余白は Container の margin ではなく外側の Padding で持つ。
     // margin にすると key で取れる大きさに余白が混ざり、
     // 「カードの幅」を測るテストが実寸を見られなくなる。
@@ -527,9 +579,7 @@ class NavStatusCard extends StatelessWidget {
             // それぞれの幅へ収めるとレートがペースの約75%になる比で、
             // 従来の「レートはペースの約77%」をそのまま引き継ぐ。
             if (spatial)
-              _RiverPace(
-                  pace: _formatPace(paceSeconds),
-                  rate: spmMeasurementEnabled ? spmValueText : null)
+              pace
             else
               LayoutBuilder(
                 builder: (context, constraints) {
@@ -607,28 +657,7 @@ class NavStatusCard extends StatelessWidget {
               RiverHud.divider
             else
               const SizedBox(height: _plateGap),
-            if (workoutPlan != null)
-              WorkoutPanel(
-                plan: workoutPlan!,
-                status: workoutStatus,
-                onStart: onWorkoutStart,
-                onStop: onWorkoutStop,
-                onDismiss: onWorkoutDismiss,
-              )
-            else
-              NavLowerDrums(
-                spatial: spatial,
-                values: lowerValues ??
-                    NavLowerValues(
-                      distanceMeters: distanceMeters,
-                      chronoSeconds: elapsedTimeSeconds,
-                    ),
-                leftIndex: lowerLeftIndex,
-                rightIndex: lowerRightIndex,
-                onLeftChanged: onLowerLeftChanged,
-                onRightChanged: onLowerRightChanged,
-                onReset: onLowerReset,
-              ),
+            secondary,
           ],
         ),
       ),
@@ -798,10 +827,12 @@ class _RiverPace extends StatelessWidget {
                                   fontSize: stroke ? 36 : 43,
                                   letterSpacing: -1)))),
                   const SizedBox(height: 3),
-                  FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerRight,
-                      child: Text(unit, maxLines: 1, style: RiverHud.unit)),
+                  Flexible(
+                      child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerRight,
+                          child:
+                              Text(unit, maxLines: 1, style: RiverHud.unit))),
                 ]),
           ),
         );

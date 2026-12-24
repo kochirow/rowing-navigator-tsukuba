@@ -1,45 +1,41 @@
-import 'dart:math' as math;
 import 'dart:ui';
 
 import '../../../config/boat_config.dart';
 import '../../../types/boat_type.dart';
+import 'camera.dart';
 
 typedef ShellProjector = Offset Function(
     double right, double forward, double height);
 
-/// 画面に投影する自艇マーカー。艇央を測位点に固定し、艇種別に全長・幅・高さを強調する。
+/// 表示用の全長と水線幅（m）。1×・4+ は実寸メッシュに合わせ、
+/// ほかの艇種はメーカーの代表艇を採用。出典は FIRST_PERSON_NAVIGATION.md。
+({double length, double waterline}) shellDimensions(BoatType type) =>
+    switch (type) {
+      BoatType.r_1x => (length: 8.20, waterline: .27),
+      BoatType.r_2m || BoatType.r_2x => (length: 9.91, waterline: .33),
+      BoatType.r_2p => (length: 10.10, waterline: .40),
+      BoatType.r_4m || BoatType.r_4x => (length: 12.45, waterline: .41),
+      BoatType.r_4p => (length: 13.40, waterline: .414),
+      BoatType.r_8p => (length: 17.63, waterline: .56),
+    };
+
+/// 自艇の原点と軸は川の局所座標に一致する。
 class RiverShellProjection {
-  RiverShellProjection(BoatType type, double height, this.center,
-      {double distance = 44})
-      : _distance = distance,
-        scale = (height / 390).clamp(.8, 1.4) *
-            switch (type) {
-              BoatType.r_8p => 1.0,
-              BoatType.r_2p || BoatType.r_2m => 1.08,
-              _ => 1.16,
-            },
-        length = boatConfigs.byBoatType(type).shipDomainParams.shipBodyParam.h,
-        _dimensions = switch (type.sizeClass) {
-          BoatType.r_1x => (102.0, 24.0),
-          BoatType.r_2x => (89.0, 22.0),
-          BoatType.r_4x => (105.0, 18.0),
-          _ => (124.0, 17.0)
-        };
+  RiverShellProjection(BoatType type, this.camera)
+      : length = shellDimensions(type).length,
+        _reach = type.displayLabel.endsWith('x') ? 2.75 : 3.42;
 
-  final Offset center;
-  final double scale, length, _distance;
-  final (double, double) _dimensions;
+  final RiverCamera camera;
+  final double length, _reach;
+  ShellProjector get project => camera.local;
+  double depth(double x, double y, double z) => camera.depthAt(y, z);
 
-  // 自艇は測位点を基準に拡大表示し、視点が動くたびに頂点ごとの奥行きを更新する。
-  late final double _sin = _dimensions.$1 / (length * _dimensions.$2);
-  late final double _cos = math.sqrt(1 - _sin * _sin);
-  // 艇首端の拡大を抑え、長い艇でも矢尻のための余白を取る。
-  late final double _eye = _distance + length * 2;
-  double depth(double x, double y, double z) => _eye - y * _cos - z * _sin;
-  Offset project(double x, double y, double z) {
-    final zoom = scale * _dimensions.$2 * _eye / depth(x, y, z);
-    return center + Offset(x, y * _sin - z * _cos) * zoom;
-  }
+  // 艇首・艇尾と漕手（高さ1.3 m）を含む範囲は、標識の配置に使う。
+  late final Rect bounds = Rect.fromLTRB(
+      project(-_reach, length / 2, 1.3).dx,
+      project(0, -length / 2, 1.3).dy,
+      project(_reach, length / 2, 1.3).dx,
+      project(0, length / 2, 0).dy);
 }
 
 /// 艇際の引き波。停止中は水面の装飾を消す。
@@ -86,8 +82,11 @@ void drawRiverShell(Canvas canvas, ShellProjector project, BoatType type) {
   final config = boatConfigs.byBoatType(type);
   final scull =
       type == BoatType.r_1x || type == BoatType.r_2x || type == BoatType.r_4x;
-  final length = config.shipDomainParams.shipBodyParam.h;
-  final beam = config.displayHullWidthMeters * .68;
+  final dimensions = shellDimensions(type);
+  final length = dimensions.length;
+  // 水面の輪郭は左右それぞれの三次ベジェ曲線で描く。
+  // 中央 t=.5 の曲線幅は 2 × 3/8 × (1.31 + 1.34) × 1.08 × beam。
+  final beam = dimensions.waterline / (.75 * (1.31 + 1.34) * 1.08);
   final hull = _ShellArt(canvas, project);
   hull.deck(length, beam);
   final seats = config.seatPosList;
