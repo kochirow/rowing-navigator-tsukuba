@@ -11,53 +11,70 @@ export function check(value, status = 400) {
 
 // Clients renew every 10 s. A shorter gap keeps the audio and resumes signaling.
 export const leaseMs = 30000;
-export const maxPeers = 14;
+export const maxPeers = 50;
+// Retired sessions count until the SFU confirms their closure.
+export const maxSessions = 70;
 // Subscriptions to departed peers stay in the SDP. Rebuild before it grows large.
-export const maxSubs = 64;
+export const maxSubs = 100;
 
-const limit = 950e9;
-// Opus is capped at 32 kbps, about 60 kbps with packet headers. Assume twice
-// that for every stream, all the time, although silence sends far less.
-// An estimate to be checked against Cloudflare's measured usage.
-const streamBytesPerMinute = (128000 / 8) * 60;
-const roomBytes = (n) => n * (n - 1) * streamBytesPerMinute;
+// The free allowance is 1,000 GB a month for the whole account. Counting the
+// last 31 days stays below it wherever the billing month starts.
+const limit = 970e9;
+const resume = 900e9;
+const windowDays = 31;
+const dayMs = 86400000;
+// Opus is capped at 32 kbps, about 60 kbps with packet headers: assume twice
+// that while someone holds the button. A muted track only sends DTX packets,
+// about 1.5 kbps: assume 8. To be checked against Cloudflare's measured usage.
+const talkBytesPerMs = 128 / 8;
+const idleBytesPerMinute = (8000 / 8) * 60;
+const pairs = (n) => n * (n - 1);
+// Everyone talking for the minute a shutdown may take.
+const headroom = pairs(maxPeers) * talkBytesPerMs * 60000;
 
-// peers: every session that may still receive audio, including unclosed ones.
-export function budget(state, env, now, peers) {
-  const start = Number(env.PERIOD_START),
-    end = Number(env.PERIOD_END);
-  const until = Number(env.UNTIL),
-    base = Number(env.OTHER_BYTES);
-  check(
-    start <= now &&
-      now < end &&
-      end - start <= 32 * 86400000 &&
-      until > now &&
-      until <= end &&
-      until <= now + 3 * 3600000 &&
-      /^\d+$/.test(env.OTHER_BYTES) &&
-      Number.isSafeInteger(base),
-    503,
-  );
-  if (state.period !== start) {
-    check(!state.end || start >= state.end, 503);
-    Object.assign(state, { period: start, end, reserved: 0, stopped: false });
+function charge(state, now, bytes) {
+  const day = Math.floor(now / dayMs);
+  state.days[day] = (state.days[day] ?? 0) + bytes;
+}
+
+// Charge everyone's talk up to now. peers: every session that may still
+// receive audio, including unclosed ones.
+export function settle(state, peers, now) {
+  state.days ??= { [Math.floor(now / dayMs)]: state.reserved ?? 0 };
+  for (const p of peers) {
+    if (!p.talk) continue;
+    charge(
+      state,
+      now,
+      Math.max(0, now - (p.billed ?? now)) * talkBytesPerMs * (peers.length - 1),
+    );
+    p.billed = now;
   }
-  check(end === state.end, 503);
-  // Reserve each started minute for the largest room seen in it, plus one full
-  // room minute for delayed shutdown. Not a billing cap.
+}
+
+export function budget(state, env, now, peers, joining = 0) {
+  check(!env.CLOSED, 503);
+  settle(state, peers, now);
+  const today = Math.floor(now / dayMs);
+  for (const day of Object.keys(state.days))
+    if (Number(day) <= today - windowDays) delete state.days[day];
+  // Charge each started minute once, for the largest room seen in it.
   const minute = Math.floor(now / 60000);
   if (state.minute !== minute) {
     state.minute = minute;
     state.charged = 0;
   }
-  const charge = Math.max(state.charged ?? 0, roomBytes(peers));
-  state.reserved += charge - (state.charged ?? 0);
-  state.charged = charge;
-  const projected = base + state.reserved + roomBytes(maxPeers);
+  const idle = pairs(peers.length + joining) * idleBytesPerMinute;
+  if (idle > state.charged) {
+    charge(state, now, idle - state.charged);
+    state.charged = idle;
+  }
+  const projected =
+    Object.values(state.days).reduce((a, b) => a + b, 0) + headroom;
   if (projected >= limit) state.stopped = true;
+  else if (projected < resume) state.stopped = false;
   check(!state.stopped, 429);
-  return { until: Math.min(now + leaseMs, until), near: projected >= 900e9 };
+  return { until: now + leaseMs, near: projected >= 940e9 };
 }
 
 export function press(me, data, now) {
@@ -68,11 +85,16 @@ export function press(me, data, now) {
   if (down) {
     me.talk = seq;
     me.deadline = now + 120000;
+    me.billed = now;
     me.stoppedBy = null;
   } else {
     me.talk = null;
   }
 }
+
+// Shown next to the verified name. Chosen by the phone, so keep it harmless.
+export const boatLabel = (v) =>
+  typeof v === "string" ? v.replace(/[^\p{L}\p{N}+-]/gu, "").slice(0, 6) : "";
 
 export const isLive = (p, now) => !p.closing && p.until > now;
 
@@ -104,7 +126,12 @@ export function snapshot(peers, me, now) {
         (p) =>
           p !== me && p.active && isLive(p, now) && p.subs.includes(me.key),
       )
-      .map(({ key, name, talk }) => ({ key, name, talk: talk ?? null })),
+      .map(({ key, name, boat, talk }) => ({
+        key,
+        name,
+        boat: boat ?? "",
+        talk: talk ?? null,
+      })),
     stoppedBy: me.stoppedBy ?? null,
     seq: me.seq,
   };

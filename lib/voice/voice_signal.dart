@@ -52,11 +52,14 @@ class VoiceSignal {
   }
 
   /// Publishes [sdp] and returns the answer. Renewals start here.
-  Future<String> join(String sdp, {String? replaces}) async {
+  Future<String> join(String sdp, {String? replaces, String boat = ''}) async {
     final start = _clock.elapsed;
-    final data = await call(
-        {'op': 'join', 'sdp': sdp, if (replaces != null) 'replaces': replaces},
-        limit: const Duration(seconds: 12));
+    final data = await call({
+      'op': 'join',
+      'sdp': sdp,
+      'boat': boat,
+      if (replaces != null) 'replaces': replaces
+    }, limit: const Duration(seconds: 12));
     key = data['key'] as String;
     _extend(start, data['lease'] as int);
     _schedule(beatEvery);
@@ -249,8 +252,8 @@ class VoiceSignal {
 VoiceError voiceStatus(int status) => switch (status) {
       401 => const VoiceError('App Check拒否', status: 401),
       403 => const VoiceError('所属・氏名を確認', status: 403),
-      429 => const VoiceError('上限停止・翌期再確認', status: 429),
-      503 => const VoiceError('試験期限・残量を確認', status: 503),
+      429 => const VoiceError('今月の通話上限に達しました', status: 429),
+      503 => const VoiceError('通話は停止中です', status: 503),
       _ => VoiceError(status == 0 ? 'サーバー接続' : 'HTTP $status',
           retry: true, status: status),
     };

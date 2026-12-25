@@ -1,14 +1,17 @@
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import {
+  boatLabel,
   budget,
   check,
   checkOffer,
   Failure,
   isLive,
   maxPeers,
+  maxSessions,
   maxSubs,
   missing,
   press,
+  settle,
   snapshot,
   stop,
   trackOk,
@@ -17,9 +20,18 @@ import {
 const keys = createRemoteJWKSet(
   new URL("https://firebaseappcheck.googleapis.com/v1/jwks"),
 );
-const maxMessage = 98304;
+// An answer grows by about 1 KB for every participant.
+const maxMessage = 262144;
 const answerMs = 15000;
-const memberMs = 30000;
+// Each check reads Firestore twice. Fifty phones share its free daily reads.
+const memberMs = 300000;
+const saveEveryMs = 10000;
+// A free Worker may make 50 outgoing requests per event. Larger rooms continue
+// in the next alarm.
+const syncsPerEvent = 40;
+const syncsPerAlarm = 10;
+const closesPerAlarm = 10;
+const tracksPerCall = 64;
 
 async function attest(token, env) {
   try {
@@ -29,7 +41,7 @@ async function attest(token, env) {
       audience: "projects/" + env.NUMBER,
       requiredClaims: ["exp", "sub"],
     });
-    return payload.sub === env.IOS_APP;
+    return [env.IOS_APP, env.ANDROID_APP].filter(Boolean).includes(payload.sub);
   } catch {
     return false;
   }
@@ -65,7 +77,7 @@ function hangUp(ws, code) {
 }
 
 // All state changes are synchronous on this.state. Network calls never hold a
-// room-wide lock: one slow phone must not delay the other thirteen.
+// room-wide lock: one slow phone must not delay the others.
 export class Room {
   constructor(ctx, env) {
     this.ctx = ctx;
@@ -87,7 +99,8 @@ export class Room {
 
   // --- storage -----------------------------------------------------------
 
-  async save() {
+  // A renewal alone may be stored late: leases outlive the gap after a restart.
+  async save(renewal = false) {
     const { storage } = this.ctx;
     const now = Date.now();
     const { peers } = this.state;
@@ -95,12 +108,17 @@ export class Room {
       if (p.until <= now) this.retire(p);
       if (p.closing) p.retryAt ??= now;
     }
-    const jobs = [storage.put("state", this.state)];
+    const jobs = [];
+    if (!renewal || this.departed || !(now - this.savedAt < saveEveryMs)) {
+      this.savedAt = now;
+      jobs.push(storage.put("state", this.state));
+    }
     if (peers.length) {
       // Renewals move leases later. An early alarm just re-arms itself, which
       // costs far fewer writes than moving the alarm on every renewal.
       const next = Math.min(
         ...peers.map((p) => (p.closing ? p.retryAt : p.until)),
+        this.unsynced ? now : Infinity,
       );
       if (this.alarmAt == null || next < this.alarmAt) {
         this.alarmAt = next;
@@ -163,7 +181,7 @@ export class Room {
           "Content-Type": "application/json",
         },
         body: body && JSON.stringify(body),
-        signal: AbortSignal.timeout(method === "GET" ? 15000 : 4000),
+        signal: AbortSignal.timeout(method === "GET" ? 15000 : 8000),
         redirect: "manual",
       },
     );
@@ -208,6 +226,7 @@ export class Room {
   // Stop using a session. The alarm confirms the SFU closure separately.
   retire(p) {
     if (p.closing) return;
+    settle(this.state, this.state.peers, Date.now());
     p.closing = true;
     p.talk = null;
     this.departed = true;
@@ -218,23 +237,39 @@ export class Room {
     }
   }
 
+  tell(ws, me, now) {
+    if (!me?.active || !isLive(me, now)) return;
+    send(ws, {
+      op: "room",
+      ...snapshot(this.state.peers, me, now),
+      near: this.near === true,
+    });
+  }
+
   broadcast() {
     const now = Date.now();
-    for (const { ws, at } of this.sockets()) {
-      const me = this.state.peers.find((p) => p.key === at.key);
-      if (!me?.active || !isLive(me, now)) continue;
-      send(ws, {
-        op: "room",
-        ...snapshot(this.state.peers, me, now),
-        near: this.near === true,
-      });
-    }
+    const peers = new Map(this.state.peers.map((p) => [p.key, p]));
+    for (const { ws, at } of this.sockets()) this.tell(ws, peers.get(at.key), now);
+  }
+
+  // Joining takes several steps per phone. When a whole club starts at once,
+  // tell and connect everyone once per step instead of once per phone.
+  gather() {
+    if (this.gathering) return;
+    this.gathering = true;
+    this.ctx.waitUntil(
+      new Promise((done) => setTimeout(done, 100)).then(() => {
+        this.gathering = false;
+        this.broadcast();
+        return this.syncAll(syncsPerEvent);
+      }),
+    );
   }
 
   renew(p, now) {
     const { peers } = this.state;
     // A joining phone has no entry yet.
-    const lease = budget(this.state, this.env, now, peers.length + (p ? 0 : 1));
+    const lease = budget(this.state, this.env, now, peers, p ? 0 : 1);
     this.near = lease.near;
     if (p) p.until = lease.until;
     return lease.until;
@@ -242,11 +277,14 @@ export class Room {
 
   // Offer every missing speaker to one listener. Called after any change, and
   // again on each renewal, so a skipped or failed offer heals by itself.
+  lacks(me, now = Date.now()) {
+    if (!me.active || !isLive(me, now) || me.pending || me.mutating) return [];
+    if (!this.socketOf(me)) return [];
+    return missing(this.state.peers, me, now);
+  }
+
   async sync(me) {
-    const now = Date.now();
-    if (!me.active || !isLive(me, now) || me.pending || me.mutating) return;
-    if (!this.socketOf(me)) return;
-    const add = missing(this.state.peers, me, now);
+    const add = this.lacks(me).slice(0, tracksPerCall);
     if (!add.length) return;
     try {
       if (me.subs.length + add.length > maxSubs) {
@@ -281,10 +319,11 @@ export class Room {
     }
   }
 
-  syncAll() {
-    this.ctx.waitUntil(
-      Promise.all(this.state.peers.map((p) => this.sync(p))),
-    );
+  async syncAll(most) {
+    const todo = this.state.peers.filter((p) => this.lacks(p).length);
+    this.unsynced = todo.length > most;
+    await Promise.all(todo.slice(0, most).map((p) => this.sync(p)));
+    if (this.unsynced) await this.save();
   }
 
   // --- connection --------------------------------------------------------
@@ -323,7 +362,7 @@ export class Room {
       } else {
         // Check the window before the phone opens its microphone. This must use
         // the real state, or a cutoff found here would be forgotten.
-        budget(this.state, this.env, now, this.state.peers.length);
+        budget(this.state, this.env, now, this.state.peers);
       }
       const [client, server] = Object.values(new WebSocketPair());
       this.ctx.acceptWebSocket(server);
@@ -346,8 +385,9 @@ export class Room {
     }
   }
 
-  // Budget or trial window is over. Close every session, not just the caller's.
+  // The budget is used up, or an administrator closed the service. Close every session, not just the caller's.
   async shutDown(status) {
+    settle(this.state, this.state.peers, Date.now());
     for (const p of this.state.peers) {
       p.closing = true;
       p.talk = null;
@@ -375,7 +415,7 @@ export class Room {
     } catch (e) {
       status = e instanceof Failure ? e.status : 502;
     }
-    await this.save();
+    await this.save(data.op === "beat");
     send(ws, { id: data.id, status, ...body });
     if (status === 429 || status === 503) await this.shutDown(status);
   }
@@ -398,8 +438,8 @@ export class Room {
         return this.beat(ws, at, me, data);
       case "ready":
         me.active = true;
-        this.syncAll();
-        break;
+        this.gather();
+        return {};
       case "answer": {
         const { pending } = me;
         check(
@@ -415,11 +455,15 @@ export class Room {
         me.subs.push(...pending);
         me.pending = null;
         // Someone may have joined during this exchange.
-        this.ctx.waitUntil(this.sync(me));
-        break;
+        this.gather();
+        return {};
       }
+      case "boat":
+        me.boat = boatLabel(data.boat);
+        break;
       case "press":
         check(me.active, 409);
+        settle(this.state, peers, now);
         press(me, data, now);
         break;
       case "stop":
@@ -447,11 +491,12 @@ export class Room {
       check(old.key === data.replaces || !this.socketOf(old), 409);
       this.retire(old);
     }
-    // Retired sessions still count until the SFU confirms their closure.
-    check(peers.length < maxPeers, 409);
+    check(peers.filter((p) => isLive(p, now)).length < maxPeers, 409);
+    check(peers.length < maxSessions, 409);
     const p = {
       uid: at.uid,
       name: at.name,
+      boat: boatLabel(data.boat),
       key: crypto.randomUUID(),
       sessionId: null,
       until: this.renew(null, now),
@@ -479,7 +524,7 @@ export class Room {
       });
       return { key: p.key, sdp, lease: p.until - Date.now() };
     } finally {
-      this.broadcast();
+      this.gather();
     }
   }
 
@@ -505,10 +550,15 @@ export class Room {
       check(false, 409);
     }
     const lease = this.renew(me, now) - now;
+    let expired = false;
     for (const p of this.state.peers) {
-      if (p.talk && now >= p.deadline) p.stoppedBy ??= "時間制限";
+      if (!p.talk || p.stoppedBy || now < p.deadline) continue;
+      p.stoppedBy = "時間制限";
+      expired = true;
     }
-    this.broadcast();
+    // Repeating the room to the caller heals a lost message.
+    if (expired) this.broadcast();
+    else this.tell(ws, me, now);
     this.ctx.waitUntil(this.sync(me));
     return { lease };
   }
@@ -527,21 +577,22 @@ export class Room {
       // A failed inspection does not prove closure. Still try force-close.
     }
     try {
-      const result = await this.api(
-        p.sessionId + "/tracks/close",
-        { force: true, tracks: p.mids.map((mid) => ({ mid })) },
-        "PUT",
-      );
-      return (
-        result.tracks?.length === p.mids.length &&
-        p.mids.every((mid) =>
-          result.tracks.some(
+      for (let i = 0; i < p.mids.length; i += tracksPerCall) {
+        const mids = p.mids.slice(i, i + tracksPerCall);
+        const { tracks } = await this.api(
+          p.sessionId + "/tracks/close",
+          { force: true, tracks: mids.map((mid) => ({ mid })) },
+          "PUT",
+        );
+        const closed = (mid) =>
+          tracks.some(
             (t) =>
               String(t.mid) === mid &&
               (!t.errorCode || t.errorCode === "close_track_error"),
-          ),
-        )
-      );
+          );
+        if (tracks?.length !== mids.length || !mids.every(closed)) return false;
+      }
+      return true;
     } catch {
       return false;
     }
@@ -551,9 +602,10 @@ export class Room {
     this.alarmAt = null;
     await this.save();
     const now = Date.now();
-    const due = this.state.peers.filter(
-      (p) => p.closing && (p.retryAt ?? 0) <= now,
-    );
+    if (this.unsynced) await this.syncAll(syncsPerAlarm);
+    const due = this.state.peers
+      .filter((p) => p.closing && (p.retryAt ?? 0) <= now)
+      .slice(0, closesPerAlarm);
     const ready = due.filter((p) => !p.mutating);
     for (const p of due) p.retryAt = now + (p.mutating ? 1000 : 22000);
     await this.save();

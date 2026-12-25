@@ -92,12 +92,13 @@ export async function simulate(t, env = {}) {
     write: false,
     target: "es2022",
     conditions: ["workerd", "worker"],
+    external: ["node:async_hooks"],
   });
-  const now = Date.now();
   const mf = new Miniflare({
     modules: true,
     script: bundle.outputFiles[0].text,
     compatibilityDate: "2026-06-01",
+    compatibilityFlags: ["nodejs_als"],
     durableObjects: { ROOM: { className: "SimRoom", useSQLite: true } },
     bindings: {
       PROJECT: "p",
@@ -106,10 +107,6 @@ export async function simulate(t, env = {}) {
       TEAM: "team",
       APP_ID: "app",
       APP_SECRET: "stub",
-      OTHER_BYTES: "0",
-      PERIOD_START: String(now - 1000),
-      PERIOD_END: String(now + 86400000),
-      UNTIL: String(now + 3000000),
       ...env,
     },
     async outboundService(request) {
@@ -131,8 +128,8 @@ export async function simulate(t, env = {}) {
   t.after(() => mf.dispose());
   const url = await mf.ready;
 
-  const sim = async (shift = 0) =>
-    (await mf.dispatchFetch("https://x/sim?shift=" + shift)).json();
+  const sim = async (shift = 0, more = "") =>
+    (await mf.dispatchFetch("https://x/sim?shift=" + shift + more)).json();
 
   const restart = () =>
     mf.dispatchFetch("https://x/sim?restart").then(

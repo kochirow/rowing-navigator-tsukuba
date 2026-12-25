@@ -25,7 +25,7 @@ Future<RTCSessionDescription> voiceOffer(RTCPeerConnection pc) async {
 }
 
 class RtcLink implements VoiceLink {
-  RtcLink(String uid, String team, this.audio, this.events) {
+  RtcLink(String uid, String team, this.audio, this.events, this.boat) {
     signal = VoiceSignal(
       url: Uri.parse(pilotUrl).resolve('/call'),
       uid: uid,
@@ -41,6 +41,7 @@ class RtcLink implements VoiceLink {
   }
   final RtcAudio audio;
   final VoiceEvents events;
+  final String boat;
   late final VoiceSignal signal;
   RTCPeerConnection? _pc;
   Timer? _drop;
@@ -81,7 +82,7 @@ class RtcLink implements VoiceLink {
     final offer =
         await voiceStep('音声経路作成', () async => _local(pc, await voiceOffer(pc)));
     check();
-    final answer = await signal.join(offer, replaces: replaces);
+    final answer = await signal.join(offer, replaces: replaces, boat: boat);
     check();
     await voiceStep(
         '音声応答設定',

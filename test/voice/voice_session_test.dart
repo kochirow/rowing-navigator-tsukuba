@@ -269,6 +269,110 @@ void main() {
     expect(links, hasLength(count));
   });
 
+  testWidgets('the call follows navigation, but not against a manual leave',
+      (tester) async {
+    s.follow(active: true, boat: '4+');
+    await tester.pump();
+    expect(s.ready, isTrue);
+    expect(s.boat, '4+');
+    s.follow(active: true, boat: '8+');
+    expect(link().commands.last, {'op': 'boat', 'boat': '8+'});
+    s.leave();
+    s.follow(active: true, boat: '8+');
+    s.visible(false);
+    s.visible(true);
+    await tester.pump();
+    expect(s.joined, isFalse);
+    s.follow(active: false, boat: '');
+    s.follow(active: true, boat: '4+');
+    await tester.pump();
+    expect(s.ready, isTrue);
+    s.down(1);
+    s.follow(active: false, boat: '');
+    expect(s.joined, isFalse);
+    expect(audio.gates.last, isFalse);
+    await tester.pump();
+    expect(links.every((l) => l.closed), isTrue);
+  });
+
+  testWidgets('a boat chosen while connecting is sent afterwards',
+      (tester) async {
+    pending = Completer<void>();
+    unawaited(s.join());
+    await tester.pump();
+    s.follow(active: true, boat: '4+');
+    expect(link().commands, isEmpty);
+    pending!.complete();
+    await tester.pump();
+    expect(link().commands.single, {'op': 'boat', 'boat': '4+'});
+    s.leave();
+  });
+
+  testWidgets('a start behind the lock screen joins when the app returns',
+      (tester) async {
+    s.visible(false);
+    s.follow(active: true, boat: '4+');
+    await tester.pump();
+    expect(links, isEmpty);
+    s.visible(true);
+    await tester.pump();
+    expect(s.ready, isTrue);
+    s.leave();
+  });
+
+  testWidgets('a phone call stops sending, then listening returns by itself',
+      (tester) async {
+    await s.join();
+    s.down(1);
+    s.interrupted();
+    expect(s.sending, isFalse);
+    s.down(2);
+    expect(s.sending, isFalse);
+    expect(s.joined, isTrue);
+    // The microphone is still refused at first, both during and after.
+    pending = Completer<void>()..future.ignore();
+    pending!.completeError(const VoiceError('マイク設定を確認'));
+    link().events.failed(lost);
+    await tester.pump(const Duration(seconds: 2));
+    expect(s.joined, isTrue);
+    s.interruptionEnded();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(s.joined, isTrue);
+    pending = null;
+    await tester.pump(const Duration(seconds: 5));
+    expect(s.ready, isTrue);
+    expect(s.sending, isFalse);
+    s.down(3);
+    expect(s.sending, isTrue);
+    s.leave();
+  });
+
+  testWidgets('an interruption without an end recovers with the app',
+      (tester) async {
+    await s.join();
+    s.visible(false);
+    s.interrupted();
+    s.interruptionEnded();
+    expect(links, hasLength(1));
+    s.visible(true);
+    await tester.pump(const Duration(seconds: 1));
+    expect(s.ready, isTrue);
+    expect(links, hasLength(2));
+    expect(links.first.closed, isTrue);
+    s.leave();
+  });
+
+  testWidgets('people are shown with their boat', (tester) async {
+    await s.join();
+    link().room({
+      'people': [
+        {'key': 'a', 'name': '後藤', 'boat': '4+', 'talk': null}
+      ]
+    });
+    expect(s.people.single.name, '4+ 後藤');
+    s.leave();
+  });
+
   testWidgets('a refusal ends the call and releases audio', (tester) async {
     await s.join();
     link().events.failed(const VoiceError('上限停止・翌期再確認'));
