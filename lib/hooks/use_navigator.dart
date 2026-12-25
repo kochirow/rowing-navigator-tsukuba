@@ -183,7 +183,7 @@ UseNavigator useNavigator() {
   final warningAudioVolume = useListenable(useMemoized(WarningAudioVolume.new));
   useEffect(() => warningAudioVolume.dispose, [warningAudioVolume]);
   final warningAudioVolumeSettings =
-      useMemoized(WarningAudioVolumeSettingsService.new);
+      useMemoized(() => WarningAudioVolumeSettingsService());
 
   /// 最後にOSから取れた端末の出力音量。アプリ内音量を変えたときに
   /// 「実際の音量が小さいか」を測り直すために持つ。

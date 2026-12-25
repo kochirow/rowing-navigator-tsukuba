@@ -3,11 +3,34 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../features/home_map/widgets/warning_audio_volume_sheet.dart';
 import '../services/team_service.dart';
+import '../services/warning_audio_volume_settings_service.dart';
 import 'pilot_build.dart';
 import 'rtc_audio.dart';
 import 'rtc_link.dart';
 import 'voice_session.dart';
+import 'voice_sound.dart';
+
+export 'pilot_build.dart' show voicePilotEnabled;
+
+/// 通話が使えるビルドだけ、通話の声の音量も並べる。
+Future<void> openVolumeSheet(BuildContext context,
+    {required WarningAudioVolume volume,
+    required Future<void> Function(double) onChanged}) async {
+  if (!voicePilotEnabled) {
+    return showWarningAudioVolumeSheet(context,
+        volume: volume, onChanged: onChanged);
+  }
+  final voice = VoiceVolume.instance;
+  await voice.load();
+  if (!context.mounted) return;
+  await showVolumeSheet(context,
+      warning: volume,
+      onWarningChanged: onChanged,
+      voice: voice.value,
+      onVoiceChanged: voice.set);
+}
 
 class VoiceMapControl extends StatelessWidget {
   const VoiceMapControl({super.key, required this.right});
@@ -69,6 +92,7 @@ class _PanelState extends State<_Panel> with WidgetsBindingObserver {
 
   void roster() {
     if (session.sending) return;
+    final sound = VoiceSound.summary();
     showModalBottomSheet<void>(
         context: context,
         builder: (context) => SafeArea(
@@ -95,12 +119,16 @@ class _PanelState extends State<_Panel> with WidgetsBindingObserver {
                                     onPressed: null,
                                     onLongPress: () => session.stopOther(p),
                                     child: const Text('長押しで今回の送信を停止'))),
+                      ListTile(
+                          subtitle: FutureBuilder(
+                              future: sound,
+                              builder: (_, s) => Text(s.data ?? ''))),
                     ]))));
   }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-      listenable: session,
+      listenable: Listenable.merge([session, VoiceVolume.instance.value]),
       builder: (context, _) {
         final speakers = session.people
             .where((p) => p.talk != null)
@@ -129,9 +157,11 @@ class _PanelState extends State<_Panel> with WidgetsBindingObserver {
                                 padding: const EdgeInsets.all(6)),
                             child: Text(
                                 session.notice ??
-                                    (speakers.isEmpty
-                                        ? '${session.people.length + 1}人・退出'
-                                        : speakers),
+                                    (VoiceVolume.instance.value.value == 0
+                                        ? '声を消音中'
+                                        : speakers.isEmpty
+                                            ? '${session.people.length + 1}人・退出'
+                                            : speakers),
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis)),
                         const SizedBox(height: 56),

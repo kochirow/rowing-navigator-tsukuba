@@ -6,6 +6,55 @@ import '../../../theme/app_theme.dart';
 import '../../../services/warning_audio_volume_settings_service.dart';
 import 'warning_audio_volume_control.dart';
 
+/// 警告音と通話の声を別々に調節する画面。どちらも100%で近い大きさになる。
+Future<void> showVolumeSheet(
+  BuildContext context, {
+  required WarningAudioVolume warning,
+  required Future<void> Function(double volume) onWarningChanged,
+  required WarningAudioVolume voice,
+  required Future<void> Function(double volume) onVoiceChanged,
+}) {
+  Widget title(IconData icon, String text) => Row(children: [
+        Icon(icon, size: 20),
+        const SizedBox(width: 8),
+        Text(text,
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+      ]);
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: context.colors.card,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    ),
+    builder: (context) => SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('音量',
+                style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 4),
+            Text('実際の大きさは「本体の音量 × この設定」です。',
+                style: TextStyle(
+                    fontSize: 14, color: context.colors.textSecondary)),
+            const SizedBox(height: 16),
+            title(Icons.warning_amber, '警告音'),
+            WarningAudioVolumeControl(
+                volume: warning, onChanged: onWarningChanged),
+            const SizedBox(height: 12),
+            title(Icons.people_outline, '通話の声'),
+            WarningAudioVolumeControl(
+                volume: voice, onChanged: onVoiceChanged, name: '通話の声'),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
 /// メニューから開く、端末音量との関係も説明する設定画面。
 Future<void> showWarningAudioVolumeSheet(
   BuildContext context, {

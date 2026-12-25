@@ -8,7 +8,11 @@ import '../config/warning_audio_config.dart';
 /// 読み書きに失敗しても既定(100%)へ倒し、航行や警告を止めない。
 /// AccountDataDeletionService の SharedPreferences 全消去対象。
 class WarningAudioVolumeSettingsService {
-  static const _volumeKey = 'warning_audio_app_volume_v1';
+  WarningAudioVolumeSettingsService(
+      [this._volumeKey = 'warning_audio_app_volume_v1']);
+
+  /// 通話の声の音量も、別の名前で同じ決まりに従って保存する。
+  final String _volumeKey;
 
   Future<double> load() async {
     try {

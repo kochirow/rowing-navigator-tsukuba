@@ -4,6 +4,7 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 
 import '../config/warning_audio_config.dart';
 import 'voice_session.dart';
+import 'voice_sound.dart';
 
 class RtcAudio implements VoiceAudio {
   MediaStream? _stream;
@@ -21,6 +22,7 @@ class RtcAudio implements VoiceAudio {
     }
 
     _active = voiceAudioActive = true;
+    unawaited(VoiceSound.open());
     await voiceStep(
         '音声設定',
         () => Helper.setAppleAudioIOMode(AppleAudioIOMode.localAndRemote,
@@ -57,6 +59,7 @@ class RtcAudio implements VoiceAudio {
   Future<void> microphone(bool enabled) async {
     final mic = _mic;
     if (mic == null) return;
+    unawaited(VoiceSound.talk(enabled));
     // One platform call per edge. Helper.setMicrophoneMute also writes
     // track.enabled *after* an await, which could undo a later release.
     await WebRTC.invokeMethod(
@@ -80,6 +83,7 @@ class RtcAudio implements VoiceAudio {
     // Refused before the microphone was needed. Leave the app's audio alone.
     if (!_active) return;
     _active = false;
+    unawaited(VoiceSound.close());
     if (stream != null) await attempt(stream.dispose);
     await attempt(
         () => Helper.setAppleAudioIOMode(AppleAudioIOMode.remoteOnly));
