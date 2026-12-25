@@ -677,14 +677,14 @@ class HomeMapScreen extends HookConsumerWidget {
         // 地図の簡易操作に加え、メニューから説明も確認できる。
         MapMenuItemId.warningVolume: MapMenuAction(
           icon: Icons.volume_up_outlined,
-          title: '警告音の音量',
-          subtitle: 'いま ${(navigator.warningAudioVolume.value * 100).round()}%',
+          title: voicePilotEnabled ? '音量' : '警告音の音量',
+          subtitle: voicePilotEnabled
+              ? '警告音・通話の声'
+              : 'いま ${(navigator.warningAudioVolume.value * 100).round()}%',
           section: sectionOf[MapMenuItemId.warningVolume],
-          onTap: () => showWarningAudioVolumeSheet(
-            context,
-            volume: navigator.warningAudioVolume,
-            onChanged: navigator.setWarningAudioVolume,
-          ),
+          onTap: () => openVolumeSheet(context,
+              volume: navigator.warningAudioVolume,
+              onChanged: navigator.setWarningAudioVolume),
         ),
         // 端末とデータ・使い方は航行中でも開ける。航行を止めず、
         // 安全経路へは何も書き込まない。

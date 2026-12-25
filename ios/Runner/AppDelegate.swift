@@ -8,6 +8,10 @@ import UserNotifications
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+  #if DEBUG || PROFILE
+  private var voiceSound: VoiceSound?
+  #endif
+
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
@@ -33,6 +37,7 @@ import UserNotifications
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     let messenger = engineBridge.applicationRegistrar.messenger()
     #if DEBUG || PROFILE
+    voiceSound = VoiceSound(messenger: messenger)
     let voice = FlutterMethodChannel(name: "rowing/voice-interruption", binaryMessenger: messenger)
     NotificationCenter.default.addObserver(
       forName: AVAudioSession.interruptionNotification, object: nil, queue: .main

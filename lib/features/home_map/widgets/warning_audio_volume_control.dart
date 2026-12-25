@@ -13,10 +13,14 @@ class WarningAudioVolumeControl extends HookWidget {
     super.key,
     required this.volume,
     required this.onChanged,
+    this.name = '警告音',
   });
 
   final WarningAudioVolume volume;
   final Future<void> Function(double volume) onChanged;
+
+  /// 読み上げに使う対象の名前。
+  final String name;
 
   @override
   Widget build(BuildContext context) {
@@ -28,7 +32,7 @@ class WarningAudioVolumeControl extends HookWidget {
     return Row(
       children: [
         IconButton(
-          tooltip: current == 0 ? '消音を解除' : '警告音を消音',
+          tooltip: current == 0 ? '消音を解除' : '$nameを消音',
           icon: Icon(current == 0 ? Icons.volume_off : Icons.volume_up),
           color: current == 0 ? context.colors.warning : context.colors.primary,
           onPressed: () => onChanged(volume.toggled),
@@ -41,7 +45,7 @@ class WarningAudioVolumeControl extends HookWidget {
             divisions: divisions,
             label: '$percent%',
             semanticFormatterCallback: (value) =>
-                '警告音の音量 ${(value * 100).round()}%',
+                '$nameの音量 ${(value * 100).round()}%',
             onChanged: onChanged,
           ),
         ),
