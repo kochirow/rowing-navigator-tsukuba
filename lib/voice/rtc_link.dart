@@ -13,12 +13,17 @@ const _transceiversOnly = <String, dynamic>{};
 
 Future<RTCSessionDescription> voiceOffer(RTCPeerConnection pc) async {
   final offer = await pc.createOffer(_transceiversOnly);
-  final lines = offer.sdp?.split(RegExp(r'\r?\n')) ?? const <String>[];
-  final media = lines.where((line) => line.startsWith('m='));
-  if (media.length != 1 ||
-      !media.single.startsWith('m=audio ') ||
-      !lines.contains('a=sendonly') ||
-      !lines.contains('a=mid:0')) {
+  // The server relies on this order: everyone first, then button 1 to 3.
+  final media = (offer.sdp ?? '').split(RegExp('^(?=m=)', multiLine: true));
+  bool ok(int i) {
+    final lines = media[i + 1].split(RegExp(r'\r?\n'));
+    return lines.first.startsWith('m=audio ') &&
+        lines.contains('a=sendonly') &&
+        lines.contains('a=mid:$i');
+  }
+
+  if (media.length != voiceTracks + 1 ||
+      !Iterable<int>.generate(voiceTracks).every(ok)) {
     throw const VoiceError('音声経路を確認');
   }
   return offer;
@@ -71,14 +76,16 @@ class RtcLink implements VoiceLink {
     if (_closed) await pc.dispose();
     check();
     _pc = pc;
-    final mic = await audio.open();
+    final mics = await audio.open();
     check();
-    await voiceStep(
-        '送信設定',
-        () => pc.addTransceiver(
-            track: mic,
-            init: RTCRtpTransceiverInit(
-                direction: TransceiverDirection.SendOnly)));
+    for (final mic in mics) {
+      await voiceStep(
+          '送信設定',
+          () => pc.addTransceiver(
+              track: mic,
+              init: RTCRtpTransceiverInit(
+                  direction: TransceiverDirection.SendOnly)));
+    }
     final offer =
         await voiceStep('音声経路作成', () async => _local(pc, await voiceOffer(pc)));
     check();
@@ -185,7 +192,7 @@ String opusAnswer(String sdp) {
   final id = RegExp(r'a=rtpmap:(\d+) opus/48000', caseSensitive: false)
       .firstMatch(sdp)?[1];
   if (id == null) throw const FormatException('Opus required');
-  return sdp.replaceFirstMapped(RegExp('a=fmtp:$id [^\\r\\n]*'), (m) {
+  return sdp.replaceAllMapped(RegExp('a=fmtp:$id [^\\r\\n]*'), (m) {
     final base = m[0]!
         .replaceAll(RegExp(r';?(usedtx|maxaveragebitrate|stereo)=\d+'), '');
     return '$base;usedtx=1;maxaveragebitrate=32000;stereo=0';

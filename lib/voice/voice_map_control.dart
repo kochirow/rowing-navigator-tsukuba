@@ -83,7 +83,8 @@ class _PanelState extends State<_Panel> with WidgetsBindingObserver {
   late final VoiceSession session = VoiceSession(
       (events) => RtcLink(widget.uid, widget.team, audio, events, session.boat),
       audio,
-      () => unawaited(HapticFeedback.mediumImpact()));
+      () => unawaited(HapticFeedback.mediumImpact()),
+      called: () => unawaited(VoiceSound.called()));
   static const channel = MethodChannel('rowing/voice-interruption');
 
   @override
@@ -124,37 +125,104 @@ class _PanelState extends State<_Panel> with WidgetsBindingObserver {
   void roster() {
     if (session.sending) return;
     final sound = VoiceSound.summary();
+    final chosen = <String>{};
     showModalBottomSheet<void>(
         context: context,
         builder: (context) => SafeArea(
-            child: ListenableBuilder(
-                listenable: session,
-                builder: (context, _) => ListView(shrinkWrap: true, children: [
-                      ListTile(
-                          title: const Text('全体通話・陸上試験'),
-                          subtitle: Text(session.notice ?? session.status),
-                          trailing: TextButton(
-                              onPressed: () {
-                                session.leave();
-                                Navigator.pop(context);
-                              },
-                              child: const Text('退出'))),
-                      for (final p in session.people)
+            child: StatefulBuilder(
+                builder: (context, update) => ListenableBuilder(
+                    listenable: session,
+                    builder: (context, _) {
+                      // 退出した人は選択からも外す。
+                      chosen.retainAll(session.people.map((p) => p.key));
+                      return ListView(shrinkWrap: true, children: [
                         ListTile(
-                            key: ValueKey((p.key, p.talk)),
-                            title: Text(p.name),
-                            subtitle: Text(p.talk == null ? '参加中' : '送信中'),
-                            trailing: p.talk == null
-                                ? null
-                                : TextButton(
-                                    onPressed: null,
-                                    onLongPress: () => session.stopOther(p),
-                                    child: const Text('長押しで今回の送信を停止'))),
-                      ListTile(
-                          subtitle: FutureBuilder(
-                              future: sound,
-                              builder: (_, s) => Text(s.data ?? ''))),
-                    ]))));
+                            title: const Text('全体通話・陸上試験'),
+                            subtitle: Text(session.notice ?? session.status),
+                            trailing: TextButton(
+                                onPressed: () {
+                                  session.leave();
+                                  Navigator.pop(context);
+                                },
+                                child: const Text('退出'))),
+                        if (session.people.isNotEmpty)
+                          ListTile(
+                              title: FilledButton.tonal(
+                                  onPressed: chosen.isEmpty
+                                      ? null
+                                      : () {
+                                          session.choose(session.people.where(
+                                              (p) => chosen.contains(p.key)));
+                                          Navigator.pop(context);
+                                        },
+                                  child: Text(chosen.isEmpty
+                                      ? '個別に話す相手を選ぶ'
+                                      : '選んだ${chosen.length}人の個別ボタンを作る'))),
+                        for (final p in session.people)
+                          ListTile(
+                              key: ValueKey((p.key, p.talk)),
+                              leading: Checkbox(
+                                  value: chosen.contains(p.key),
+                                  onChanged: (on) => update(() => on == true
+                                      ? chosen.add(p.key)
+                                      : chosen.remove(p.key))),
+                              title: Text(p.name),
+                              subtitle: Text(p.talk == null
+                                  ? '参加中'
+                                  : p.direct
+                                      ? '個別に送信中'
+                                      : '全体に送信中'),
+                              trailing: p.talk == null
+                                  ? null
+                                  : TextButton(
+                                      onPressed: null,
+                                      onLongPress: () => session.stopOther(p),
+                                      child: const Text('長押しで今回の送信を停止'))),
+                        ListTile(
+                            subtitle: FutureBuilder(
+                                future: sound,
+                                builder: (_, s) => Text(s.data ?? ''))),
+                      ]);
+                    }))));
+  }
+
+  Widget _direct(DirectButton b) {
+    final sending = session.sending && session.target?.slot == b.slot;
+    final usable = session.ready && b.ready;
+    final names = b.names.length == 1
+        ? b.names.single
+        : '${b.names.first} ほか${b.names.length - 1}人';
+    return Padding(
+        key: ValueKey((b.slot, b.id)),
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Listener(
+            behavior: HitTestBehavior.opaque,
+            onPointerDown: (e) => session.down(e.pointer, to: b),
+            onPointerUp: (e) => session.up(e.pointer),
+            onPointerCancel: (e) => session.up(e.pointer),
+            child: Container(
+                width: 108,
+                height: 52,
+                alignment: Alignment.center,
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(12),
+                    color: sending
+                        ? Colors.deepOrange.shade900
+                        : usable
+                            ? Colors.teal.shade900
+                            : Colors.blueGrey.shade800),
+                child: Text(
+                    sending
+                        ? '個別に送信中 ${session.seconds}秒'
+                        : usable
+                            ? '個別 $names'
+                            : '準備中 $names',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                        color: Colors.white, fontWeight: FontWeight.bold)))));
   }
 
   @override
@@ -163,9 +231,10 @@ class _PanelState extends State<_Panel> with WidgetsBindingObserver {
       builder: (context, _) {
         final speakers = session.people
             .where((p) => p.talk != null)
-            .map((p) => p.name)
+            .map((p) => p.direct ? '個別 ${p.name}' : p.name)
             .join('・');
-        final label = session.sending
+        final everyone = session.sending && session.target == null;
+        final label = everyone
             ? '送信中 ${session.seconds}秒'
             : session.people.isEmpty
                 ? '相手待ち'
@@ -182,6 +251,7 @@ class _PanelState extends State<_Panel> with WidgetsBindingObserver {
                             onPressed: session.join,
                             child: Text(session.status))
                       else ...[
+                        for (final b in session.buttons) _direct(b),
                         FilledButton(
                             onPressed: roster,
                             style: FilledButton.styleFrom(
@@ -207,7 +277,7 @@ class _PanelState extends State<_Panel> with WidgetsBindingObserver {
                                 alignment: Alignment.center,
                                 decoration: BoxDecoration(
                                     shape: BoxShape.circle,
-                                    color: session.sending
+                                    color: everyone
                                         ? (session.seconds >= 30
                                             ? Colors.red.shade900
                                             : Colors.deepOrange.shade900)

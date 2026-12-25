@@ -22,6 +22,8 @@ final class VoiceSound {
         case "talk":
           let on = call.arguments as? Bool ?? false
           if capture.talk(on) { render.tone.play(on ? 880 : 587) }
+        case "called":
+          render.tone.play(1320)
         case "stats":
           return result(render.stats().merging(capture.stats()) { a, _ in a })
         case "close":
