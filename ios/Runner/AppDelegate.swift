@@ -42,10 +42,10 @@ import UserNotifications
     NotificationCenter.default.addObserver(
       forName: AVAudioSession.interruptionNotification, object: nil, queue: .main
     ) { notification in
-      if let kind = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
-         kind == AVAudioSession.InterruptionType.began.rawValue {
-        voice.invokeMethod("interrupted", arguments: nil)
-      }
+      guard let kind = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+      else { return }
+      let began = kind == AVAudioSession.InterruptionType.began.rawValue
+      voice.invokeMethod(began ? "interrupted" : "ended", arguments: nil)
     }
     #endif
 

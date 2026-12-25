@@ -20,7 +20,8 @@ final class VoiceSound {
         case "volume":
           render.loudness.volume = (call.arguments as? NSNumber)?.floatValue ?? 1
         case "talk":
-          capture.talk(call.arguments as? Bool ?? false)
+          let on = call.arguments as? Bool ?? false
+          if capture.talk(on) { render.tone.play(on ? 880 : 587) }
         case "stats":
           return result(render.stats().merging(capture.stats()) { a, _ in a })
         case "close":
@@ -49,11 +50,41 @@ final class VoiceSound {
   }
 }
 
+/// 話し始めと終わりの短い合図。通話の再生に混ぜるので、警告音の再生には触れず、
+/// マイクに回り込んだ分は通話のエコー除去の対象になる。
+private final class VoiceTone {
+  private static let seconds: Float = 0.07
+  private var wanted: Float = 0
+  private var hz: Float = 0
+  private var at = 0
+
+  func play(_ hz: Float) { wanted = hz }
+
+  func mix(_ data: UnsafeMutablePointer<Float>, count: Int, gain: Float) {
+    if wanted > 0 {
+      hz = wanted
+      wanted = 0
+      at = 0
+    }
+    guard hz > 0 else { return }
+    let rate = Float(count * 100)
+    let length = Int(rate * Self.seconds)
+    for i in 0..<count where at < length {
+      let t = Float(at) / Float(length)
+      let sound = sin(2 * .pi * hz * Float(at) / rate) * sin(.pi * t) * gain
+      data[i] = min(max(data[i] + sound, -1), 1)
+      at += 1
+    }
+    if at >= length { hz = 0 }
+  }
+}
+
 // WebRTC の音声バッファは10msごとで、値は16bit整数の範囲の float。
 private let scale: Float = 32768
 
 private final class VoiceRender: NSObject, ExternalAudioProcessingDelegate {
   let loudness = VoiceLoudness()
+  let tone = VoiceTone()
   private var frames = 0
 
   func audioProcessingInitialize(withSampleRate sampleRateHz: Int, channels: Int) {}
@@ -67,6 +98,7 @@ private final class VoiceRender: NSObject, ExternalAudioProcessingDelegate {
     let data = buffer.rawBuffer(forChannel: 0)
     for i in 0..<frames { data[i] /= scale }
     loudness.process(data, count: frames)
+    tone.mix(data, count: frames, gain: 0.2 * min(max(loudness.volume, 0), 1))
     for i in 0..<frames { data[i] *= scale }
     // 通話はモノラル。残りのチャンネルにも同じ音を入れる。
     for c in 1..<max(1, buffer.channels) {
@@ -113,11 +145,14 @@ private final class VoiceCapture: NSObject, ExternalAudioProcessingDelegate {
     os_unfair_lock_unlock(&lock)
   }
 
-  func talk(_ on: Bool) {
+  /// 状態が変わったときだけ true。
+  @discardableResult func talk(_ on: Bool) -> Bool {
     os_unfair_lock_lock(&lock)
+    let changed = on != talking
     if on && !talking { skip = ready?.lag ?? 0 }
     talking = on
     os_unfair_lock_unlock(&lock)
+    return changed
   }
 
   func audioProcessingProcess(_ buffer: RTCAudioBuffer) {

@@ -2210,8 +2210,10 @@ class HomeMapScreen extends HookConsumerWidget {
                                 ),
                               ),
                               VoiceMapControl(
-                                right:
+                                navigating:
                                     navigator.mode.value == NavMode.navigator,
+                                watching: navigator.isWatching.value,
+                                boatType: navigator.config.value?.boatType,
                               ),
                             ]);
                       }),

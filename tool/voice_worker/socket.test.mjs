@@ -139,7 +139,7 @@ test("removed member loses the call, a Firestore outage alone does not", async (
   const { phones, db, sim } = await trio(t);
   const [a, b, c] = phones;
   const beats = () => Promise.all([a, b, c].map((p) => p.call("beat")));
-  for (let i = 0; i < 2; i++) await sim(10000).then(beats);
+  for (let i = 0; i < 29; i++) await sim(10000).then(beats);
   await sim(10000);
   db.status = 500;
   for (let i = 0; i < 2; i++) assert.equal((await a.call("beat")).status, 502);
@@ -152,55 +152,44 @@ test("removed member loses the call, a Firestore outage alone does not", async (
   assert.equal(a.reset, true);
 });
 
-test("end of the trial window closes every session and refuses new ones", async (t) => {
-  const { phones, phone, sfu, sim } = await trio(t, {
-    UNTIL: String(Date.now() + 15000),
-  });
-  await sim(16000);
+test("an administrator can close the service", async (t) => {
+  const { phone, sfu } = await simulate(t, { CLOSED: "1" });
   assert.equal(await phone("D").connect(), 503);
-  await sim();
-  await until(() => sfu.closed.size === 3, "closure");
-  await until(() => phones.every((p) => p.closeCode === 4503), "hang up");
+  assert.equal(sfu.calls, 0);
 });
 
-test("budget cutoff closes every session and stays closed", async (t) => {
-  const { phones, phone, sfu, sim } = await trio(t, {
-    // Room for one full minute plus about two minutes of three phones.
-    OTHER_BYTES: String(950e9 - 14 * 13 * 960000 - 2.5 * 6 * 960000),
-  });
-  for (let i = 0; i < 24 && phones[0].closeCode === null; i++) {
-    await sim(10000);
-    await Promise.race([
-      Promise.all(phones.map((p) => p.call("beat"))),
-      tick(300),
-    ]);
-  }
+test("budget cutoff during a call closes every session", async (t) => {
+  const { phones, phone, sfu, sim } = await trio(t);
+  await sim(0, "&used=969e9");
+  phones[0].call("beat");
   await until(() => phones.every((p) => p.closeCode === 4429), "hang up");
   await sim();
   await until(() => sfu.closed.size === 3, "closure");
   assert.equal(await phone("D").connect(), 429);
 });
 
-test("a cutoff found by a new caller persists after everyone left", async (t) => {
-  // Three phones fit in the first minute. The next minute does not.
-  const { phones, phone, sfu, sim, restart } = await trio(t, {
-    OTHER_BYTES: String(950e9 - 14 * 13 * 960000 - 9 * 960000),
-  });
-  assert.equal((await sim()).stopped, false);
-  let status = 101;
-  for (let i = 0; i < 5 && status === 101; i++) {
-    await sim(15000);
-    status = await phone("D" + i).connect();
-    if (status === 101) await Promise.all(phones.map((p) => p.call("beat")));
-  }
-  assert.equal(status, 429);
+test("a cutoff found by a new caller persists until usage expires", async (t) => {
+  const { phone, sfu, sim, restart } = await trio(t);
+  assert.equal((await sim(0, "&used=969e9")).stopped, false);
+  assert.equal(await phone("D").connect(), 429);
   await until(async () => (await sim()).peers.length === 0, "everyone gone");
   assert.equal((await sim(60000)).stopped, true);
-  assert.equal(await phone("E").connect(), 429);
   await restart();
   assert.equal(await phone("E").connect(), 429);
-  assert.equal((await sim()).stopped, true);
   assert.equal(sfu.closed.size, 3);
+  await sim(31 * 86400000);
+  assert.equal(await phone("E").enter(), 200);
+});
+
+test("the boat is shown and can change during a call", async (t) => {
+  const { phone } = await simulate(t);
+  const [a, b] = ["A", "B"].map(phone);
+  await a.enter();
+  await b.connect();
+  await b.join({ boat: "4+" });
+  await until(() => a.room.people[0]?.boat === "4+", "boat");
+  await b.call("boat", { boat: "監視" });
+  await until(() => a.room.people[0]?.boat === "監視", "new boat");
 });
 
 test("all 14 phones recover together after a short and a long outage", async (t) => {
@@ -248,7 +237,7 @@ test("repeated force quits never fill the room with ghosts", async (t) => {
   assert.deepEqual(sfu.violations, []);
 });
 
-test("unconfirmed closure is retried and still counts toward 14", async (t) => {
+test("unconfirmed closure is retried without blocking the others", async (t) => {
   const { phone, sfu, sim } = await simulate(t);
   sfu.fail = (op) => op === "close";
   const a = phone("A");
@@ -258,12 +247,14 @@ test("unconfirmed closure is retried and still counts toward 14", async (t) => {
   let { peers } = await sim();
   assert.equal(peers.length, 1);
   assert.equal(peers[0].failures, 1);
-  for (let i = 0; i < 13; i++) assert.equal(await phone("P" + i).enter(), 200);
-  assert.equal(await phone("Q").enter(), 409);
+  assert.equal(await phone("B").enter(), 200);
   sfu.fail = () => false;
   await sim(6000);
   ({ peers } = await sim());
-  assert.equal(peers.length, 13);
+  assert.deepEqual(
+    peers.map((p) => p.name),
+    ["B"],
+  );
 });
 
 test("closure needs every track, or proof that the session is gone", async (t) => {
@@ -288,36 +279,54 @@ test("closure needs every track, or proof that the session is gone", async (t) =
   assert.equal((await sim()).peers.length, 1);
 });
 
-test("14 phones join at once and stay for an hour within free limits", async (t) => {
-  // One simulated hour. Compare double the use with the daily limits.
-  const { phone, sfu, sim, db } = await simulate(t, {
-    UNTIL: String(Date.now() + 3590000),
-  });
+test("50 phones start together and stay within the free limits", async (t) => {
+  const { phone, sfu, sim, db } = await simulate(t);
   sfu.delay = () => tick(5);
-  const phones = Array.from({ length: 14 }, (_, i) => phone("P" + i));
+  const phones = Array.from({ length: 50 }, (_, i) => phone("P" + i));
+  const heard = (n) =>
+    until(async () => {
+      await sim(); // Runs a due alarm.
+      return phones.every((p) => p.names().length === n);
+    }, n + " others");
+  const start = performance.now();
   assert.deepEqual(
     await Promise.all(phones.map((p) => p.enter())),
-    Array(14).fill(200),
+    Array(50).fill(200),
   );
-  await until(() => phones.every((p) => p.names().length === 13), "all 14");
+  await heard(49);
+  t.diagnostic(`all connected after ${Math.round(performance.now() - start)} ms`);
+  assert.equal(await phone("Q").enter(), 409);
   assert.deepEqual(sfu.violations, []);
-  assert.equal(sfu.sessions.size, 14);
-  let messages = 0;
+
+  // Ten simulated minutes, two talks every ten seconds.
   const before = (await sim()).rows;
-  for (let round = 0; round < 354; round++) {
+  const reads = db.reads;
+  let messages = 0;
+  for (let round = 0; round < 60; round++) {
     await sim(10000);
     const replies = await Promise.all(phones.map((p) => p.call("beat")));
     assert.ok(replies.every((r) => r.status === 200));
-    const p = phones[round % 14];
-    await p.call("press", { seq: round * 2 + 1, down: true });
-    await p.call("press", { seq: round * 2 + 2, down: false });
-    messages += 16;
+    for (const p of [phones[round % 50], phones[(round + 25) % 50]]) {
+      p.seq = (p.seq ?? 0) + 2;
+      await p.call("press", { seq: p.seq - 1, down: true });
+      await p.call("press", { seq: p.seq, down: false });
+    }
+    messages += 54;
   }
-  const rows = (await sim()).rows - before;
-  assert.equal(phones.some((p) => p.reset), false);
+  const { rows, mostRequests } = await sim();
+  const day = (n) => n * 6 * 6; // six hours
   t.diagnostic(
-    `59 min: ${messages} messages, ${rows} rows, ${db.reads} reads`,
+    `six hours: ${day(messages) / 20} requests, ${day(rows - before)} rows, ` +
+      `${day(db.reads - reads)} reads, at most ${mostRequests} calls per event`,
   );
-  // Daily free limits are 100,000 messages and rows. Two hours use twice this.
-  assert.ok(messages * 2 < 20000 && rows * 2 < 20000);
+  assert.equal(phones.some((p) => p.reset), false);
+  // Free daily limits: 100,000 requests and rows, 50,000 Firestore reads.
+  assert.ok(day(messages) / 20 < 50000 && day(rows - before) < 50000);
+  assert.ok(day(db.reads - reads) < 25000);
+
+  // Everyone goes home at once.
+  await Promise.all(phones.map((p) => p.call("leave")));
+  await until(async () => (await sim(1000)).peers.length === 0, "all closed");
+  assert.equal(sfu.closed.size, 50);
+  assert.ok((await sim()).mostRequests <= 50);
 });

@@ -71,6 +71,19 @@ class VoiceSession extends ChangeNotifier {
   bool _disposed = false;
   bool _opened = false;
   bool _online = true;
+
+  /// A phone call or Siri holds the audio.
+  bool _interrupted = false;
+
+  /// iOS may refuse the microphone for a moment after an interruption.
+  bool _recovering = false;
+
+  /// Navigating or watching. The call follows it.
+  bool _active = false;
+  bool _wanted = false;
+
+  /// Shown to the others before the name, such as 4+.
+  String boat = '';
   bool foreground = true;
   bool sending = false;
   int seconds = 0;
@@ -80,7 +93,7 @@ class VoiceSession extends ChangeNotifier {
   Future<void>? _closing;
 
   bool get joined => _link != null || _retry != null;
-  bool get ready => _link != null && _opened && _online;
+  bool get ready => _link != null && _opened && _online && !_interrupted;
   void _update() {
     if (!_disposed) notifyListeners();
   }
@@ -92,12 +105,54 @@ class VoiceSession extends ChangeNotifier {
     await _start();
   }
 
+  /// Joins when navigation or watching starts and leaves when it ends. Someone
+  /// who left by hand stays out until the next start.
+  void follow({required bool active, required String boat}) {
+    if (boat != this.boat) {
+      this.boat = boat;
+      if (_opened) _command({'op': 'boat', 'boat': boat});
+    }
+    if (active == _active) return;
+    _active = active;
+    if (!active) {
+      _wanted = false;
+      leave();
+    } else if (foreground) {
+      unawaited(join());
+    } else {
+      _wanted = true;
+    }
+  }
+
+  void interrupted() {
+    if (!joined) return;
+    _interrupted = true;
+    _pointer = null;
+    _stop(null);
+    status = notice = '着信などで中断中';
+    _update();
+  }
+
+  /// Listening returns by itself. Sending needs a new press.
+  void interruptionEnded() {
+    // While locked, iOS may refuse a new microphone. WebRTC resumes the old
+    // audio by itself, and [visible] rebuilds it later.
+    if (!_interrupted || !foreground) return;
+    _interrupted = false;
+    if (!joined) return;
+    _release();
+    _attempt = 0;
+    _recovering = true;
+    _retryLater('音声をつなぎ直します');
+  }
+
   Future<void> _start() async {
     _retry = null;
     _opened = false;
     _online = true;
     status = _attempt == 0 ? '接続中' : '再接続中';
     late final VoiceLink link;
+    final joinedAs = boat;
     bool current() => link == _link;
     link = create((
       room: (data) => current() ? _room(data) : null,
@@ -114,9 +169,11 @@ class VoiceSession extends ChangeNotifier {
       unawaited(_quiet(_old?.close()));
       _old = null;
       _opened = true;
+      _recovering = false;
       _attempt = 0;
       status = _online ? '全体' : '再接続中';
       if (_online) notice = null;
+      if (boat != joinedAs) _command({'op': 'boat', 'boat': boat});
       _update();
     } catch (e) {
       _fail(link, e);
@@ -128,7 +185,9 @@ class VoiceSession extends ChangeNotifier {
       for (final p in data['people'] as List)
         (
           key: p['key'] as String,
-          name: p['name'] as String,
+          name: [p['boat'], p['name']]
+              .where((s) => s != null && s != '')
+              .join(' '),
           talk: p['talk'] as int?
         )
     ];
@@ -136,7 +195,7 @@ class VoiceSession extends ChangeNotifier {
     if (sending && data['seq'] == _seq && data['stoppedBy'] != null) {
       _stop('${data['stoppedBy']} が送信を停止');
     }
-    if (data['near'] == true) notice = '残量少・別の連絡手段へ';
+    if (data['near'] == true) notice = '今月の通話は残りわずか';
     _update();
   }
 
@@ -228,13 +287,21 @@ class VoiceSession extends ChangeNotifier {
     if (!active) {
       _pointer = null;
       _stop('送信停止・再押下が必要です');
+      return;
+    }
+    interruptionEnded();
+    if (_wanted) {
+      _wanted = false;
+      unawaited(join());
     }
   }
 
   void _fail(VoiceLink link, Object error) {
     if (link != _link) return;
     final known = error is VoiceError ? error : null;
-    if (_disposed || (known != null && !known.retry)) {
+    final held =
+        (_interrupted || _recovering) && known?.status == null && _attempt < 8;
+    if (_disposed || (known != null && !known.retry && !held)) {
       return leave(known?.message ?? '切断・再参加');
     }
     _pointer = null;
@@ -263,6 +330,7 @@ class VoiceSession extends ChangeNotifier {
 
   void leave([String label = '通話に参加']) {
     _release();
+    _interrupted = _recovering = false;
     status = label;
     people = const [];
     notice = null;

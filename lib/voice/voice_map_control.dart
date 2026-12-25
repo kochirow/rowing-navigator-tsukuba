@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../features/home_map/widgets/warning_audio_volume_sheet.dart';
 import '../services/team_service.dart';
 import '../services/warning_audio_volume_settings_service.dart';
+import '../types/boat_type.dart';
 import 'pilot_build.dart';
 import 'rtc_audio.dart';
 import 'rtc_link.dart';
@@ -33,35 +34,54 @@ Future<void> openVolumeSheet(BuildContext context,
 }
 
 class VoiceMapControl extends StatelessWidget {
-  const VoiceMapControl({super.key, required this.right});
-  final bool right;
+  const VoiceMapControl(
+      {super.key,
+      required this.navigating,
+      required this.watching,
+      required this.boatType});
+
+  /// 航行か監視を始めると通話に入り、終えると退出する。
+  final bool navigating, watching;
+  final BoatType? boatType;
   @override
   Widget build(BuildContext context) {
     if (!voicePilotEnabled) return const SizedBox.shrink();
     final m = TeamService.activeMembership;
     if (m == null) return const SizedBox.shrink();
     return Align(
-        alignment: right ? Alignment.bottomRight : Alignment.bottomLeft,
+        alignment: navigating ? Alignment.bottomRight : Alignment.bottomLeft,
         child: Padding(
             padding: const EdgeInsets.fromLTRB(8, 0, 8, 116),
             child: _Panel(
                 key: ValueKey((m.userId, m.teamId)),
                 uid: m.userId,
-                team: m.teamId)));
+                team: m.teamId,
+                active: navigating || watching,
+                boat: navigating
+                    ? boatType?.displayLabel ?? ''
+                    : watching
+                        ? '監視'
+                        : '')));
   }
 }
 
 class _Panel extends StatefulWidget {
-  const _Panel({super.key, required this.uid, required this.team});
-  final String uid, team;
+  const _Panel(
+      {super.key,
+      required this.uid,
+      required this.team,
+      required this.active,
+      required this.boat});
+  final String uid, team, boat;
+  final bool active;
   @override
   State<_Panel> createState() => _PanelState();
 }
 
 class _PanelState extends State<_Panel> with WidgetsBindingObserver {
   final audio = RtcAudio();
-  late final session = VoiceSession(
-      (events) => RtcLink(widget.uid, widget.team, audio, events),
+  late final VoiceSession session = VoiceSession(
+      (events) => RtcLink(widget.uid, widget.team, audio, events, session.boat),
       audio,
       () => unawaited(HapticFeedback.mediumImpact()));
   static const channel = MethodChannel('rowing/voice-interruption');
@@ -71,11 +91,22 @@ class _PanelState extends State<_Panel> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     channel.setMethodCallHandler((call) async {
-      if (call.method == 'interrupted' && session.joined) {
-        session.leave('音声中断・再参加');
-      }
+      if (call.method == 'interrupted') session.interrupted();
+      if (call.method == 'ended') session.interruptionEnded();
     });
+    _follow();
   }
+
+  @override
+  void didUpdateWidget(_Panel old) {
+    super.didUpdateWidget(old);
+    if (old.active != widget.active || old.boat != widget.boat) _follow();
+  }
+
+  // 通話の準備が航行や監視の開始を待たせないよう、画面を描いた後に行う。
+  void _follow() => WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) session.follow(active: widget.active, boat: widget.boat);
+      });
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
