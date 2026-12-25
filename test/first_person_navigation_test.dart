@@ -91,6 +91,35 @@ class _BrokenResolver extends Fake implements ChannelLaneResolver {
 }
 
 void main() {
+  testWidgets('横断直後の1点だけでは案内を戻さず、同じ測位の再描画も数えない', (tester) async {
+    final nav = _Navigator();
+    final time = DateTime.now();
+    Boat crossing(int ms, double heading) => Boat(
+        boatId: 'test',
+        boatType: BoatType.r_1x,
+        lat: _at(120, 10).latitude,
+        lng: _at(120, 10).longitude,
+        heading: heading,
+        speed: 2,
+        accuracy: 2,
+        timestamp: time.subtract(Duration(milliseconds: ms)));
+    Future<void> show(int ms, double heading) async {
+      nav.myBoat.value = crossing(ms, heading);
+      await tester.pumpWidget(nav.view());
+    }
+
+    await show(1500, 0);
+    expect(nav.display.guidance, isNotNull);
+    await show(1000, 90);
+    expect(nav.display.guidance, isNull);
+    await show(500, 0);
+    expect(nav.display.guidance, isNull);
+    await show(500, 0);
+    expect(nav.display.lines, isEmpty);
+    await show(0, 0);
+    expect(nav.display.guidance, isNotNull);
+  });
+
   testWidgets('次の測位が届かなくても時間切れで案内と帯を消し、新しい測位で再開する', (tester) async {
     final nav = _Navigator();
     await tester.pumpWidget(nav.view());
@@ -104,6 +133,52 @@ void main() {
     nav.myBoat.value = _fix();
     await tester.pumpWidget(nav.view());
     expect(nav.display.guidance, isNotNull);
+  });
+
+  testWidgets('境界を往復する測位と逆走警告中は反対側の案内を確定しない', (tester) async {
+    final nav = _Navigator();
+    nav.channelLaneResolver.value = ChannelLaneResolver([
+      ..._resolver.lanes,
+      ChannelLane(
+          id: 'south',
+          name: 'south',
+          direction: LaneDirection.against,
+          centerlineId: 'axis',
+          points: [_at(0, 0), _at(300, 0), _at(300, -20), _at(0, -20)]),
+    ], centerlines: {
+      'axis': _line
+    });
+    final start = DateTime.now().subtract(const Duration(seconds: 2));
+    var i = 0;
+    Future<void> fix(double east, double heading) async {
+      final p = _at(125, east);
+      nav.myBoat.value = Boat(
+          boatId: 'test',
+          boatType: BoatType.r_1x,
+          lat: p.latitude,
+          lng: p.longitude,
+          speed: 2,
+          accuracy: 3,
+          heading: heading,
+          timestamp: start.add(Duration(milliseconds: 200 * i++)));
+      await tester.pumpWidget(nav.view());
+    }
+
+    await fix(6, 0);
+    expect(nav.display.guidance?.lane.id, 'north');
+    for (final east in [-1.0, 1.0, -2.0, 1.0, -1.0]) {
+      await fix(east, 180);
+      expect(nav.display.lines, isEmpty);
+    }
+    nav.activeWarnings.value = [_warning('reverse')];
+    await fix(-3, 180);
+    expect(nav.display.neutral, isFalse);
+    expect(nav.display.guidance, isNull);
+    nav.activeWarnings.value = [];
+    await fix(-4, 180);
+    expect(nav.display.guidance, isNull);
+    await fix(-5, 180);
+    expect(nav.display.guidance?.lane.id, 'south');
   });
 
   testWidgets('過去の測位・補間・GPS復旧中は経路を描かない', (tester) async {

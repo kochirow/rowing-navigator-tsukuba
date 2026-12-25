@@ -7,6 +7,8 @@ import 'package:flutter/foundation.dart' show compute, debugPrint;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:google_maps_flutter/google_maps_flutter.dart' show LatLng;
 
+import '../../../utils/self_intersection.dart' show doLinesIntersect;
+import '../../../utils/winding_algorithm.dart' show isPointInPolygon;
 import 'camera.dart';
 import 'elevation.dart';
 import 'streets.dart';
@@ -27,6 +29,34 @@ class RiverLandscape {
   int get embankmentCount => _embankments.length;
   int get bridgeCount => _bridges.length;
   int get workCount => _works.length;
+
+  /// 自艇と目標を結ぶ線分の端点・途中が描画上の陸面や水際に触れるかを返す。
+  bool crossesLand(LatLng a, LatLng b) {
+    final segment = Rect.fromPoints(
+        Offset(a.longitude, a.latitude), Offset(b.longitude, b.latitude));
+    for (final patch in _land) {
+      final box = patch.bounds;
+      // 境界への接触を含め、東西・南北方向や長さゼロの線分も扱う。
+      if (segment.right < box.left ||
+          segment.left > box.right ||
+          segment.bottom < box.top ||
+          segment.top > box.bottom) {
+        continue;
+      }
+      var inside = false;
+      for (final ring in patch.rings) {
+        var previous = ring.last;
+        for (final point in ring) {
+          if (doLinesIntersect(a, b, previous, point)) return true;
+          previous = point;
+        }
+        // 境界を横切らない線分は両端が同じ側。描画と同じ偶奇則で穴を除く。
+        if (isPointInPolygon(a, ring)) inside = !inside;
+      }
+      if (inside) return true;
+    }
+    return false;
+  }
 
   static Future<RiverLandscape?>? _pending;
   static RiverLandscape? _cached;
@@ -188,6 +218,7 @@ class _Patch {
       final here = Offset(p.longitude, p.latitude);
       bounds = bounds.expandToInclude(Rect.fromPoints(here, here));
     }
+    this.bounds = bounds;
     center = LatLng(bounds.center.dy, bounds.center.dx);
     // 緯度経度の双方に赤道での上限を使い、境界付近も候補に含める。
     radius = 56000 *
@@ -195,6 +226,7 @@ class _Patch {
   }
 
   final List<List<LatLng>> rings;
+  late final Rect bounds;
   late final LatLng center;
   late final double radius;
 

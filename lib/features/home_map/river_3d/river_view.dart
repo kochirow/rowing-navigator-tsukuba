@@ -25,9 +25,11 @@ import 'shell_zoom.dart';
 import 'structures.dart';
 
 bool showRiverScene(Size size,
-        {required bool normalMap, required RowingCourseGuidance? guidance}) =>
+        {required bool normalMap,
+        required RowingCourseGuidance? guidance,
+        bool neutral = false}) =>
     normalMap &&
-    guidance != null &&
+    (guidance != null || neutral) &&
     size.shortestSide >= 320 &&
     size.longestSide >= 568;
 
@@ -38,6 +40,8 @@ class RiverView extends HookWidget {
       required this.boat,
       required this.others,
       required this.guidance,
+      this.neutral = false,
+      this.paused,
       required this.obstacles,
       required this.divider,
       required this.predictions,
@@ -50,6 +54,8 @@ class RiverView extends HookWidget {
   final Boat? boat;
   final List<Boat> others;
   final RowingCourseGuidance? guidance;
+  final bool neutral;
+  final String? paused;
   final List<StaticObstacle> obstacles;
   final List<LatLng> divider;
   final Set<Polyline> predictions;
@@ -65,7 +71,7 @@ class RiverView extends HookWidget {
   Widget build(BuildContext context) {
     final self = boat;
     final course = guidance;
-    final active = self != null && course != null;
+    final active = self != null && (course != null || neutral);
     final now = (predictionClock ?? DateTime.now)();
     _useContactExpiry(active ? others : const [], now);
     final buildingLoad =
@@ -126,7 +132,7 @@ class RiverView extends HookWidget {
               heading: self.heading,
               zoom: sceneZoom.value,
               size: Size(w, h),
-              target: course.target,
+              target: course?.target,
               targetBounds: bounds)
           : null;
       final contacts = camera == null
@@ -196,8 +202,9 @@ class RiverView extends HookWidget {
               selfX: firstPersonLandscapeX,
               spatial: true,
               clock: clock,
-              status: course.status,
-              correctionDegrees: course.correctionDegrees),
+              status: course?.status,
+              paused: paused,
+              correctionDegrees: course?.correctionDegrees),
         ]
       ]);
     });

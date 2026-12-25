@@ -77,6 +77,49 @@ void main() {
     }
   });
 
+  test('学園大橋下流で測位点または復路の目標が地図上の陸面に入ると検出する', () {
+    const water = LatLng(36.08667745, 140.18060318);
+    const land = LatLng(36.08664632, 140.18052974);
+    expect(terrain.crossesLand(water, land), isTrue);
+    expect(terrain.crossesLand(land, water), isTrue);
+    expect(terrain.crossesLand(land, land), isTrue);
+    expect(terrain.crossesLand(water, water), isFalse);
+    expect(terrain.crossesLand(water, const LatLng(36.08673587, 140.18074098)),
+        isFalse);
+  });
+
+  test('両端が水面でも中州の横断と岸への接触を検出し、内側の池を水面に保つ', () {
+    final map = RiverLandscape.decode(jsonEncode({
+      'version': 1,
+      'bounds': [0, 0, 10, 10],
+      'land': [
+        [
+          [
+            [2, 2],
+            [8, 2],
+            [8, 8],
+            [2, 8]
+          ],
+          [
+            [4, 4],
+            [6, 4],
+            [6, 6],
+            [4, 6]
+          ],
+        ]
+      ],
+      'bridges': [],
+      'works': [],
+    }));
+    const west = LatLng(5, 1);
+    const pond = LatLng(5, 5);
+    expect(map.crossesLand(west, const LatLng(5, 9)), isTrue);
+    expect(map.crossesLand(west, pond), isTrue);
+    expect(map.crossesLand(const LatLng(8, 1), const LatLng(8, 9)), isTrue);
+    expect(map.crossesLand(pond, const LatLng(5, 5.5)), isFalse);
+    expect(map.crossesLand(west, const LatLng(9, 1)), isFalse);
+  });
+
   test('湿地と未登録の護岸を塗り、登録護岸の位置には地色を残す', () async {
     for (final (p, color) in const [
       (LatLng(36.0836452, 140.2322716), Color(0xff93a68a)),

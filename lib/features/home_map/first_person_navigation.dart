@@ -11,7 +11,9 @@ import '../../models/safety_snapshot.dart';
 import '../../models/static_obstacle_model.dart';
 import '../../services/gps_health_monitor.dart';
 import '../../services/rowing_course_guidance.dart';
+import 'course_tracker.dart';
 import 'first_person_map.dart';
+import 'river_3d/landscape.dart';
 
 /// 通過できる橋桁の下では橋脚の輪郭を使う。港・転回・陸上は案内の対象外。
 List<List<LatLng>> courseExclusions(
@@ -35,6 +37,7 @@ bool courseWarningTakesPriority(Iterable<NavigationWarning> warnings) =>
 
 typedef CourseDisplay = ({
   RowingCourseGuidance? guidance,
+  bool neutral,
   Set<Polyline> lines,
   String? paused,
 });
@@ -74,33 +77,57 @@ CourseDisplay useFirstPersonNavigation(UseNavigator navigator,
     return timer.cancel;
   }, [following, live, timestamp]);
 
+  final tracker = useMemoized(CourseTracker.new, [
+    following,
+    resolver,
+    boat?.boatId,
+    running,
+    navigator.isAshore.value,
+    navigator.isTransitioning.value
+  ]);
+  final terrain = useFuture(following ? RiverLandscape.load() : null).data ??
+      RiverLandscape.cached;
   return useMemoized<CourseDisplay>(() {
     if (!following || priority) {
-      return (guidance: null, lines: const {}, paused: null);
+      tracker.interrupt();
+      return (guidance: null, neutral: false, lines: const {}, paused: null);
     }
     if (!live || boat == null) {
-      return (guidance: null, lines: const {}, paused: '方位待ち');
+      tracker.interrupt();
+      return (guidance: null, neutral: false, lines: const {}, paused: '方位待ち');
     }
     try {
-      final result = RowingCourseGuidance.resolve(
-        boat: boat,
-        laneResolver: resolver,
-        now: now,
-        available: areas != null,
-        excludedAreas:
-            areas == null ? const [] : courseExclusions(areas, obstacles),
-      );
-      if (result != null) {
+      if (resolver != null && areas != null) {
+        final frame = tracker.update(
+            boat: boat,
+            resolver: resolver,
+            now: now,
+            excluded: courseExclusions(areas, obstacles),
+            terrain: terrain);
+        final course = frame.guidance;
         return (
-          guidance: result,
-          lines: firstPersonRouteLines(result.route),
-          paused: null
+          guidance: course,
+          neutral: frame.neutral,
+          lines:
+              course == null ? const {} : firstPersonRouteLines(course.route),
+          paused: frame.paused
         );
       }
     } catch (error) {
       // 経路生成だけを休止し、既存の警告と他艇の描画を続ける。
       debugPrint('Course overlay paused: ${error.runtimeType}');
     }
-    return (guidance: null, lines: const {}, paused: '案内休止');
-  }, [following, priority, live, boat, resolver, areas, obstacles]);
+    tracker.interrupt();
+    return (guidance: null, neutral: false, lines: const {}, paused: '案内休止');
+  }, [
+    following,
+    priority,
+    live,
+    boat,
+    resolver,
+    areas,
+    obstacles,
+    terrain,
+    tracker
+  ]);
 }

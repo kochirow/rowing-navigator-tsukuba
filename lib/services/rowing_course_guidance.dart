@@ -45,6 +45,9 @@ class RowingCourseGuidance {
   /// 艇尾側から艇首側へ並べたレーン中央の線。
   final List<LatLng> route;
 
+  /// 端部での一瞬の再点灯を防ぐため、再開時だけ最短区間の先にもう1断面を求める。
+  final bool hasRestartRoom;
+
   /// 一人称の表示用に、同じレーンの連続する範囲まで [route] を延ばす。
   /// 測位ごとに初回の描画でだけ計算し、画角や倍率の変更時には再利用する。
   late final List<LatLng> visibleRoute = _buildVisibleRoute();
@@ -58,7 +61,25 @@ class RowingCourseGuidance {
       this.lane,
       this.oppositeLane,
       this.route,
+      this.hasRestartRoom,
       this._buildVisibleRoute);
+
+  /// 横断中の背景表示にも矢印と同じ測位条件を使う。
+  static bool canUseFix(Boat boat, DateTime now) {
+    final accuracy = boat.accuracy;
+    final age = now.difference(boat.timestamp);
+    return !age.isNegative &&
+        age < gnssHeadingFreshnessWindow &&
+        ShipDomainService.headingIsReliable(boat) &&
+        boat.speed <= maxAcceptedGpsSpeedMetersPerSecond &&
+        boat.heading >= 0 &&
+        boat.heading < 360 &&
+        boat.lat.abs() <= 90 &&
+        boat.lng.abs() <= 180 &&
+        accuracy != null &&
+        accuracy > 0 &&
+        accuracy <= degradedGpsAccuracyThresholdMeters;
+  }
 
   /// [available] は測位・方位の信頼性、ほかの警告、区域読込の状態を反映する。
   /// [excludedAreas] は港・転回区域や障害物など、案内線を通せない範囲。
@@ -75,25 +96,8 @@ class RowingCourseGuidance {
         !laneResolver.hasLinkedCenterlines) {
       return null;
     }
-    final accuracy = boat.accuracy;
-    final age = now.difference(boat.timestamp);
-    if (age.isNegative ||
-        age >= gnssHeadingFreshnessWindow ||
-        !ShipDomainService.headingIsReliable(boat) ||
-        boat.speed > maxAcceptedGpsSpeedMetersPerSecond ||
-        !boat.heading.isFinite ||
-        boat.heading < 0 ||
-        boat.heading >= 360 ||
-        !boat.lat.isFinite ||
-        boat.lat.abs() > 90 ||
-        !boat.lng.isFinite ||
-        boat.lng.abs() > 180 ||
-        accuracy == null ||
-        !accuracy.isFinite ||
-        accuracy <= 0 ||
-        accuracy > degradedGpsAccuracyThresholdMeters) {
-      return null;
-    }
+    if (!canUseFix(boat, now)) return null;
+    final accuracy = boat.accuracy!;
 
     final position = LatLng(boat.lat, boat.lng);
     final lane = laneResolver.resolveLane(position);
@@ -107,7 +111,9 @@ class RowingCourseGuidance {
     }
 
     final sign = lane.direction == LaneDirection.along ? 1 : -1;
-    final laneBearing = frame.tangentBearingDegrees + (sign < 0 ? 180 : 0);
+    // 頂点上でも基盤の逆走判定と同じ線分を選ぶ。
+    final laneBearing =
+        line.tangentBearingAt(frame.alongMeters) + (sign < 0 ? 180 : 0);
     final departure = relativeBearingDegrees(boat.heading, laneBearing).abs();
     // against では中心線の頂点順を逆にたどる。横断中・逆走中は復帰先を決めない。
     if (math.cos(degreesToRadians(departure)) < minimumChannelAlongSpeedRatio) {
@@ -246,7 +252,7 @@ class RowingCourseGuidance {
     }
 
     return RowingCourseGuidance._(correction, status, goal.center, line, lane,
-        oppositeLane, route, extend);
+        oppositeLane, route, ahead.length > courseMinimumSamples, extend);
   }
 }
 

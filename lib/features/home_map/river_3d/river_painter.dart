@@ -46,7 +46,7 @@ class RiverPainter extends CustomPainter {
   final Boat boat;
   final RiverCamera camera;
   final List<RiverContact> contacts;
-  // 案内区間外の外観プレビューでは航路・レーン・矢印を描かない。
+  // 横断中やレーン端で案内を休止すると、背景・艇・予測だけが残る。
   final RowingCourseGuidance? guidance;
   final Map<String, BridgeMesh> bridges;
   final Rect trafficBounds, laneBounds;

@@ -19,10 +19,9 @@ class RiverLane {
 
   static List<RiverLane> visible(
       RiverCamera camera, RowingCourseGuidance course) {
+    final alongMeters = course.divider.project(camera.origin).alongMeters;
     final heading =
-        course.divider.project(camera.origin).tangentBearingDegrees *
-            math.pi /
-            180;
+        course.divider.tangentBearingAt(alongMeters) * math.pi / 180;
     if (!heading.isFinite) return const [];
     final axis = camera.orient(math.sin(heading), math.cos(heading));
     final along = Offset(axis.dx, axis.dy * .58);

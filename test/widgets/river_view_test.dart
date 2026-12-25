@@ -48,6 +48,14 @@ void main() {
       excludedAreas: const [])!;
   const map = ColoredBox(key: ValueKey('map'), color: Colors.blue);
   testWidgets('縦横の回転、拡大・縮小、地図復帰で測位と進路、他艇の予測を保つ', (tester) async {
+    expect(
+        showRiverScene(const Size(844, 390),
+            normalMap: true, guidance: null, neutral: true),
+        isTrue);
+    expect(
+        showRiverScene(const Size(844, 390),
+            normalMap: false, guidance: null, neutral: true),
+        isFalse);
     await tester.runAsync(RiverBuildings.load);
     await tester.runAsync(RiverLandscape.load);
     await tester.runAsync(ShellMesh.load);
@@ -64,12 +72,15 @@ void main() {
         speed: 4.4,
         timestamp: boat.timestamp);
     var opened = false;
-    Future<void> show(bool active) => tester.pumpWidget(MaterialApp(
+    Future<void> show(bool active, {bool neutral = false}) =>
+        tester.pumpWidget(MaterialApp(
           home: RiverView(
             boat: boat,
             others: [peer],
             predictionClock: () => boat.timestamp,
             guidance: active ? guidance : null,
+            neutral: neutral,
+            paused: neutral ? 'レーン確認中' : null,
             obstacles: const [],
             divider: axis.vertices,
             predictions: const {},
@@ -178,6 +189,13 @@ void main() {
     await rightFinger.up();
     await tester.pump(const Duration(milliseconds: 80));
     expect(current().camera.zoom, .75);
+    await show(false, neutral: true);
+    expect(current().guidance, isNull);
+    expect(find.text('レーン確認中'), findsOneWidget);
+    expect(current().contacts.single.boat.boatId, peer.boatId);
+    expect(current().camera.zoom, .75);
+    await show(true);
+    expect(current().guidance, isNotNull);
     await tester.tap(find.byTooltip('地図'));
     expect(opened, isTrue);
     await show(false);

@@ -277,9 +277,12 @@ class HomeMapScreen extends HookConsumerWidget {
     final showDeveloperSafetyShapeOverlay = useState(false);
     final spatial = showRiverScene(MediaQuery.sizeOf(context),
         normalMap: useNightMap && !showDeveloperSafetyShapeOverlay.value,
-        guidance: course.guidance);
+        guidance: course.guidance,
+        neutral: course.neutral);
     final divider = useMemoized(
-        () => spatial ? course.guidance!.divider.vertices : const <LatLng>[],
+        () => spatial
+            ? course.guidance?.divider.vertices ?? const <LatLng>[]
+            : const <LatLng>[],
         [spatial, course.guidance?.divider]);
     useStrokeTraceSharing(
       // 監視への共有は計測と一体で、切替を持たない。航行中の画面には
@@ -1463,6 +1466,8 @@ class HomeMapScreen extends HookConsumerWidget {
                         boat: navigator.myBoat.value,
                         others: navigator.otherBoats.value,
                         guidance: spatial ? course.guidance : null,
+                        neutral: spatial && course.neutral,
+                        paused: course.paused,
                         obstacles: navigator.obstacles.value,
                         divider:
                             showChannelLanes.value ? divider : const <LatLng>[],

@@ -17,7 +17,7 @@ flutter test --no-pub --dart-define=RIVER_CAPTURE=build/bridge-shots tool/river_
 flutter test --no-pub --reporter expanded tool/river_scene/benchmark_paint_test.dart
 ```
 
-水郷橋・匂橋・銭亀橋・土浦橋・学園大橋の5地点は選択した模擬測位を既存の案内処理に渡し、135％の画面を記録する。常磐線鉄橋・桜川橋の近接位置は案内区間外なので、同じ `RiverPainter` で外観だけを表示する。学園大橋下流の登録復路では、地図上の陸地に艇が重なっても「針路良好」となる場面がある。`gakuen.png` がその再現、`gakuen-water.png` が水面上からの外観。案内の有無を決める本体の条件は従来どおり。
+水郷橋・匂橋・銭亀橋・土浦橋・学園大橋の5地点は選択した模擬測位を経路計算に渡し、135％の画面を記録する。常磐線鉄橋・桜川橋の近接位置は案内区間外なので、同じ `RiverPainter` で外観だけを表示する。学園大橋下流の `gakuen.png` は登録復路と地図上の陸地が重なる地点の単独描画、`gakuen-water.png` は水面上からの外観。本体では `CourseTracker` が陸面にかかる矢印を止め、「復路・地形要確認」を表示する。転回前後の再生条件は[一人称ナビの仕様](../../docs/FIRST_PERSON_NAVIGATION.md#転回とレーンの切替)にまとめた。
 
 計測は銭亀橋付近の往復各7位置、844×390の論理画素、倍率100％。各方向で70回予熱し、350回の描画命令記録から中央値と95パーセンタイルを求める。計測区間は `RiverPainter.paint` から `PictureRecorder.endRecording` まで。
 
