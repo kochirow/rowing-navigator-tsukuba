@@ -51,14 +51,19 @@ class VoiceSound {
   static Future<String> summary() async {
     final s = await _call('stats');
     if (s is! Map) return '音の加工: 使えません';
-    final isolation = s['isolationStopped'] == true
-        ? '停止(処理が間に合わない)'
-        : s['isolationReady'] != true
-            ? '使えません'
-            : s['isolationBlocks'] == 0
-                ? '待機中'
-                : '平均${(s['isolationAverageMs'] as num).toStringAsFixed(1)}'
-                    '・最大${(s['isolationWorstMs'] as num).toStringAsFixed(1)}ミリ秒';
+    final time = s['isolationBlocks'] == 0
+        ? ''
+        : '平均${(s['isolationAverageMs'] as num).toStringAsFixed(1)}'
+            '・最大${(s['isolationWorstMs'] as num).toStringAsFixed(1)}ミリ秒';
+    final isolation = s['isolationFailed'] == true
+        ? '停止(エラー)'
+        : s['isolationStopped'] == true
+            ? '停止(処理が間に合わない) $time'
+            : s['isolationReady'] != true
+                ? '準備中'
+                : time.isEmpty
+                    ? '待機中'
+                    : time;
     return '音圧の調整 ${s['renderSeconds']}秒・割れ止め '
         '${((s['limitedPermille'] as num) / 10).toStringAsFixed(1)}%\n'
         '風の低減 $isolation';

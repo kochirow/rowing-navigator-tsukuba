@@ -21,6 +21,30 @@ void main() {
     await VoiceSound.close();
   });
 
+  test('風の低減が止まった理由を、エラーと処理の遅れで分けて出す', () async {
+    var stats = <String, Object>{};
+    messenger.setMockMethodCallHandler(channel, (_) async => stats);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    Future<String> summary({bool failed = false, bool stopped = false}) {
+      stats = {
+        'renderSeconds': 436,
+        'limitedPermille': 4,
+        'isolationReady': true,
+        'isolationStopped': stopped,
+        'isolationFailed': failed,
+        'isolationBlocks': 100,
+        'isolationAverageMs': 0.75,
+        'isolationWorstMs': 5.0,
+      };
+      return VoiceSound.summary();
+    }
+
+    expect(await summary(), contains('風の低減 平均0.8・最大5.0ミリ秒'));
+    expect(await summary(failed: true, stopped: true), contains('停止(エラー)'));
+    expect(
+        await summary(stopped: true), contains('停止(処理が間に合わない) 平均0.8・最大5.0ミリ秒'));
+  });
+
   test('声の音量は警告音と別に保存し、0%は次回へ残さない', () async {
     SharedPreferences.setMockInitialValues({});
     final sent = <Object?>[];
