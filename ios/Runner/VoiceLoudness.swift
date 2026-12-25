@@ -35,9 +35,7 @@ final class VoiceLoudness {
   private var smoothVolume: Float = 1
 
   func prepare(sampleRate: Float) {
-    // 4次バターワース
-    filters[0].highPass(Self.lowCutHz, 0.5412, sampleRate)
-    filters[1].highPass(Self.lowCutHz, 1.3066, sampleRate)
+    filters = Biquad.lowCut(Self.lowCutHz, sampleRate)
     func pole(_ seconds: Float) -> Float { exp(-1 / (seconds * sampleRate)) }
     attack = pole(0.005)
     release = pole(0.15)
@@ -87,11 +85,20 @@ final class VoiceLoudness {
   private var hold = 0
 }
 
-private struct Biquad {
+struct Biquad {
   var b0: Float = 1, b1: Float = 0, b2: Float = 0, a1: Float = 0, a2: Float = 0
   var z1: Float = 0, z2: Float = 0
 
-  mutating func highPass(_ hz: Float, _ q: Float, _ rate: Float) {
+  /// 4次バターワース。2つを続けて通す。
+  static func lowCut(_ hz: Float, _ rate: Float) -> [Biquad] {
+    [Float(0.5412), 1.3066].map { q in
+      var f = Biquad()
+      f.highPass(hz, q, rate)
+      return f
+    }
+  }
+
+  private mutating func highPass(_ hz: Float, _ q: Float, _ rate: Float) {
     let w = 2 * Float.pi * hz / rate
     let alpha = sin(w) / (2 * q)
     let a0 = 1 + alpha
