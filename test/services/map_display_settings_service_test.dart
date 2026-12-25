@@ -9,10 +9,20 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
+  test('一人称ナビは初期状態でオフ、切替は端末に保存する', () async {
+    final settings = MapDisplaySettingsService();
+    expect(await settings.loadFirstPerson(), isFalse);
+    await settings.saveFirstPerson(true);
+    expect(await MapDisplaySettingsService().loadFirstPerson(), isTrue);
+    expect(await settings.loadHighContrast(), isFalse);
+    expect(await settings.loadShowChannelLanes(), isTrue);
+    await settings.saveFirstPerson(false);
+    expect(await settings.loadFirstPerson(), isFalse);
+  });
+
   group('航路表示のトグル', () {
     test('未保存なら true(既定ON)', () async {
-      // 右側通行の片側1レーンで運用しているため、どちらの帯にいるかは
-      // 常に必要な情報である。既定でONにする。
+      // 往復の境界を示す白い中央線は既定で表示する。
       expect(await MapDisplaySettingsService().loadShowChannelLanes(), isTrue);
     });
 

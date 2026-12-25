@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../theme/app_theme.dart';
+import '../../../theme/river_hud.dart';
 import '../../../services/warning_audio_volume_settings_service.dart';
 import 'warning_audio_volume_control.dart';
 
@@ -60,11 +61,15 @@ class WarningAudioVolumeMapButton extends StatefulWidget {
     required this.volume,
     required this.onChanged,
     this.onLeft = true,
+    this.bottomAligned = false,
+    this.spatial = false,
   });
 
   final WarningAudioVolume volume;
   final Future<void> Function(double volume) onChanged;
   final bool onLeft;
+  final bool bottomAligned;
+  final bool spatial;
 
   @override
   State<WarningAudioVolumeMapButton> createState() => _MapVolumeState();
@@ -99,13 +104,20 @@ class _MapVolumeState extends State<WarningAudioVolumeMapButton> {
 
   Widget _slider(BuildContext context) {
     final left = widget.onLeft;
+    // 縦画面では音量の真上に開き、隣の追従・タイマーを空ける。
+    final above = widget.spatial &&
+        MediaQuery.orientationOf(context) == Orientation.portrait;
     return Center(
       child: CompositedTransformFollower(
         link: _link,
         showWhenUnlinked: false,
-        targetAnchor: left ? Alignment.topRight : Alignment.topLeft,
-        followerAnchor: left ? Alignment.topLeft : Alignment.topRight,
-        offset: Offset(left ? 8 : -8, 0),
+        targetAnchor: above
+            ? Alignment.topLeft
+            : Alignment(left ? 1 : -1, widget.bottomAligned ? 1 : -1),
+        followerAnchor: above
+            ? Alignment.bottomLeft
+            : Alignment(left ? -1 : 1, widget.bottomAligned ? 1 : -1),
+        offset: above ? const Offset(0, -8) : Offset(left ? 8 : -8, 0),
         child: TapRegion(
           groupId: _link,
           child: Material(
@@ -154,61 +166,85 @@ class _MapVolumeState extends State<WarningAudioVolumeMapButton> {
                 valueListenable: widget.volume,
                 builder: (context, value, _) {
                   final muted = value == 0;
-                  final foreground =
-                      muted ? Colors.black : context.colors.primary;
+                  final foreground = muted
+                      ? Colors.black
+                      : widget.spatial
+                          ? Colors.white
+                          : context.colors.primary;
                   return Material(
-                    elevation: context.dimens.elevationMd,
+                    elevation: widget.spatial ? 3 : context.dimens.elevationMd,
+                    shadowColor: widget.spatial ? RiverHud.ink : null,
                     color: muted
                         ? Colors.orange.shade300
-                        : context.colors.mapControlSurface,
-                    borderRadius: BorderRadius.circular(28),
+                        : widget.spatial
+                            ? RiverHud.surface
+                            : context.colors.mapControlSurface,
+                    shape: widget.spatial ? RiverHud.capsule : null,
+                    borderRadius:
+                        widget.spatial ? null : BorderRadius.circular(28),
                     clipBehavior: Clip.antiAlias,
                     child: SizedBox(
-                      width: 60,
-                      child: Column(mainAxisSize: MainAxisSize.min, children: [
-                        IconButton(
-                          tooltip: muted ? '消音を解除' : '警告音を消音',
-                          icon: Icon(muted ? Icons.volume_off : Icons.volume_up,
-                              size: 28),
-                          color: foreground,
-                          onPressed: () {
-                            widget.onChanged(widget.volume.toggled);
-                            if (_portal.isShowing) _scheduleClose();
-                          },
-                        ),
-                        Divider(
-                            height: 1,
-                            color: foreground.withValues(alpha: 0.25)),
-                        Semantics(
-                          button: true,
-                          label: '警告音の音量を調整',
-                          child: InkWell(
-                            onTap: _toggleSlider,
-                            child: SizedBox(
-                              height: 48,
-                              width: 60,
-                              child: Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Flexible(
-                                        child: FittedBox(
-                                            fit: BoxFit.scaleDown,
-                                            child: Text(
-                                                muted
-                                                    ? '消音中'
-                                                    : '${(value * 100).round()}%',
-                                                style: TextStyle(
-                                                    color: foreground,
-                                                    fontSize: 13,
-                                                    fontWeight:
-                                                        FontWeight.bold)))),
-                                    Icon(Icons.tune,
-                                        size: 16, color: foreground),
-                                  ]),
+                      width: widget.spatial ? 104 : 60,
+                      height: widget.spatial ? 54 : null,
+                      child: Flex(
+                          direction:
+                              widget.spatial ? Axis.horizontal : Axis.vertical,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              tooltip: muted ? '消音を解除' : '警告音を消音',
+                              icon: Icon(
+                                  muted ? Icons.volume_off : Icons.volume_up,
+                                  size: widget.spatial ? 25 : 28),
+                              color: foreground,
+                              onPressed: () {
+                                widget.onChanged(widget.volume.toggled);
+                                if (_portal.isShowing) _scheduleClose();
+                              },
                             ),
-                          ),
-                        ),
-                      ]),
+                            if (widget.spatial)
+                              const VerticalDivider(
+                                  width: 1,
+                                  indent: 10,
+                                  endIndent: 10,
+                                  color: RiverHud.rule)
+                            else
+                              Divider(
+                                  height: 1,
+                                  color: foreground.withValues(alpha: 0.25)),
+                            Semantics(
+                              button: true,
+                              label: '警告音の音量を調整',
+                              child: InkWell(
+                                onTap: _toggleSlider,
+                                child: SizedBox(
+                                  height: 48,
+                                  width: widget.spatial ? 55 : 60,
+                                  child: Column(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        Flexible(
+                                            child: FittedBox(
+                                                fit: BoxFit.scaleDown,
+                                                child: Text(
+                                                    muted
+                                                        ? '消音中'
+                                                        : '${(value * 100).round()}%',
+                                                    style: TextStyle(
+                                                        color: foreground,
+                                                        fontSize: widget.spatial
+                                                            ? 14
+                                                            : 13,
+                                                        fontWeight:
+                                                            FontWeight.bold)))),
+                                        Icon(Icons.tune,
+                                            size: 16, color: foreground),
+                                      ]),
+                                ),
+                              ),
+                            ),
+                          ]),
                     ),
                   );
                 },

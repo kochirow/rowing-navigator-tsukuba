@@ -30,6 +30,14 @@ jobs:
 
       - run: flutter pub get
 
+      - name: Resolve and analyze the standalone river viewer
+        working-directory: tool/river_scene/preview
+        timeout-minutes: 5
+        run: |
+          flutter pub get
+          dart format --output=none --set-exit-if-changed lib
+          dart analyze lib
+
       # 危険区域データとハッシュの乖離を検出する。乖離しても実機は動作するが、
       # 「検証済み」状態が外れるためリリース前に必ず解消する。
       - name: Verify hazard profile checksum

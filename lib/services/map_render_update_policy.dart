@@ -142,11 +142,13 @@ class CameraRenderSnapshot {
   final LatLng target;
   final double bearing;
   final double zoom;
+  final double tilt;
 
   const CameraRenderSnapshot({
     required this.target,
     required this.bearing,
     required this.zoom,
+    this.tilt = 0,
   });
 }
 
@@ -155,7 +157,7 @@ class MapCameraUpdateGate {
 
   bool shouldUpdate(CameraRenderSnapshot next, {bool force = false}) {
     final previous = _lastRendered;
-    if (force || previous == null) return true;
+    if (force || previous == null || previous.tilt != next.tilt) return true;
     return distanceMeters(previous.target, next.target) >=
             mapCameraMinMoveMeters ||
         shortestBearingDifference(previous.bearing, next.bearing) >=

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../theme/nav_palette.dart';
+import '../../../theme/river_hud.dart';
 
 /// 計器の下半分に出せる指標。ドラムを縦に回した順番もこの順。
 ///
@@ -37,12 +38,14 @@ class NavLowerDrums extends StatelessWidget {
     required this.values,
     required this.leftIndex,
     required this.rightIndex,
+    this.spatial = false,
     this.onLeftChanged,
     this.onRightChanged,
     this.onReset,
   });
 
   final NavLowerValues values;
+  final bool spatial;
   final int leftIndex;
   final int rightIndex;
   final ValueChanged<int>? onLeftChanged;
@@ -64,8 +67,9 @@ class NavLowerDrums extends StatelessWidget {
         Row(
           children: [
             Expanded(
-              flex: 125,
+              flex: spatial ? 108 : 125,
               child: _Drum(
+                spatial: spatial,
                 key: const ValueKey('nav-lower-left'),
                 values: values,
                 index: leftIndex,
@@ -73,10 +77,11 @@ class NavLowerDrums extends StatelessWidget {
                 onChanged: onLeftChanged,
               ),
             ),
-            const SizedBox(width: _gap),
+            SizedBox(width: spatial ? 2 : _gap),
             Expanded(
               flex: 100,
               child: _Drum(
+                spatial: spatial,
                 key: const ValueKey('nav-lower-right'),
                 values: values,
                 index: rightIndex,
@@ -86,7 +91,12 @@ class NavLowerDrums extends StatelessWidget {
             ),
           ],
         ),
-        if (onReset != null)
+        if (spatial && onReset != null) ...[
+          RiverHud.divider,
+          Align(
+              alignment: Alignment.centerRight,
+              child: _ResetButton(onPressed: onReset!, spatial: true)),
+        ] else if (onReset != null)
           Align(
             alignment: Alignment.centerRight,
             child: _ResetButton(onPressed: onReset!),
@@ -101,12 +111,14 @@ class _Drum extends StatefulWidget {
     super.key,
     required this.values,
     required this.index,
+    required this.spatial,
     required this.valueFontSize,
     this.onChanged,
   });
 
   final NavLowerValues values;
   final int index;
+  final bool spatial;
   final double valueFontSize;
   final ValueChanged<int>? onChanged;
 
@@ -139,9 +151,9 @@ class _DrumState extends State<_Drum> {
   Widget build(BuildContext context) {
     const metrics = NavLowerMetric.values;
     return Container(
-      height: NavLowerDrums.plateHeight,
+      height: widget.spatial ? 60 : NavLowerDrums.plateHeight,
       decoration: BoxDecoration(
-        color: NavPalette.cell,
+        color: widget.spatial ? Colors.transparent : NavPalette.cell,
         borderRadius: BorderRadius.circular(14),
       ),
       clipBehavior: Clip.antiAlias,
@@ -156,6 +168,7 @@ class _DrumState extends State<_Drum> {
               widget.onChanged?.call(page);
             },
             itemBuilder: (context, i) => _DrumFace(
+              spatial: widget.spatial,
               metric: metrics[i],
               values: widget.values,
               valueFontSize: widget.valueFontSize,
@@ -163,7 +176,7 @@ class _DrumState extends State<_Drum> {
           ),
           // 何番目かの印(左端の縦の点)。
           Positioned(
-            left: 6,
+            left: widget.spatial ? 1 : 6,
             top: 0,
             bottom: 0,
             child: Column(
@@ -171,13 +184,15 @@ class _DrumState extends State<_Drum> {
               children: [
                 for (var i = 0; i < metrics.length; i++)
                   Container(
-                    width: 4,
-                    height: 4,
+                    width: widget.spatial ? 3 : 4,
+                    height: widget.spatial ? 3 : 4,
                     margin: const EdgeInsets.symmetric(vertical: 2),
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       color: i == _page
-                          ? NavPalette.value
+                          ? (widget.spatial
+                              ? RiverHud.accent
+                              : NavPalette.value)
                           : NavPalette.label.withValues(alpha: 0.35),
                     ),
                   ),
@@ -206,11 +221,13 @@ const _slotOf = {
 class _DrumFace extends StatelessWidget {
   const _DrumFace({
     required this.metric,
+    required this.spatial,
     required this.values,
     required this.valueFontSize,
   });
 
   final NavLowerMetric metric;
+  final bool spatial;
   final NavLowerValues values;
   final double valueFontSize;
 
@@ -236,6 +253,31 @@ class _DrumFace extends StatelessWidget {
       fontWeight: FontWeight.bold,
       fontFeatures: [FontFeature.tabularFigures()],
     );
+    if (spatial) {
+      return Semantics(
+          label: '$unit $value',
+          excludeSemantics: true,
+          child: Padding(
+              padding: const EdgeInsets.fromLTRB(11, 6, 6, 6),
+              child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Flexible(
+                        child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(value,
+                                maxLines: 1,
+                                style: style.copyWith(
+                                    fontSize: 23, color: Colors.white)))),
+                    const SizedBox(height: 4),
+                    FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerRight,
+                        child: Text(unit, maxLines: 1, style: RiverHud.unit)),
+                  ])));
+    }
     return Semantics(
       label: '$unit $value',
       child: Padding(
@@ -296,7 +338,8 @@ class _DrumFace extends StatelessWidget {
 }
 
 class _ResetButton extends StatelessWidget {
-  const _ResetButton({required this.onPressed});
+  const _ResetButton({required this.onPressed, this.spatial = false});
+  final bool spatial;
 
   final VoidCallback onPressed;
 
@@ -310,28 +353,43 @@ class _ResetButton extends StatelessWidget {
         borderRadius: BorderRadius.circular(16),
         // 押しやすさより、数字の邪魔をしないことを優先して小さく端に置く
         // (押すのは止まっているとき)。触れる範囲は高さ36を確保する。
-        child: const SizedBox(
-          height: 36,
-          child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: 8),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.restart_alt, size: 16, color: NavPalette.label),
-                SizedBox(width: 4),
-                Text(
-                  'RESET',
-                  style: TextStyle(
-                    color: NavPalette.label,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1,
+        child: spatial
+            ? const SizedBox(
+                height: 48,
+                child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 15),
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [
+                          Icon(Icons.restart_alt_rounded,
+                              size: 18, color: RiverHud.label),
+                          SizedBox(width: 5),
+                          Text('RESET', style: RiverHud.unit),
+                        ]))),
+              )
+            : const SizedBox(
+                height: 36,
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 8),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.restart_alt,
+                          size: 16, color: NavPalette.label),
+                      SizedBox(width: 4),
+                      Text(
+                        'RESET',
+                        style: TextStyle(
+                          color: NavPalette.label,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 1,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              ],
-            ),
-          ),
-        ),
+              ),
       ),
     );
   }

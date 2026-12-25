@@ -9,6 +9,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:rowing_navigator/providers/nav_config_providers.dart';
+import '../features/home_map/first_person_navigation.dart';
 import '../features/home_map/prediction_shapes.dart';
 import 'package:rowing_navigator/features/home_map/widgets/nav_setting_modal.dart';
 import 'package:rowing_navigator/features/home_map/widgets/navigation_safety_settings_sheet.dart';
@@ -44,7 +45,6 @@ import '../services/map_render_update_policy.dart';
 import '../services/safety_shape_overlay_service.dart';
 import '../types/tracking_mode.dart';
 import '../utils/rowing_navigation.dart';
-import '../widgets/map_control_button.dart';
 import '../widgets/app_state_views.dart';
 import '../features/home_map/area_outline_lines.dart';
 import '../features/home_map/session_end_prompt.dart';
@@ -79,11 +79,11 @@ import 'team_screen.dart';
 
 const _sakuragawaFallbackCenter = LatLng(36.069, 140.208);
 
-/// 自艇を画面上端から `navigationSelfBoatScreenRatio` の位置へ置くための
+/// 自艇を画面上端から指定の比率の位置へ置くための
 /// カメラパディング。上寄せ(比率 < 0.5)なら下側へ入れる。
-EdgeInsets _selfBoatCameraPadding(double mapHeight) {
+EdgeInsets _selfBoatCameraPadding(double mapHeight, double selfY) {
   if (!mapHeight.isFinite || mapHeight <= 0) return EdgeInsets.zero;
-  final shift = mapHeight * (2 * navigationSelfBoatScreenRatio - 1);
+  final shift = mapHeight * (2 * selfY - 1);
   return shift >= 0
       ? EdgeInsets.only(top: shift)
       : EdgeInsets.only(bottom: -shift);
@@ -236,6 +236,7 @@ class HomeMapScreen extends HookConsumerWidget {
     final channelDividerLines = useState<Set<Polyline>>({});
     // 直射日光下で危険区域を浮き上がらせる地図スタイル(端末内設定)。
     final highContrastMap = useState(false);
+    final firstPerson = useState(false);
     // ホームで機能の紹介を流すか(メニューの「表示」で切り替える。既定ON)。
     final featureReel = useFeatureReelSetting();
     // 航行中の「夜の配色」。航行中かつ通常地図のときだけ暗い地図にし、
@@ -261,7 +262,28 @@ class HomeMapScreen extends HookConsumerWidget {
     final useNightMap = navigator.mode.value == NavMode.navigator &&
         navMap.mapType.value == MapType.normal &&
         !highContrastMap.value;
+    final inFirstPerson =
+        firstPerson.value && navigator.mode.value == NavMode.navigator;
+    final landscapeView = inFirstPerson &&
+        MediaQuery.orientationOf(context) == Orientation.landscape;
+    final selfX = landscapeView ? firstPersonLandscapeX : 0.5;
+    final selfY =
+        inFirstPerson ? firstPersonSelfY : navigationSelfBoatScreenRatio;
+    final following = inFirstPerson &&
+        navMap.isReady.value &&
+        tracking.mode.value == TrackingMode.track;
+    final course = useFirstPersonNavigation(navigator, following: following);
+    final lastTiltedView = useRef<CameraPosition?>(null);
     final showDeveloperSafetyShapeOverlay = useState(false);
+    final spatial = showRiverScene(MediaQuery.sizeOf(context),
+        normalMap: useNightMap && !showDeveloperSafetyShapeOverlay.value,
+        guidance: course.guidance,
+        neutral: course.neutral);
+    final divider = useMemoized(
+        () => spatial
+            ? course.guidance?.divider.vertices ?? const <LatLng>[]
+            : const <LatLng>[],
+        [spatial, course.guidance?.divider]);
     useStrokeTraceSharing(
       // 監視への共有は計測と一体で、切替を持たない。航行中の画面には
       // 波形を出さない(2026-08-13に廃止)が、陸上で見る監視端末では
@@ -344,8 +366,12 @@ class HomeMapScreen extends HookConsumerWidget {
               currentZoomLevel,
               fallbackZoomLevel: initialMapZoomLevel,
             );
-        final moved =
-            await navMap.focus(lat, lng, heading, zoomLevel, force: force);
+        final tilt =
+            firstPerson.value && navigator.mode.value == NavMode.navigator
+                ? firstPersonTilt
+                : 0.0;
+        final moved = await navMap.focus(lat, lng, heading, zoomLevel,
+            force: force, tilt: tilt);
         // 微小更新を省略した場合はonCameraIdleが呼ばれない。
         if (!moved) tracking.setProgFlag(false);
       } catch (_) {
@@ -353,6 +379,20 @@ class HomeMapScreen extends HookConsumerWidget {
         rethrow;
       }
     }
+
+    // 航行終了や追従解除中の設定変更でも、次の画面に傾きを残さない。
+    useEffect(() {
+      if (inFirstPerson) return null;
+      final view = lastTiltedView.value;
+      lastTiltedView.value = null;
+      if (view != null && view.tilt != 0 && navMap.isReady.value) {
+        unawaited(focusP14y(
+                view.target.latitude, view.target.longitude, view.bearing,
+                force: true, overrideZoomLevel: view.zoom)
+            .catchError((Object _) {}));
+      }
+      return null;
+    }, [inFirstPerson]);
 
     /// 監視中の全艇が収まる位置へカメラを引く。
     ///
@@ -498,6 +538,11 @@ class HomeMapScreen extends HookConsumerWidget {
           onShowChannelCenterlineChanged: (next) {
             showChannelLanes.value = next;
             unawaited(mapDisplaySettings.saveShowChannelLanes(next));
+          },
+          firstPerson: firstPerson,
+          onFirstPersonChanged: (next) {
+            firstPerson.value = next;
+            unawaited(mapDisplaySettings.saveFirstPerson(next));
           },
           highContrast: highContrastMap,
           onHighContrastChanged: (next) {
@@ -822,6 +867,9 @@ class HomeMapScreen extends HookConsumerWidget {
     // 地図の見え方設定を復元する。失敗しても既定(通常表示)で続行する。
     useEffect(() {
       var disposed = false;
+      unawaited(mapDisplaySettings.loadFirstPerson().then((enabled) {
+        if (!disposed) firstPerson.value = enabled;
+      }));
       unawaited(mapDisplaySettings.loadHighContrast().then((enabled) {
         if (disposed) return;
         highContrastMap.value = enabled;
@@ -1068,6 +1116,7 @@ class HomeMapScreen extends HookConsumerWidget {
           markerSpecs.add(BoatMarkerRenderSpec(
             markerId: myBoat.boatId,
             type: MarkerType.myBoat,
+            firstPerson: inFirstPerson,
             boatType: myBoat.boatType,
             lat: myBoat.lat,
             lng: myBoat.lng,
@@ -1164,6 +1213,7 @@ class HomeMapScreen extends HookConsumerWidget {
       tracking.mode.value,
       navMap.isReady.value,
       navigator.warningTimeSeconds.value,
+      inFirstPerson,
       useNightMap,
     ]);
 
@@ -1275,6 +1325,7 @@ class HomeMapScreen extends HookConsumerWidget {
     // 別々に setPolylines すると、片方を設定した瞬間にもう片方が消える。
     useEffect(() {
       navMap.setPolylines({
+        ...course.lines,
         // 越えない取り決めの線。実在する危険と航跡より下に敷く。
         ...channelDividerLines.value,
         // 場所の宣言(危険ではない)。中央線のすぐ上、危険区域より下。
@@ -1288,6 +1339,7 @@ class HomeMapScreen extends HookConsumerWidget {
       });
       return null;
     }, [
+      course.lines,
       channelDividerLines.value,
       areaOutlineLines,
       coachWatch.trailPolylines.value,
@@ -1302,7 +1354,8 @@ class HomeMapScreen extends HookConsumerWidget {
     final showsMap = !loading.value && initError.value == null;
     // 航行中の夜の地図は暗いので明るい文字。
     final statusBarStyle = showsMap
-        ? (navMap.mapType.value == MapType.normal && !useNightMap
+        ? (navMap.mapType.value == MapType.normal &&
+                (!useNightMap || inFirstPerson)
             ? SystemUiOverlayStyle.dark
             : SystemUiOverlayStyle.light)
         : (Theme.of(context).brightness == Brightness.dark
@@ -1329,12 +1382,9 @@ class HomeMapScreen extends HookConsumerWidget {
                   )
                 : Stack(alignment: Alignment.center, children: <Widget>[
                     // ################ マップ ################
-                    // 自艇を画面上端から `navigationSelfBoatScreenRatio` の
-                    // 位置へ置くためのパディングを、実際の地図の高さから
-                    // 計算する。LayoutBuilder は制約をそのまま子へ渡すため、
-                    // 地図の大きさは従来と変わらない。
+                    // 立体表示と地図で同じ自艇の測位を使う。
                     LayoutBuilder(builder: (context, mapConstraints) {
-                      return GoogleMap(
+                      final googleMap = GoogleMap(
                         // 通常時も許可済みならOS標準の現在地アイコンを表示する。
                         // 航行中の安全判定・位置共有とは別の地図表示専用レイヤーである。
                         // 航行中はOS標準の現在地(生GPS)を出さない。Kalman推定で
@@ -1349,10 +1399,13 @@ class HomeMapScreen extends HookConsumerWidget {
                           zoom: initialMapZoomLevel,
                         ),
                         mapType: navMap.mapType.value,
+                        buildingsEnabled: true,
                         // 航空写真ではスタイルが無視されるため、通常地図のときだけ
                         // 適用する。適用に失敗しても通常表示のまま航行は続く。
                         style: useNightMap
-                            ? navigationNightMapStyle
+                            ? (inFirstPerson
+                                ? firstPersonMapStyle
+                                : navigationNightMapStyle)
                             : highContrastMap.value &&
                                     navMap.mapType.value == MapType.normal
                                 ? highContrastMapStyle
@@ -1360,6 +1413,9 @@ class HomeMapScreen extends HookConsumerWidget {
                         onMapCreated: (GoogleMapController controller) async {
                           navMap.setController(controller);
                         },
+                        onCameraMove: inFirstPerson
+                            ? (view) => lastTiltedView.value = view
+                            : null,
                         onCameraMoveStarted: () {
                           // プログラムによる操作以外はジェスチャーとして扱う。
                           // ボタンでの明示解除は、ジェスチャーで上書きしない。
@@ -1382,7 +1438,7 @@ class HomeMapScreen extends HookConsumerWidget {
                         polygons: navMap.polygons.value,
                         polylines: navMap.polylines.value,
                         // 航行中は自艇を画面の上から
-                        // `navigationSelfBoatScreenRatio` の位置へ置く。
+                        // selfY の位置へ置く。
                         // カメラのターゲットは、上パディング P で画面
                         // Y=(P+H)/2、下パディング Q で Y=(H-Q)/2 に来る。
                         // 比率が 0.5 より上(小さい)なら下パディングを使う。
@@ -1396,18 +1452,50 @@ class HomeMapScreen extends HookConsumerWidget {
                         // カメラのターゲット位置 (P+H-Q)/2 は変わらない。
                         padding: (navigator.mode.value == NavMode.navigator
                                 ? _selfBoatCameraPadding(
-                                    mapConstraints.maxHeight)
+                                    mapConstraints.maxHeight, selfY)
                                 : EdgeInsets.zero) +
+                            EdgeInsets.only(
+                                left:
+                                    mapConstraints.maxWidth * (selfX * 2 - 1)) +
                             EdgeInsets.symmetric(
                               vertical: MediaQuery.paddingOf(context).top,
                             ),
                       );
+                      return RiverView(
+                        warningTimeSeconds: navigator.warningTimeSeconds.value,
+                        boat: navigator.myBoat.value,
+                        others: navigator.otherBoats.value,
+                        guidance: spatial ? course.guidance : null,
+                        neutral: spatial && course.neutral,
+                        paused: course.paused,
+                        obstacles: navigator.obstacles.value,
+                        divider:
+                            showChannelLanes.value ? divider : const <LatLng>[],
+                        predictions: stoppingDistanceLines.value,
+                        domains: shipDomains.value,
+                        map: googleMap,
+                        onExpand: () {
+                          cancelGestureAutoRecenter();
+                          tracking.setMode(TrackingMode.untrackedByUser);
+                        },
+                      );
                     }),
+                    if (inFirstPerson && !spatial)
+                      Positioned.fill(
+                        child: FirstPersonOverlay(
+                          status: course.guidance?.status,
+                          correctionDegrees: course.guidance?.correctionDegrees,
+                          paused: course.paused,
+                          selfX: selfX,
+                        ),
+                      ),
                     // 警告: 衝突の音が鳴っている間、その方角の画面の縁を赤く点滅させる。
                     // 大きな警告バナーは出さない(警告は音で聞かせる。2026-09-26)。
                     if (navigator.mode.value == NavMode.navigator)
                       Positioned.fill(
                         child: EdgeAlertOverlay(
+                          selfX: selfX,
+                          selfY: selfY,
                           alert: edgeAlertFor(
                             directive: navigator.audioDirective.value,
                             warnings: navigator.activeWarnings.value,
@@ -1421,10 +1509,7 @@ class HomeMapScreen extends HookConsumerWidget {
                           LayoutBuilder(builder: (context, overlayConstraints) {
                         final isLandscape = overlayConstraints.maxWidth >
                             overlayConstraints.maxHeight;
-                        // 縦向きは上部40%以内。横向きは画面高さ自体が小さく、
-                        // 30%だと計器カードの下端(距離・経過時間)が切れて
-                        // しまうため広く取る。横向きのカードは幅が
-                        // 380px以内なので、高さを許しても地図は右側に残る。
+                        // 縦向きは上部40%、横向きは左側で高さ72%までを使う。
                         final topOverlayBudget = overlayConstraints.maxHeight *
                             (isLandscape ? 0.72 : 0.4);
                         // 航行中は、注意表示(陸上・逆走の静音・音声の不具合・
@@ -1575,12 +1660,17 @@ class HomeMapScreen extends HookConsumerWidget {
                                         onOpenMenuItem: (id) =>
                                             menuActions()[id]?.onTap(),
                                       ),
-                                    // 縦向きは上部40%以内、横向きは左上の小型カードにする。
-                                    // 警告バナーはカードに含めず、独立した細い表示を保つ。
+                                    // 地図ボタンのタップ領域は計器のスクロール領域から外す。
+                                    if (spatial && !isLandscape)
+                                      const SizedBox(height: 56),
                                     if (navigator.mode.value ==
                                         NavMode.navigator)
                                       ConstrainedBox(
                                         constraints: BoxConstraints(
+                                            maxWidth: landscapeView
+                                                ? overlayConstraints.maxWidth *
+                                                    (spatial ? .305 : .40)
+                                                : double.infinity,
                                             maxHeight: topOverlayBudget),
                                         child: SingleChildScrollView(
                                           child: NavigationStatusPanel(
@@ -1598,6 +1688,7 @@ class HomeMapScreen extends HookConsumerWidget {
                                                     ?.strokeRateEnabled ??
                                                 false,
                                             compact: isLandscape,
+                                            spatial: spatial,
                                             portraitCompact: !isLandscape,
                                             lowerValues: lap.values,
                                             lowerLeftIndex: lap.leftIndex,
@@ -1686,210 +1777,82 @@ class HomeMapScreen extends HookConsumerWidget {
                                   ],
                                 ),
                               ),
-                              // ################ 左右操作ボタン類 ################
-                              Container(
-                                alignment: Alignment.center,
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                      vertical: 48, horizontal: 17),
-                                  // 左側にあった地図種別の切替タイルは
-                                  // 「表示」パネルへ移した。地図の上に常時
-                                  // 置くボタンを減らすほど水面が広く見える。
-                                  // 航行中は左下へ寄せる。すれ違う艇は漕手の
-                                  // 右後ろ(画面の右下)から来ることが多く、
-                                  // 下中央は進行方向の見通し(2026-09-26)。
-                                  child: Align(
-                                    alignment: navigator.mode.value ==
+                              MapActionControls(
+                                navigating:
+                                    navigator.mode.value == NavMode.navigator,
+                                watching: navigator.isWatching.value,
+                                split: spatial || landscapeView,
+                                spatial: spatial,
+                                following:
+                                    tracking.mode.value == TrackingMode.track,
+                                showingBoats: showBoatList.value,
+                                workoutRunning: workout.plan != null,
+                                volume: navigator.isWatching.value ||
+                                        navigator.mode.value ==
                                             NavMode.navigator
-                                        ? Alignment.bottomLeft
-                                        : Alignment.bottomRight,
-                                    child: SingleChildScrollView(
-                                      reverse: true,
-                                      clipBehavior: Clip.hardEdge,
-                                      child: Column(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          if (navigator.isWatching.value ||
-                                              navigator.mode.value ==
-                                                  NavMode.navigator)
-                                            WarningAudioVolumeMapButton(
-                                              volume:
-                                                  navigator.warningAudioVolume,
-                                              onChanged: navigator
-                                                  .setWarningAudioVolume,
-                                              onLeft: navigator.mode.value ==
-                                                  NavMode.navigator,
-                                            ),
-                                          // コーチ用: 艇一覧パネルの表示切替(監視中のみ)
-                                          if (navigator.mode.value ==
-                                                  NavMode.observer &&
-                                              navigator.isWatching.value)
-                                            Container(
-                                              margin: const EdgeInsets.only(
-                                                  top: 12),
-                                              child: MapControlButton(
-                                                icon: Icons.groups,
-                                                label: '艇一覧',
-                                                active: showBoatList.value,
-                                                onPressed: () {
-                                                  showBoatList.value =
-                                                      !showBoatList.value;
-                                                },
-                                              ),
-                                            ),
-                                          // コーチ用: 全艇が収まる位置へ引く。
-                                          // 監視者は陸上で端末を操作できるので、
-                                          // 確認ダイアログは挟まない。
-                                          if (navigator.mode.value ==
-                                                  NavMode.observer &&
-                                              navigator.isWatching.value)
-                                            Container(
-                                              margin: const EdgeInsets.only(
-                                                  top: 12),
-                                              child: MapControlButton(
-                                                icon: Icons.fit_screen,
-                                                label: '全艇',
-                                                // 0隻のときは押せる見た目にしない。
-                                                // 押しても何も起きない操作を
-                                                // 有効に見せない。
-                                                onPressed: watchedBoats.isEmpty
-                                                    ? null
-                                                    : fitAllWatchedBoats,
-                                              ),
-                                            ),
-                                          // 航行用: 自艇の追跡ON/OFF
-                                          if (navigator.mode.value ==
-                                              NavMode.navigator)
-                                            Container(
-                                              margin: const EdgeInsets.only(
-                                                  top: 12),
-                                              child: MapControlButton(
-                                                icon: Icons.navigation,
-                                                // 押したときに起きることを名前にする:
-                                                // 追従中は押すと止まる/止めているときは
-                                                // 押すと自艇へ戻って追従する。
-                                                label: tracking.mode.value ==
-                                                        TrackingMode.track
-                                                    ? '追従中'
-                                                    : '現在位置',
-                                                angle: 45,
-                                                active: tracking.mode.value ==
-                                                    TrackingMode.track,
-                                                onPressed: () async {
-                                                  if (tracking.mode.value ==
-                                                      TrackingMode.track) {
-                                                    // カメラの自動追従だけを解除する。
-                                                    // 位置共有・警告処理は継続する。
-                                                    cancelGestureAutoRecenter();
-                                                    tracking.setMode(
-                                                        TrackingMode
-                                                            .untrackedByUser);
-                                                    return;
-                                                  }
-                                                  cancelGestureAutoRecenter();
-                                                  tracking.setMode(
-                                                      TrackingMode.track);
-                                                  // 現在位置をフォーカス
-                                                  final myBoat =
-                                                      navigator.myBoat.value;
-                                                  if (myBoat != null) {
-                                                    focusP14y(
-                                                        myBoat.lat,
-                                                        myBoat.lng,
-                                                        rowingMapBearing(
-                                                            navigator
-                                                                    .myBoat
-                                                                    .value
-                                                                    ?.heading ??
-                                                                0.0),
-                                                        force: true);
-                                                  }
-                                                },
-                                              ),
-                                            ),
-                                          // 監視用: 現在地へフォーカス
-                                          if (navigator.mode.value ==
-                                              NavMode.observer)
-                                            Container(
-                                              margin: const EdgeInsets.only(
-                                                  top: 12),
-                                              child: MapControlButton(
-                                                icon: Icons.gps_fixed,
-                                                label: '現在地',
-                                                onPressed: () async {
-                                                  try {
-                                                    await permission
-                                                        .requestLocationServicePermission();
-                                                    locationPermissionGranted
-                                                        .value = true;
-                                                    final pos = await navigator
-                                                        .getCurrentPosition(
-                                                            locationAccuracy);
-                                                    focusP14y(pos.latitude,
-                                                        pos.longitude, 0.0,
-                                                        force: true);
-                                                  } catch (e) {
-                                                    debugPrint('現在地の取得失敗: $e');
-                                                    if (!context.mounted) {
-                                                      return;
-                                                    }
-                                                    ScaffoldMessenger.of(
-                                                            context)
-                                                        .showSnackBar(SnackBar(
-                                                      content: const Text(
-                                                          '現在地を取得できません'),
-                                                    ));
-                                                  }
-                                                },
-                                              ),
-                                            ),
-                                          // 航行中のワークアウト: 登録・過去のメニューからすぐ始める
-                                          if (navigator.mode.value ==
-                                              NavMode.navigator)
-                                            Container(
-                                              margin: const EdgeInsets.only(
-                                                  top: 12),
-                                              child: MapControlButton(
-                                                icon: Icons.timer_outlined,
-                                                label: 'ワークアウト',
-                                                active: workout.plan != null,
-                                                onPressed: () =>
-                                                    showWorkoutQuickSheet(
-                                                  context,
-                                                  running: workout.plan,
-                                                  onStart: workout.start,
-                                                  onStop: workout.dismiss,
-                                                  prepared: workout.prepared,
-                                                ),
-                                              ),
-                                            ),
-                                          // その他の操作はメニューへ集約(過密・オーバーフロー回避)
-                                          Container(
-                                            margin:
-                                                const EdgeInsets.only(top: 12),
-                                            child: MapControlButton(
-                                              icon: Icons.menu,
-                                              label: 'メニュー',
-                                              onPressed: openMapMenu,
-                                            ),
-                                          ),
-                                          if (!navigator
-                                                  .isTransitioning.value &&
-                                              navigator.mode.value ==
-                                                  NavMode.navigator)
-                                            Padding(
-                                              padding: const EdgeInsets.only(
-                                                  top: 12),
-                                              child: EndNavigationButton(
-                                                onStop:
-                                                    navigator.stopNavigation,
-                                              ),
-                                            ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ),
+                                    ? WarningAudioVolumeMapButton(
+                                        spatial: spatial,
+                                        volume: navigator.warningAudioVolume,
+                                        onChanged:
+                                            navigator.setWarningAudioVolume,
+                                        onLeft: navigator.mode.value ==
+                                            NavMode.navigator,
+                                        bottomAligned: spatial || landscapeView,
+                                      )
+                                    : null,
+                                end: !navigator.isTransitioning.value &&
+                                        navigator.mode.value ==
+                                            NavMode.navigator
+                                    ? EndNavigationButton(
+                                        spatial: spatial,
+                                        onStop: navigator.stopNavigation)
+                                    : null,
+                                toggleBoatList: () =>
+                                    showBoatList.value = !showBoatList.value,
+                                fitAll: watchedBoats.isEmpty
+                                    ? null
+                                    : fitAllWatchedBoats,
+                                toggleTracking: () {
+                                  cancelGestureAutoRecenter();
+                                  if (tracking.mode.value ==
+                                      TrackingMode.track) {
+                                    tracking
+                                        .setMode(TrackingMode.untrackedByUser);
+                                    return;
+                                  }
+                                  tracking.setMode(TrackingMode.track);
+                                  final boat = navigator.myBoat.value;
+                                  if (boat != null) {
+                                    focusP14y(boat.lat, boat.lng,
+                                        rowingMapBearing(boat.heading),
+                                        force: true);
+                                  }
+                                },
+                                locate: () async {
+                                  try {
+                                    await permission
+                                        .requestLocationServicePermission();
+                                    locationPermissionGranted.value = true;
+                                    final pos = await navigator
+                                        .getCurrentPosition(locationAccuracy);
+                                    focusP14y(pos.latitude, pos.longitude, 0.0,
+                                        force: true);
+                                  } catch (e) {
+                                    debugPrint('現在地の取得失敗: $e');
+                                    if (!context.mounted) return;
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(
+                                          content: Text('現在地を取得できません')),
+                                    );
+                                  }
+                                },
+                                openWorkout: () => showWorkoutQuickSheet(
+                                    context,
+                                    running: workout.plan,
+                                    onStart: workout.start,
+                                    onStop: workout.dismiss,
+                                    prepared: workout.prepared),
+                                openMenu: openMapMenu,
                               ),
                               // ################ ナビゲーションボタン ################
                               Container(

@@ -6,10 +6,29 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// 止めない。AccountDataDeletionService の SharedPreferences 全消去対象。
 class MapDisplaySettingsService {
   static const _highContrastKey = 'map_high_contrast_v1';
+  static const _firstPersonKey = 'map_first_person_v1';
   static const _developerSafetyShapeOverlayKey =
       'map_developer_safety_shape_overlay_v1';
   static const _showChannelLanesKey = 'map_show_channel_lanes_v1';
   static const _showFeatureReelKey = 'home_show_feature_reel_v1';
+
+  Future<bool> loadFirstPerson() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getBool(_firstPersonKey) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> saveFirstPerson(bool enabled) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_firstPersonKey, enabled);
+    } catch (_) {
+      // 端末に保存できなければ、今回の航行中だけ切り替える。
+    }
+  }
 
   Future<bool> loadHighContrast() async {
     try {
@@ -30,11 +49,7 @@ class MapDisplaySettingsService {
     }
   }
 
-  /// 航路(往路・復路)の帯を地図へ描くか。
-  ///
-  /// **既定はON。** 右側通行の片側1レーンで運用しているため、どちらの帯に
-  /// いるかは常に必要な情報である。読み書きに失敗してもONへ倒す
-  /// (表示が消えるより、余分に出るほうが安全側)。
+  /// 往路と復路を分ける白い中央線。未設定・読み込み失敗時も表示する。
   Future<bool> loadShowChannelLanes() async {
     try {
       final prefs = await SharedPreferences.getInstance();

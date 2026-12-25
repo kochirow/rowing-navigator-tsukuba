@@ -61,6 +61,7 @@ class LegacyDangerZoneGenerator {
     for (final baseline in baselines) {
       if (baseline.points.length < 2) continue;
       final offsets = settings[baseline.kind];
+      var emitDeck = baseline.kind == DangerZoneKind.bridge;
       for (var i = 0; i < baseline.points.length - 1; i++) {
         final start = baseline.points[i];
         final end = baseline.points[i + 1];
@@ -69,6 +70,14 @@ class LegacyDangerZoneGenerator {
           id: 'default_${baseline.id}_$i',
           sourceId: baseline.id,
           name: '${baseline.name} ${i + 1}',
+          shoreline:
+              baseline.kind == DangerZoneKind.shore ? (start, end) : null,
+          bridgeDeck: emitDeck
+              ? (
+                  name: baseline.name,
+                  points: List<LatLng>.unmodifiable(baseline.points)
+                )
+              : null,
           points: createDangerRectangle(
             start: start,
             end: end,
@@ -82,6 +91,7 @@ class LegacyDangerZoneGenerator {
           warningAudioAsset: baseline.warningAudioAsset,
           warningLeadSeconds: baseline.warningLeadSeconds,
         ));
+        emitDeck = false;
       }
     }
     return obstacles;

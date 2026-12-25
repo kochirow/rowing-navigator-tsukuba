@@ -30,6 +30,8 @@ class MapDisplayPanel extends StatelessWidget {
 
   final ValueListenable<bool> highContrast;
   final ValueChanged<bool> onHighContrastChanged;
+  final ValueListenable<bool> firstPerson;
+  final ValueChanged<bool> onFirstPersonChanged;
 
   /// ホームで機能の紹介(短いアニメーション)を流すか。
   final ValueListenable<bool> showFeatureReel;
@@ -43,6 +45,8 @@ class MapDisplayPanel extends StatelessWidget {
     required this.onShowChannelCenterlineChanged,
     required this.highContrast,
     required this.onHighContrastChanged,
+    required this.firstPerson,
+    required this.onFirstPersonChanged,
     required this.showFeatureReel,
     required this.onShowFeatureReelChanged,
   });
@@ -173,6 +177,15 @@ class MapDisplayPanel extends StatelessWidget {
                   value: highContrast,
                   onChanged: onHighContrastChanged,
                 ),
+              ),
+              SizedBox(height: dimens.space4),
+              _GroupLabel('航行中の視点', dimens: dimens, colors: colors),
+              _DisplaySwitch(
+                icon: Icons.navigation_outlined,
+                title: '一人称ナビ',
+                description: '艇首は画面下。自艇を追従中、航路と進む方向を表示します',
+                value: firstPerson,
+                onChanged: onFirstPersonChanged,
               ),
               SizedBox(height: dimens.space4),
               _GroupLabel('ホーム', dimens: dimens, colors: colors),
