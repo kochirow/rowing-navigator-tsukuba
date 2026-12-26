@@ -137,6 +137,26 @@ void main() {
       recorder.dispose();
       messenger.setMockMethodCallHandler(voiceReplayChannel, null);
     });
+    test('Android用に、経路ごとの音声の名前も渡す', () async {
+      Object? sent;
+      messenger.setMockMethodCallHandler(voiceReplayChannel, (call) async {
+        sent = call.arguments;
+        return null;
+      });
+      await recorder.attach('pc', [
+        {'mid': '1', 'from': 'a', 'direct': false},
+        {'mid': '2', 'from': 'b', 'direct': false},
+      ], {
+        '1': 'voice-a',
+        '9': 'old'
+      });
+      expect(sent, {
+        'pc': 'pc',
+        'mids': ['1', '2'],
+        'tracks': {'1': 'voice-a'}
+      });
+    });
+
     Future<void> wait([int ms = 500]) =>
         Future<void>.delayed(Duration(milliseconds: ms));
 
@@ -198,7 +218,7 @@ void main() {
       canStart = false;
       recorder.follow([person('a', talk: 1)]);
       await wait(50);
-      expect(recorder.problem.value, contains('保存ができていません'));
+      expect(recorder.problem.value, contains('保存できていません'));
       recorder.follow([person('b', talk: 1)]);
       expect(calls.where((c) => c.startsWith('start')), hasLength(1));
       await recorder.open();

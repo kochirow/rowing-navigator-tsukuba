@@ -51,6 +51,9 @@ class RtcLink implements VoiceLink {
 
   /// The native name of the connection. Known once a voice arrives.
   final _native = Completer<String>();
+
+  /// Android finds a voice by its track, iOS by its mid.
+  final _voices = <String, String>{};
   final VoiceEvents events;
   final String boat;
   late final VoiceSignal signal;
@@ -73,6 +76,7 @@ class RtcLink implements VoiceLink {
       if (_closed) throw const VoiceError('退出済み');
     }
 
+    await voiceStep('通話準備', prepareRtc);
     await signal.open();
     check();
     final pc = await voiceStep(
@@ -85,6 +89,9 @@ class RtcLink implements VoiceLink {
     pc.onTrack = (e) {
       final id = (e.track as dynamic).peerConnectionId;
       if (id is String && !_native.isCompleted) _native.complete(id);
+      if ((e.transceiver?.mid, e.track.id) case (final mid?, final track?)) {
+        _voices[mid] = track;
+      }
     };
     final mics = await audio.open();
     check();
@@ -156,8 +163,8 @@ class RtcLink implements VoiceLink {
       await command({'op': 'answer', 'sdp': answer});
       // Older servers do not say whose voice it is. Then nothing is recorded.
       if (data['tracks'] case final List tracks when tracks.isNotEmpty) {
-        unawaited(attempt(() async =>
-            recorder.attach(await _native.future, tracks.cast<Object?>())));
+        unawaited(attempt(() async => recorder.attach(
+            await _native.future, tracks.cast<Object?>(), _voices)));
       }
     } catch (_) {
       _lostMedia();

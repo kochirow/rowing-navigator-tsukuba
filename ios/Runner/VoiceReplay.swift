@@ -4,7 +4,7 @@ import Flutter
 import WebRTC
 import flutter_webrtc
 
-/// 聞き直し。受信した声を発話ごとに端末へ書き、あとから再生する。
+/// 過去の通話の再生。受信した声を発話ごとに端末へ書き、あとから再生する。
 /// 音声セッションの設定には触れない(通話と警告音が決めた設定のまま鳴らす)。
 final class VoiceReplay: NSObject, AVAudioPlayerDelegate {
   private final class Tap: NSObject, RTCAudioRenderer {

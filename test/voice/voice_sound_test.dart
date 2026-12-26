@@ -43,6 +43,12 @@ void main() {
     expect(await summary(failed: true, stopped: true), contains('停止(エラー)'));
     expect(
         await summary(stopped: true), contains('停止(処理が間に合わない) 平均0.8・最大5.0ミリ秒'));
+    stats = {
+      'renderSeconds': 9,
+      'limitedPermille': 0,
+      'isolationBuiltIn': true
+    };
+    expect(await VoiceSound.summary(), contains('風の低減 標準の雑音低減'));
   });
 
   test('声の音量は警告音と別に保存し、0%は次回へ残さない', () async {

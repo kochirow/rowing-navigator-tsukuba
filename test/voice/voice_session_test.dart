@@ -519,6 +519,11 @@ void main() {
       AVAudioSessionOptions.allowBluetooth,
     });
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
-    expect(createWarningAudioContext().android.isSpeakerphoneOn, isTrue);
+    // On Android a call must not change how warnings play at all.
+    final during = createWarningAudioContext().android;
+    voiceAudioActive = false;
+    expect(during, createWarningAudioContext().android);
+    expect(during.isSpeakerphoneOn, isFalse);
+    expect(during.audioFocus, AndroidAudioFocus.none);
   });
 }

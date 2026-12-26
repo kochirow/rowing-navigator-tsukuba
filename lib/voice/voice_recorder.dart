@@ -54,11 +54,13 @@ class VoiceRecorder {
   }
 
   void _fail() {
-    if (!_disposed) problem.value = '聞き直し用の保存ができていません(空き容量を確認)';
+    if (!_disposed) problem.value = '過去の通話を保存できていません(空き容量を確認)';
   }
 
-  /// [tracks] はサーバーが知らせる、音声経路と話す人の対応。
-  Future<void> attach(String pc, List<Object?> tracks) async {
+  /// [tracks] はサーバーが知らせる、音声経路と話す人の対応。[voices] は経路ごとの
+  /// 音声の名前で、Android だけが使う。
+  Future<void> attach(String pc, List<Object?> tracks,
+      [Map<String, String> voices = const {}]) async {
     final mids = <String>[];
     for (final t in tracks.cast<Map<String, dynamic>>()) {
       final mid = t['mid'] as String;
@@ -66,8 +68,14 @@ class VoiceRecorder {
       _from['$pc:$mid'] =
           (key: t['from'] as String, direct: t['direct'] == true);
     }
-    await voiceReplayChannel
-        .invokeMethod<void>('attach', {'pc': pc, 'mids': mids});
+    await voiceReplayChannel.invokeMethod<void>('attach', {
+      'pc': pc,
+      'mids': mids,
+      'tracks': {
+        for (final mid in mids)
+          if (voices[mid] case final voice?) mid: voice
+      }
+    });
   }
 
   Future<void> detach(String pc) async {
@@ -159,7 +167,7 @@ class VoiceRecorder {
   }
 }
 
-/// 聞き直しの再生。通話の受信・送信、警告、着信で一時停止し、自動では再開しない。
+/// 過去の通話の再生。通話の受信・送信、警告、着信で一時停止し、自動では再開しない。
 class VoiceReplayPlayer {
   VoiceReplayPlayer._() {
     voiceReplayChannel.setMethodCallHandler((call) async {

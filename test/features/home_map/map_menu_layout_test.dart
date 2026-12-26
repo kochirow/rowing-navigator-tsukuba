@@ -38,7 +38,7 @@ void main() {
     ]);
   });
 
-  test('通話が使えるビルドだけ、陸上の練習の塊に聞き直しを足す。航行中は変えない', () {
+  test('通話が使えるビルドだけ、陸上の練習の塊に過去の通話の再生を足す。航行中は変えない', () {
     List<MapMenuItemId> voice(HomePhase p) => [
           for (final s
               in mapMenuLayout(p, showDeveloper: false, showVoice: true))

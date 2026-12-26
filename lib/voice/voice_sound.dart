@@ -21,7 +21,7 @@ class VoiceVolume {
   }
 }
 
-/// iOS側の音の加工(音圧・風の低減)。使えなくても通話は続ける。
+/// 端末側の音の加工(音圧・風の低減)。使えなくても通話は続ける。
 class VoiceSound {
   static const _channel = MethodChannel('rowing/voice-sound');
 
@@ -54,19 +54,22 @@ class VoiceSound {
   static Future<String> summary() async {
     final s = await _call('stats');
     if (s is! Map) return '音の加工: 使えません';
-    final time = s['isolationBlocks'] == 0
+    final time = (s['isolationBlocks'] ?? 0) == 0
         ? ''
         : '平均${(s['isolationAverageMs'] as num).toStringAsFixed(1)}'
             '・最大${(s['isolationWorstMs'] as num).toStringAsFixed(1)}ミリ秒';
-    final isolation = s['isolationFailed'] == true
-        ? '停止(エラー)'
-        : s['isolationStopped'] == true
-            ? '停止(処理が間に合わない) $time'
-            : s['isolationReady'] != true
-                ? '準備中'
-                : time.isEmpty
-                    ? '待機中'
-                    : time;
+    // Android は WebRTC 標準の雑音低減を使う。
+    final isolation = s['isolationBuiltIn'] == true
+        ? '標準の雑音低減'
+        : s['isolationFailed'] == true
+            ? '停止(エラー)'
+            : s['isolationStopped'] == true
+                ? '停止(処理が間に合わない) $time'
+                : s['isolationReady'] != true
+                    ? '準備中'
+                    : time.isEmpty
+                        ? '待機中'
+                        : time;
     return '音圧の調整 ${s['renderSeconds']}秒・割れ止め '
         '${((s['limitedPermille'] as num) / 10).toStringAsFixed(1)}%\n'
         '風の低減 $isolation';

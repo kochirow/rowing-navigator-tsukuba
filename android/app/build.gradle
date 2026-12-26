@@ -105,6 +105,9 @@ android {
 
     sourceSets {
         main.java.srcDirs += 'src/main/kotlin'
+        // 通話は試験用ビルドだけ。Release にはマイクの許可もサービスも入れない。
+        debug.manifest.srcFile 'src/voice/AndroidManifest.xml'
+        profile.manifest.srcFile 'src/voice/AndroidManifest.xml'
     }
 
     signingConfigs {
@@ -134,7 +137,14 @@ android {
         ]
     }
 
+    buildFeatures {
+        buildConfig true
+    }
+
     buildTypes {
+        all {
+            buildConfigField 'boolean', 'VOICE', "${name != 'release'}"
+        }
         release {
             signingConfig signingConfigs.release
             // Flutter の Gradle プラグインも proguard-rules.pro を拾うが、
@@ -149,4 +159,8 @@ flutter {
     source '../..'
 }
 
-dependencies {}
+dependencies {
+    // flutter_webrtc の中にある部品を、通話のコードから使うため。アプリへ入るのは
+    // flutter_webrtc の分だけ。flutter_webrtc を上げたら、同じ版にそろえる。
+    compileOnly 'io.github.webrtc-sdk:android:150.7871.10'
+}
