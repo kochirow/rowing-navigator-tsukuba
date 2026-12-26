@@ -14,7 +14,7 @@ import org.webrtc.AudioTrackSink
 import java.io.File
 import java.nio.ByteOrder
 
-/** 聞き直し。受信した声を発話ごとに端末へ書き、あとから再生する。 */
+/** 過去の通話の再生。受信した声を発話ごとに端末へ書き、あとから再生する。 */
 class VoiceReplay(messenger: BinaryMessenger) {
     private class Tap(val track: AudioTrack, queue: Handler) {
         val take = VoiceTake(queue)

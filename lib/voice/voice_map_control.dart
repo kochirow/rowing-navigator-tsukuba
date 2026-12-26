@@ -41,7 +41,7 @@ Future<void> openVolumeSheet(BuildContext context,
 MapMenuAction voiceReplayMenuAction(BuildContext context, {String? section}) =>
     MapMenuAction(
         icon: Icons.history,
-        title: '通話の聞き直し',
+        title: '過去の通話の再生',
         subtitle: 'この端末で聞いた通話の声',
         section: section,
         onTap: () => openVoiceReplay(context));
@@ -205,7 +205,7 @@ class _PanelState extends State<_Panel> with WidgetsBindingObserver {
                                 child: const Text('退出'))),
                         ListTile(
                             leading: const Icon(Icons.history),
-                            title: const Text('通話の聞き直し'),
+                            title: const Text('過去の通話の再生'),
                             subtitle: ValueListenableBuilder(
                                 valueListenable: recorder.problem,
                                 builder: (_, problem, __) =>

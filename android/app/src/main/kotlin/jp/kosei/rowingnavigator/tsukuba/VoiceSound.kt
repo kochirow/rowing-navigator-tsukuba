@@ -122,7 +122,7 @@ private class VoiceRender : AudioProcessingAdapter.ExternalAudioFrameProcessing 
     val loudness = VoiceLoudness()
     val tone = VoiceTone()
 
-    /** 電話の間は鳴らさない。聞き直しの録音は続く。 */
+    /** 電話の間は鳴らさない。過去の通話の録音は続く。 */
     @Volatile var silent = false
     private var data = FloatArray(0)
 

@@ -218,7 +218,7 @@ void main() {
       canStart = false;
       recorder.follow([person('a', talk: 1)]);
       await wait(50);
-      expect(recorder.problem.value, contains('保存ができていません'));
+      expect(recorder.problem.value, contains('保存できていません'));
       recorder.follow([person('b', talk: 1)]);
       expect(calls.where((c) => c.startsWith('start')), hasLength(1));
       await recorder.open();

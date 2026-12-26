@@ -54,7 +54,7 @@ class VoiceRecorder {
   }
 
   void _fail() {
-    if (!_disposed) problem.value = '聞き直し用の保存ができていません(空き容量を確認)';
+    if (!_disposed) problem.value = '過去の通話を保存できていません(空き容量を確認)';
   }
 
   /// [tracks] はサーバーが知らせる、音声経路と話す人の対応。[voices] は経路ごとの
@@ -167,7 +167,7 @@ class VoiceRecorder {
   }
 }
 
-/// 聞き直しの再生。通話の受信・送信、警告、着信で一時停止し、自動では再開しない。
+/// 過去の通話の再生。通話の受信・送信、警告、着信で一時停止し、自動では再開しない。
 class VoiceReplayPlayer {
   VoiceReplayPlayer._() {
     voiceReplayChannel.setMethodCallHandler((call) async {

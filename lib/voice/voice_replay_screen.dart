@@ -29,7 +29,7 @@ Future<bool> askVoiceConsent(BuildContext context, String uid) async {
                   '・保存先: 各自の端末のアプリ内だけ(サーバーには残りません)\n'
                   '・期間: 1か月(最長${voiceReplayKeep.inDays}日、'
                   '合計${voiceReplayMaxBytes ~/ 1000000}MBまで。古い順に自動で消えます)\n'
-                  '・消し方: メニューの「通話の聞き直し」から、自分の端末の分をいつでも消せます'),
+                  '・消し方: メニューの「過去の通話の再生」から、自分の端末の分をいつでも消せます'),
               actions: [
                 TextButton(
                     onPressed: () => Navigator.pop(dialog, false),
@@ -145,7 +145,7 @@ class _VoiceReplayScreenState extends State<VoiceReplayScreen> {
         if (direct == null || r.direct == direct) r
     ];
     return Scaffold(
-        appBar: AppBar(title: const Text('通話の聞き直し'), actions: [
+        appBar: AppBar(title: const Text('過去の通話の再生'), actions: [
           if (all?.isNotEmpty ?? false)
             IconButton(
                 tooltip: 'すべて消す',
