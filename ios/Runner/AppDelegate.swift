@@ -10,6 +10,7 @@ import UserNotifications
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   #if DEBUG || PROFILE
   private var voiceSound: VoiceSound?
+  private var voiceReplay: VoiceReplay?
   #endif
 
   override func application(
@@ -38,6 +39,7 @@ import UserNotifications
     let messenger = engineBridge.applicationRegistrar.messenger()
     #if DEBUG || PROFILE
     voiceSound = VoiceSound(messenger: messenger)
+    voiceReplay = VoiceReplay(messenger: messenger)
     let voice = FlutterMethodChannel(name: "rowing/voice-interruption", binaryMessenger: messenger)
     NotificationCenter.default.addObserver(
       forName: AVAudioSession.interruptionNotification, object: nil, queue: .main

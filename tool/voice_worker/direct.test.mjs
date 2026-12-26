@@ -46,6 +46,19 @@ test("a group call is answered to the whole group", async (t) => {
   assert.deepEqual(sfu.leaks, []);
 });
 
+test("each phone is told whose voice every track carries", async (t) => {
+  const { phones } = await room(t, "A", "B", "C");
+  const [a, b, c] = phones;
+  await a.ring("B");
+  const from = (p) =>
+    p.tracks.map((x) => [x.from, x.direct]).sort((x, y) => (x + "" < y + "" ? -1 : 1));
+  const own = (...list) => list.sort((x, y) => (x + "" < y + "" ? -1 : 1));
+  assert.deepEqual(from(b), own([a.key, false], [a.key, true], [c.key, false]));
+  // Not even the existence of the individual track reaches the others.
+  assert.deepEqual(from(c), own([a.key, false], [b.key, false]));
+  assert.equal(new Set(b.tracks.map((x) => x.mid)).size, b.tracks.length);
+});
+
 test("a fourth group waits for the phone and for the old listener", async (t) => {
   const { phones, sfu, sim } = await room(t, "A", "B", "C", "D", "E");
   const [a] = phones;

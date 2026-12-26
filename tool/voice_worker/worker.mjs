@@ -335,6 +335,7 @@ export class Room {
       // Count them as reaching this phone before the SFU even hears of them.
       me.adding = add.filter((d) => d.id);
       const speaker = new Map(this.state.peers.map((p) => [p.key, p]));
+      let tracks = [];
       const sdp = await this.mutate(me, async () => {
         const result = await this.api(me.sessionId + "/tracks/new", {
           tracks: add.map((d) => ({
@@ -351,12 +352,14 @@ export class Room {
         if (!got.length) return null;
         check(result.sessionDescription?.type === "offer", 502);
         me.mids.push(...got.map((d) => d.mid));
+        // Lets the phone file what it hears under the right person.
+        tracks = got.map((d) => ({ mid: d.mid, from: d.from, direct: Boolean(d.id) }));
         me.pending = got.filter((d) => !d.id).map((d) => d.from);
         me.pendingAt = Date.now();
         return result.sessionDescription.sdp;
       });
       const ws = this.socketOf(me);
-      if (sdp && ws) send(ws, { op: "offer", sdp });
+      if (sdp && ws) send(ws, { op: "offer", sdp, tracks });
     } catch {
       // mutate already replaced the session and told the phone to rejoin.
     } finally {

@@ -188,6 +188,7 @@ export async function simulate(t, env = {}) {
       this.uid = uid;
       this.reset = false;
       this.offers = 0;
+      this.tracks = [];
       this.answering = true;
       this.room = { people: [], slots: [] };
       this.seq = 0;
@@ -231,6 +232,7 @@ export async function simulate(t, env = {}) {
         }
         else if (m.op === "offer") {
           this.offers++;
+          this.tracks.push(...m.tracks);
           // A closed app cannot answer an offer that was already on its way.
           if (this.answering && ws.readyState === 1)
             this.call("answer", { sdp: "v=0" });

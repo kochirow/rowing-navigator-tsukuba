@@ -923,6 +923,7 @@ UseAlert useAlert({
 
       // 初期化後に他アプリの音声sessionが変化している可能性があるため、
       // 警告を鳴らす都度contextを再適用する。
+      warningPlayRequests.value++;
       await applyAudioContext(reason: 'play_request', target: target);
       emitDiagnostic('audio_stop_command', {'reason': 'replace_target'});
       await platformCall('stop', target.stop);

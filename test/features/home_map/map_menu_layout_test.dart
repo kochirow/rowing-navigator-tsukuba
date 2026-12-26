@@ -38,6 +38,20 @@ void main() {
     ]);
   });
 
+  test('通話が使えるビルドだけ、陸上の練習の塊に聞き直しを足す。航行中は変えない', () {
+    List<MapMenuItemId> voice(HomePhase p) => [
+          for (final s
+              in mapMenuLayout(p, showDeveloper: false, showVoice: true))
+            s.id
+        ];
+    expect(
+        voice(HomePhase.ashore)
+            .toSet()
+            .difference(ids(HomePhase.ashore).toSet()),
+        {MapMenuItemId.voiceReplay});
+    expect(voice(HomePhase.navigating), ids(HomePhase.navigating));
+  });
+
   test('航行中は6項目で見出しなし、順番は以前と同じ', () {
     final layout = mapMenuLayout(HomePhase.navigating, showDeveloper: false);
     expect(layout.every((s) => s.section == null), isTrue);

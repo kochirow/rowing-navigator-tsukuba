@@ -4,6 +4,7 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 
 import 'pilot_build.dart';
 import 'rtc_audio.dart';
+import 'voice_recorder.dart';
 import 'voice_session.dart';
 import 'voice_signal.dart';
 
@@ -30,7 +31,8 @@ Future<RTCSessionDescription> voiceOffer(RTCPeerConnection pc) async {
 }
 
 class RtcLink implements VoiceLink {
-  RtcLink(String uid, String team, this.audio, this.events, this.boat) {
+  RtcLink(String uid, String team, this.audio, this.recorder, this.events,
+      this.boat) {
     signal = VoiceSignal(
       url: Uri.parse(pilotUrl).resolve('/call'),
       uid: uid,
@@ -45,6 +47,10 @@ class RtcLink implements VoiceLink {
     );
   }
   final RtcAudio audio;
+  final VoiceRecorder recorder;
+
+  /// The native name of the connection. Known once a voice arrives.
+  final _native = Completer<String>();
   final VoiceEvents events;
   final String boat;
   late final VoiceSignal signal;
@@ -76,6 +82,10 @@ class RtcLink implements VoiceLink {
     if (_closed) await pc.dispose();
     check();
     _pc = pc;
+    pc.onTrack = (e) {
+      final id = (e.track as dynamic).peerConnectionId;
+      if (id is String && !_native.isCompleted) _native.complete(id);
+    };
     final mics = await audio.open();
     check();
     for (final mic in mics) {
@@ -144,6 +154,11 @@ class RtcLink implements VoiceLink {
           RTCSessionDescription(data['sdp'] as String, 'offer'));
       final answer = await _local(pc, await pc.createAnswer(_transceiversOnly));
       await command({'op': 'answer', 'sdp': answer});
+      // Older servers do not say whose voice it is. Then nothing is recorded.
+      if (data['tracks'] case final List tracks when tracks.isNotEmpty) {
+        unawaited(attempt(() async =>
+            recorder.attach(await _native.future, tracks.cast<Object?>())));
+      }
     } catch (_) {
       _lostMedia();
     }
@@ -179,6 +194,10 @@ class RtcLink implements VoiceLink {
     _closed = true;
     _drop?.cancel();
     final leave = attempt(signal.close);
+    if (_native.isCompleted) {
+      final id = await _native.future;
+      await attempt(() => recorder.detach(id));
+    }
     final pc = _pc;
     if (pc != null) {
       await attempt(pc.close);
