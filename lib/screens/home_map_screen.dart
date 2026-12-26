@@ -530,7 +530,8 @@ class HomeMapScreen extends HookConsumerWidget {
       final isObserver = navigator.mode.value == NavMode.observer;
       // 何をどの順・どの見出しで出すかは `mapMenuLayout` が決める。
       // ここは id ごとに中身(名前・副題・押したときの処理)を作るだけ。
-      final layout = mapMenuLayout(phase, showDeveloper: !kReleaseMode);
+      final layout = mapMenuLayout(phase,
+          showDeveloper: !kReleaseMode, showVoice: voicePilotEnabled);
       final sectionOf = {for (final s in layout) s.id: s.section};
       return <MapMenuItemId, MapMenuAction>{
         // 先頭は無害な表示切替にする。艇上で誤って押しても地図の見え方が
@@ -674,6 +675,8 @@ class HomeMapScreen extends HookConsumerWidget {
             await pendingLogs.refresh();
           },
         ),
+        MapMenuItemId.voiceReplay: voiceReplayMenuAction(context,
+            section: sectionOf[MapMenuItemId.voiceReplay]),
         // 地図の簡易操作に加え、メニューから説明も確認できる。
         MapMenuItemId.warningVolume: MapMenuAction(
           icon: Icons.volume_up_outlined,
@@ -745,7 +748,8 @@ class HomeMapScreen extends HookConsumerWidget {
     }
 
     void openMapMenu() {
-      final layout = mapMenuLayout(phase, showDeveloper: !kReleaseMode);
+      final layout = mapMenuLayout(phase,
+          showDeveloper: !kReleaseMode, showVoice: voicePilotEnabled);
       final items = menuActions();
       final actions = [for (final s in layout) items[s.id]!];
       showModalBottomSheet<void>(

@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../config/warning_audio_config.dart';
+import '../features/home_map/widgets/map_menu_sheet.dart';
 import '../features/home_map/widgets/warning_audio_volume_sheet.dart';
 import '../services/team_service.dart';
 import '../services/warning_audio_volume_settings_service.dart';
@@ -10,6 +12,9 @@ import '../types/boat_type.dart';
 import 'pilot_build.dart';
 import 'rtc_audio.dart';
 import 'rtc_link.dart';
+import 'voice_recorder.dart';
+import 'voice_replay_screen.dart';
+import 'voice_replay_store.dart';
 import 'voice_session.dart';
 import 'voice_sound.dart';
 
@@ -32,6 +37,14 @@ Future<void> openVolumeSheet(BuildContext context,
       voice: voice.value,
       onVoiceChanged: voice.set);
 }
+
+MapMenuAction voiceReplayMenuAction(BuildContext context, {String? section}) =>
+    MapMenuAction(
+        icon: Icons.history,
+        title: '通話の聞き直し',
+        subtitle: 'この端末で聞いた通話の声',
+        section: section,
+        onTap: () => openVoiceReplay(context));
 
 class VoiceMapControl extends StatelessWidget {
   const VoiceMapControl(
@@ -80,8 +93,14 @@ class _Panel extends StatefulWidget {
 
 class _PanelState extends State<_Panel> with WidgetsBindingObserver {
   final audio = RtcAudio();
+  late final recorder =
+      VoiceRecorder(() => VoiceReplayStore.open(widget.team, widget.uid));
+  bool _consented = false;
+  bool _wasJoined = false;
+  Set<(String, int)> _talks = const {};
   late final VoiceSession session = VoiceSession(
-      (events) => RtcLink(widget.uid, widget.team, audio, events, session.boat),
+      (events) => RtcLink(
+          widget.uid, widget.team, audio, recorder, events, session.boat),
       audio,
       () => unawaited(HapticFeedback.mediumImpact()),
       called: () => unawaited(VoiceSound.called()));
@@ -91,11 +110,45 @@ class _PanelState extends State<_Panel> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    session.addListener(_watch);
+    warningPlayRequests.addListener(_pauseReplay);
     channel.setMethodCallHandler((call) async {
-      if (call.method == 'interrupted') session.interrupted();
+      if (call.method == 'interrupted') {
+        _pauseReplay();
+        session.interrupted();
+      }
       if (call.method == 'ended') session.interruptionEnded();
     });
-    _follow();
+    unawaited(hasVoiceConsent(widget.uid).then((ok) {
+      if (!mounted || !ok) return;
+      setState(() => _consented = true);
+      _follow();
+    }));
+  }
+
+  // 声の保存に同意するまでは、航行や監視を始めても自動では参加しない。
+  // 説明は地図や警告に重ねず、参加ボタンを押したときに出す。
+  Future<void> _join() async {
+    if (!_consented) {
+      if (!await askVoiceConsent(context, widget.uid) || !mounted) return;
+      setState(() => _consented = true);
+      if (widget.active) return _follow();
+    }
+    await session.join();
+  }
+
+  static void _pauseReplay() => VoiceReplayPlayer.instance.pause();
+
+  void _watch() {
+    if (session.joined && !_wasJoined) unawaited(recorder.open());
+    _wasJoined = session.joined;
+    recorder.follow(session.people);
+    final talks = {
+      for (final p in session.people)
+        if (p.talk case final talk?) (p.key, talk)
+    };
+    if (session.sending || talks.difference(_talks).isNotEmpty) _pauseReplay();
+    _talks = talks;
   }
 
   @override
@@ -106,7 +159,10 @@ class _PanelState extends State<_Panel> with WidgetsBindingObserver {
 
   // 通話の準備が航行や監視の開始を待たせないよう、画面を描いた後に行う。
   void _follow() => WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) session.follow(active: widget.active, boat: widget.boat);
+        if (mounted) {
+          session.follow(
+              active: widget.active && _consented, boat: widget.boat);
+        }
       });
 
   @override
@@ -117,8 +173,10 @@ class _PanelState extends State<_Panel> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    warningPlayRequests.removeListener(_pauseReplay);
     channel.setMethodCallHandler(null);
     session.dispose();
+    recorder.dispose();
     super.dispose();
   }
 
@@ -145,6 +203,17 @@ class _PanelState extends State<_Panel> with WidgetsBindingObserver {
                                   Navigator.pop(context);
                                 },
                                 child: const Text('退出'))),
+                        ListTile(
+                            leading: const Icon(Icons.history),
+                            title: const Text('通話の聞き直し'),
+                            subtitle: ValueListenableBuilder(
+                                valueListenable: recorder.problem,
+                                builder: (_, problem, __) =>
+                                    Text(problem ?? 'この端末で聞いた通話の声')),
+                            onTap: () {
+                              Navigator.pop(context);
+                              openVoiceReplay(this.context);
+                            }),
                         if (session.people.isNotEmpty)
                           ListTile(
                               title: FilledButton.tonal(
@@ -248,8 +317,7 @@ class _PanelState extends State<_Panel> with WidgetsBindingObserver {
                     child: Column(mainAxisSize: MainAxisSize.min, children: [
                       if (!session.joined)
                         FilledButton(
-                            onPressed: session.join,
-                            child: Text(session.status))
+                            onPressed: _join, child: Text(session.status))
                       else ...[
                         for (final b in session.buttons) _direct(b),
                         FilledButton(

@@ -19,6 +19,7 @@ enum MapMenuItemId {
   practiceReview,
   workout,
   practiceLog,
+  voiceReplay,
   addHazard,
   warningSettings,
   warningVolume,
@@ -47,7 +48,7 @@ const mapMenuSectionTeam = 'チーム';
 const mapMenuSectionHelp = '使い方と情報';
 
 List<MapMenuSlot> mapMenuLayout(HomePhase phase,
-    {required bool showDeveloper}) {
+    {required bool showDeveloper, bool showVoice = false}) {
   final onLand = phase != HomePhase.navigating;
   // 航行中は6項目だけなので見出しを付けない。
   String? s(String name) => onLand ? name : null;
@@ -61,6 +62,9 @@ List<MapMenuSlot> mapMenuLayout(HomePhase phase,
       MapMenuSlot(MapMenuItemId.practiceReview, s(mapMenuSectionPractice)),
       MapMenuSlot(MapMenuItemId.workout, s(mapMenuSectionPractice)),
       MapMenuSlot(MapMenuItemId.practiceLog, s(mapMenuSectionPractice)),
+      // 航行中は通話の一覧から開く。
+      if (showVoice)
+        MapMenuSlot(MapMenuItemId.voiceReplay, s(mapMenuSectionPractice)),
     ],
     MapMenuSlot(MapMenuItemId.addHazard, s(mapMenuSectionWarnings)),
     MapMenuSlot(MapMenuItemId.warningSettings, s(mapMenuSectionWarnings)),

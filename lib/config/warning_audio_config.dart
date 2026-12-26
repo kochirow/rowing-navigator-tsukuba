@@ -1,4 +1,5 @@
 import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/foundation.dart';
 
 import '../models/static_obstacle_model.dart';
 
@@ -110,6 +111,9 @@ const warningAudioAssets = <String>[
 
 // 通話中も警告の再生要求でマイク用セッションを playback に戻さない。
 bool voiceAudioActive = false;
+
+/// 警告の再生要求のたびに増える。通話の聞き直しを止めるためだけに使う。
+final warningPlayRequests = ValueNotifier<int>(0);
 
 /// 航行警告の音声セッション設定。
 ///
