@@ -1,6 +1,6 @@
 # P1 全体通話の陸上試験
 
-接続先を指定した試験用 iOS Debug・Profile ビルドでのみ地図に表示する。普段のビルドは接続先なしで通話を開始しない。WebRTC 自体は依存に加わる。Android・個別・録音・聞き直し・水上利用は対象外。現行の連絡手段を維持する。
+接続先を指定した試験用の iOS・Android の Debug・Profile ビルドでのみ地図に表示する。普段のビルドは接続先なしで通話を開始しない。WebRTC 自体は依存に加わる。水上利用は対象外。現行の連絡手段を維持する。
 
 ## 試験前の管理者作業
 
@@ -13,7 +13,7 @@
 | APP_ID / APP_SECRET | SFU App ID / そのアプリの API Token |
 | PROJECT / NUMBER / IOS_APP | Firebase のプロジェクト ID、プロジェクト番号、iOS アプリ ID |
 | TEAM | Firestore の teams ドキュメント ID。招待コードとは別 |
-| ANDROID_APP | Firebase の Android アプリ ID。Android 対応まで空でよい |
+| ANDROID_APP | Firebase の Android アプリ ID。空の間、Android は参加できない |
 | CLOSED | 通常は設定しない。値を入れると、全員の通話を止めて受付を閉じる |
 
 以前の PERIOD_START / PERIOD_END / OTHER_BYTES / UNTIL は使わない。受付は常時開く。
@@ -59,3 +59,13 @@
 - 声が各自の端末に1か月残ることに同意するまで、通話には参加しない(航行や監視を始めても自動では入らない)。説明は参加ボタンを押したときに出す。
 - `npm test` は本物の Worker を手元の workerd で動かし、SFU と Firestore だけを模擬する。`sim*.mjs` は試験専用で配布されない。
 - アプリと Worker は同じ版を使う。旧方式(HTTP の定期照会)とは互換性がない。
+
+## Android の通話
+
+- 通話は警告音と同じ「通常の再生」(USAGE_MEDIA)で鳴らし、端末の音声モード・出力先・他アプリの音には触れない(`AudioSwitchManager.setAudioSessionManagementEnabled(false)`)。通話専用モードは機種によって他の音を小さくし、audioplayers も警告のたびに音声モードを通常へ戻すため、警告と通話の両方が不安定になる。代わりに、Bluetooth イヤホンのマイクは使わず端末のマイクで話す。エコーと雑音は WebRTC のソフトウェア処理で抑える。
+- `setMicrophoneMute` は経路の指定を無視して端末全体のマイクを動かす。個別の声が全員に届くため使わず、`mediaStreamTrackSetEnable` で経路ごとに開閉する(`muteCall`)。
+- 画面を消した間は受信だけ続ける(`VoiceService`、mediaPlayback)。話せるのは画面を開いているときだけなので、裏でマイクを使う許可は求めない。航行のサービスとは別に動き、互いに止めない。
+- 電話の着信と通話中は、通話の声を消して送信を止め、終わると受信へ戻す。端末の音声モードを1秒ごとに見て判断する。LINE などの通話アプリとトランシーバーアプリは見分けられないため、対象は電話だけ。電話の間に届いた声も聞き直しには残る。
+- 音圧の調整・合図・録音の決まりは iOS と同じ値(`VoiceLoudness.kt`、`VoiceTake.kt`)。値を変えるときは両方を変える。風の低減は iOS 標準の部品が使えないため、WebRTC 標準の雑音低減だけにした。
+- マイクの許可とサービスは `android/app/src/voice/AndroidManifest.xml` にあり、Debug と Profile だけに入る。Release でも使うときは main へ移す。
+- 参加には、Worker の ANDROID_APP の設定と、Firebase App Check が要る。Debug は端末ごとのデバッグ登録、Profile と Release は Play Integrity を使う。ストアを通さずに配る APK を Play Integrity が認めるかは、Firebase の設定と合わせて配布前に確かめる。

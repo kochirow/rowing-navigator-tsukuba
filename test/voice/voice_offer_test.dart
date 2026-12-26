@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
+import 'package:rowing_navigator/voice/rtc_audio.dart';
 import 'package:rowing_navigator/voice/rtc_link.dart';
 import 'package:rowing_navigator/voice/voice_session.dart';
 
@@ -25,6 +26,19 @@ class OfferPeer implements RTCPeerConnection {
 }
 
 void main() {
+  // Android's setMicrophoneMute acts on the whole phone. Using it for an
+  // individual talk would let everyone hear it.
+  test('Android opens and silences only the chosen track', () {
+    for (final mute in [true, false]) {
+      final (method, arguments) = muteCall('mic-2', mute, android: true);
+      expect(method, 'mediaStreamTrackSetEnable');
+      expect(arguments, {'trackId': 'mic-2', 'enabled': !mute});
+    }
+    final (method, arguments) = muteCall('mic-2', true, android: false);
+    expect(method, 'setMicrophoneMute');
+    expect(arguments, {'trackId': 'mic-2', 'mute': true});
+  });
+
   test('publish avoids implicit audio and video receivers', () async {
     final peer = OfferPeer(audio);
     expect((await peer.createOffer()).sdp, contains('m=video'));

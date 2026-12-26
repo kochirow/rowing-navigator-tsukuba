@@ -123,7 +123,8 @@ final warningPlayRequests = ValueNotifier<int>(0);
 /// mode で許可し、Android でも他アプリの音声フォーカスを奪わない。
 AudioContextConfig createWarningAudioContextConfig() {
   return AudioContextConfig(
-    route: voiceAudioActive
+    // Android の通話は警告と同じ「通常の再生」で鳴るので、出力先を変えない。
+    route: voiceAudioActive && defaultTargetPlatform == TargetPlatform.iOS
         ? AudioContextConfigRoute.speaker
         : AudioContextConfigRoute.system,
     // 警告音はiPhoneのサイレントスイッチ中も必要である。

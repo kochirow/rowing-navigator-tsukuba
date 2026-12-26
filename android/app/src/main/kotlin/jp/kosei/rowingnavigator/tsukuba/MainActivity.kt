@@ -23,9 +23,17 @@ class MainActivity : FlutterActivity() {
     private val observerAlertNotificationId = 7020
     private val notificationPermissionRequestCode = 7012
     private var pendingNotificationResult: MethodChannel.Result? = null
+    private var voiceSound: VoiceSound? = null
+    private var voiceReplay: VoiceReplay? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        // 通話(試験用)。許可とサービスを宣言していない普段のビルドでは作らない。
+        if (BuildConfig.VOICE) {
+            val messenger = flutterEngine.dartExecutor.binaryMessenger
+            voiceSound = VoiceSound(applicationContext, messenger)
+            voiceReplay = VoiceReplay(messenger)
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "rowing/navigation")
             .setMethodCallHandler { call, result ->
                 NavigationService.command(this, call.method, call.arguments as String, result)
@@ -138,6 +146,14 @@ class MainActivity : FlutterActivity() {
                     notificationPermissionRequestCode,
                 )
             }
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        voiceSound?.close()
+        voiceReplay?.close()
+        voiceSound = null
+        voiceReplay = null
+        super.cleanUpFlutterEngine(flutterEngine)
     }
 
     private fun showObserverAlert(id: String, title: String, body: String) {
