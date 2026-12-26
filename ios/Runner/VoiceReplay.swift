@@ -99,9 +99,9 @@ final class VoiceReplay: NSObject, AVAudioPlayerDelegate {
   }
 
   private func attach(_ pc: String, _ mids: [String]) {
-    guard let list = FlutterWebRTCPlugin.sharedSingleton()?.peerConnections?[pc]?.transceivers
-    else { return }
-    for t in list where mids.contains(t.mid) {
+    let all = FlutterWebRTCPlugin.sharedSingleton()?.peerConnections
+    guard let connection = all?[pc] as? RTCPeerConnection else { return }
+    for t in connection.transceivers where mids.contains(t.mid) {
       guard let track = t.receiver.track as? RTCAudioTrack else { continue }
       let id = "\(pc):\(t.mid)"
       if let old = taps[id] {
