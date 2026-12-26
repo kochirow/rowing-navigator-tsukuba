@@ -3,7 +3,15 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 typedef Json = Map<String, dynamic>;
-typedef Speaker = ({String key, String name, int? talk});
+typedef Speaker = ({String key, String name, int? talk, bool direct});
+
+/// A button that talks to a fixed group. The server keeps at most three.
+typedef DirectButton = ({
+  int slot,
+  String id,
+  bool ready,
+  List<String> names,
+});
 
 class VoiceError implements Exception {
   const VoiceError(this.message, {this.retry = false, this.status});
@@ -43,7 +51,9 @@ abstract interface class VoiceLink {
 /// Microphone and audio session. Outlives links, because iOS may refuse to
 /// start a microphone again while the screen is locked.
 abstract interface class VoiceAudio {
-  Future<void> microphone(bool enabled);
+  /// Track 0 reaches everyone, tracks 1 to 3 the people behind one button.
+  /// Turning off always silences every track.
+  Future<void> microphone(bool enabled, {int track = 0});
 
   /// Silences the microphone now, then releases audio once [links] are closed.
   Future<void> close(Future<void> links);
@@ -51,10 +61,13 @@ abstract interface class VoiceAudio {
 
 /// One instance per map. A new link cannot inherit a held pointer.
 class VoiceSession extends ChangeNotifier {
-  VoiceSession(this.create, this.audio, this.vibrate);
+  VoiceSession(this.create, this.audio, this.vibrate, {this.called});
   final VoiceLink Function(VoiceEvents) create;
   final VoiceAudio audio;
   final VoidCallback vibrate;
+
+  /// Someone started talking to this phone individually.
+  final VoidCallback? called;
 
   // Keeps trying for as long as the user stays in the call.
   static const _delays = [0, 1, 2, 5, 10, 20, 30];
@@ -90,6 +103,13 @@ class VoiceSession extends ChangeNotifier {
   String status = '通話に参加';
   String? notice;
   List<Speaker> people = const [];
+  List<DirectButton> buttons = const [];
+
+  /// The button being held, or null while talking to everyone.
+  DirectButton? target;
+
+  /// Buttons whose names have just changed.
+  final _settling = <int, Timer>{};
   Future<void>? _closing;
 
   bool get joined => _link != null || _retry != null;
@@ -181,6 +201,7 @@ class VoiceSession extends ChangeNotifier {
   }
 
   void _room(Json data) {
+    final before = people;
     people = [
       for (final p in data['people'] as List)
         (
@@ -188,15 +209,72 @@ class VoiceSession extends ChangeNotifier {
           name: [p['boat'], p['name']]
               .where((s) => s != null && s != '')
               .join(' '),
-          talk: p['talk'] as int?
+          talk: p['talk'] as int?,
+          direct: p['direct'] == true
         )
     ];
+    if (people.any((p) =>
+        p.direct && !before.any((b) => b.key == p.key && b.talk == p.talk))) {
+      called?.call();
+    }
+    _setButtons(data['slots'] as List? ?? const []);
     if (sending && people.isEmpty) _stop('相手が退出しました');
     if (sending && data['seq'] == _seq && data['stoppedBy'] != null) {
       _stop('${data['stoppedBy']} が送信を停止');
     }
     if (data['near'] == true) notice = '今月の通話は残りわずか';
     _update();
+  }
+
+  // The server moves a button to another group only after this phone confirms
+  // that it no longer talks to the old one. So replace the button first, and
+  // never confirm while it is held.
+  void _setButtons(List slots) {
+    final held = sending ? target?.slot : null;
+    final next = <DirectButton>[];
+    final confirm = <Json>[];
+    for (final s in slots) {
+      final slot = s['slot'] as int;
+      final id = s['id'] as String;
+      final old = buttons.where((b) => b.slot == slot).firstOrNull;
+      if (slot == held && old != null && old.id != id) {
+        next.add(old);
+        continue;
+      }
+      if (old?.id != id) {
+        _settling.remove(slot)?.cancel();
+        _settling[slot] = Timer(
+            const Duration(milliseconds: 700), () => _settling.remove(slot));
+      }
+      if (s['armed'] != true) {
+        confirm.add({'op': 'arm', 'slot': slot, 'id': id});
+      }
+      next.add((
+        slot: slot,
+        id: id,
+        ready: s['ready'] == true && s['armed'] == true,
+        names: [for (final n in s['names'] as List) n as String]
+      ));
+    }
+    buttons = next;
+    confirm.forEach(_command);
+  }
+
+  void _clearButtons() {
+    buttons = const [];
+    for (final timer in _settling.values) {
+      timer.cancel();
+    }
+    _settling.clear();
+  }
+
+  /// Prepares a button for these people, without talking yet.
+  void choose(Iterable<Speaker> to) {
+    if (!ready || to.isEmpty) return;
+    _command({
+      'op': 'group',
+      'to': [for (final p in to) p.key]
+    });
   }
 
   // Listening continues while signaling or media recovers. Sending does not:
@@ -217,8 +295,16 @@ class VoiceSession extends ChangeNotifier {
     _update();
   }
 
-  void down(int pointer) {
+  void down(int pointer, {DirectButton? to}) {
     if (_pointer != null || !ready || !foreground || people.isEmpty) return;
+    if (to != null) {
+      final now = buttons.where((b) => b.slot == to.slot).firstOrNull;
+      // The finger may have been on its way before the names changed.
+      if (now?.id != to.id || !now!.ready || _settling.containsKey(to.slot)) {
+        return;
+      }
+    }
+    target = to;
     _pointer = pointer;
     sending = true;
     notice = null;
@@ -252,10 +338,18 @@ class VoiceSession extends ChangeNotifier {
   void _gate(bool enabled) {
     // Issue native mute immediately, never queue it behind the network.
     final use = _audioUse;
-    audio.microphone(enabled).catchError((Object _) {
+    final to = target;
+    audio
+        .microphone(enabled, track: to == null ? 0 : to.slot + 1)
+        .catchError((Object _) {
       if (use == _audioUse) _cutMicrophone();
     });
-    _command({'op': 'press', 'seq': ++_seq, 'down': enabled});
+    _command({
+      'op': 'press',
+      'seq': ++_seq,
+      'down': enabled,
+      if (enabled && to != null) ...{'slot': to.slot, 'group': to.id}
+    });
   }
 
   // The microphone may still be live. Never keep it for a fast recovery:
@@ -320,6 +414,7 @@ class VoiceSession extends ChangeNotifier {
 
   void _retryLater(String reason) {
     people = const [];
+    _clearButtons();
     status = '再接続待ち';
     notice = reason;
     final delay = _delays[_attempt.clamp(0, _delays.length - 1)];
@@ -333,6 +428,7 @@ class VoiceSession extends ChangeNotifier {
     _interrupted = _recovering = false;
     status = label;
     people = const [];
+    _clearButtons();
     notice = null;
     _update();
   }

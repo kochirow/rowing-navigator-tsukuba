@@ -3,8 +3,9 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:rowing_navigator/voice/rtc_link.dart';
 import 'package:rowing_navigator/voice/voice_session.dart';
 
-const audio =
-    'v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=mid:0\r\na=sendonly\r\n';
+String line(int i) =>
+    'm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=mid:$i\r\na=sendonly\r\n';
+final audio = 'v=0\r\n${[for (int i = 0; i < 4; i++) line(i)].join()}';
 const extra =
     'm=audio 9\r\na=mid:1\r\na=recvonly\r\nm=video 9\r\na=mid:2\r\na=recvonly\r\n';
 
@@ -35,6 +36,8 @@ void main() {
       audio + extra,
       audio.replaceFirst('sendonly', 'sendrecv'),
       audio.replaceFirst('mid:0', 'mid:1'),
+      audio.replaceFirst(line(3), ''),
+      audio.replaceFirst('${line(1)}${line(2)}', '${line(2)}${line(1)}'),
       ''
     ]) {
       await expectLater(voiceOffer(OfferPeer(sdp)), throwsA(isA<VoiceError>()));

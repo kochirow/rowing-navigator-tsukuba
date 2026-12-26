@@ -8,7 +8,7 @@ import {
   isLive,
   maxPeers,
   maxSessions,
-  maxSubs,
+  maxMids,
   missing,
   press,
   settle,
@@ -16,6 +16,19 @@ import {
   stop,
   trackOk,
 } from "./room.mjs";
+import {
+  address,
+  arm,
+  buttonsOf,
+  canHear,
+  depart,
+  inherit,
+  review,
+  select,
+  stale,
+  trackNames,
+  wanted,
+} from "./direct.mjs";
 
 const keys = createRemoteJWKSet(
   new URL("https://firebaseappcheck.googleapis.com/v1/jwks"),
@@ -241,13 +254,15 @@ export class Room {
     if (!me?.active || !isLive(me, now)) return;
     send(ws, {
       op: "room",
-      ...snapshot(this.state.peers, me, now),
+      ...snapshot(this.state.peers, me, now, (p) => canHear(this.state, me, p)),
+      slots: buttonsOf(this.state, me, now),
       near: this.near === true,
     });
   }
 
   broadcast() {
     const now = Date.now();
+    review(this.state, now);
     const peers = new Map(this.state.peers.map((p) => [p.key, p]));
     for (const { ws, at } of this.sockets()) this.tell(ws, peers.get(at.key), now);
   }
@@ -275,38 +290,68 @@ export class Room {
     return lease.until;
   }
 
-  // Offer every missing speaker to one listener. Called after any change, and
-  // again on each renewal, so a skipped or failed offer heals by itself.
+  // Bring one listener's subscriptions in line. Called after any change, and
+  // again on each renewal, so a skipped or failed step heals by itself.
   lacks(me, now = Date.now()) {
-    if (!me.active || !isLive(me, now) || me.pending || me.mutating) return [];
-    if (!this.socketOf(me)) return [];
-    return missing(this.state.peers, me, now);
+    const none = { ended: [], add: [] };
+    if (!me.active || !isLive(me, now) || me.pending || me.mutating) return none;
+    if (!this.socketOf(me)) return none;
+    return {
+      ended: stale(this.state, me),
+      add: [
+        ...missing(this.state.peers, me, now).map((p) => ({ from: p.key })),
+        ...wanted(this.state, me, now),
+      ],
+    };
   }
 
   async sync(me) {
-    const add = this.lacks(me).slice(0, tracksPerCall);
-    if (!add.length) return;
+    const { ended, add } = this.lacks(me);
+    // One SFU request per event and phone. gather() continues with the rest.
+    if (ended.length) await this.unsubscribe(me, ended.slice(0, tracksPerCall));
+    else if (add.length) await this.subscribe(me, add.slice(0, tracksPerCall));
+  }
+
+  async unsubscribe(me, ended) {
     try {
-      if (me.subs.length + add.length > maxSubs) {
+      await this.mutate(me, async () => {
+        check(await this.closeTracks(me, ended.map((d) => d.mid)), 502);
+      });
+      me.direct = me.direct.filter((d) => !ended.includes(d));
+      this.gather();
+    } catch {
+      // mutate already replaced the session and told the phone to rejoin.
+    } finally {
+      await this.save();
+    }
+  }
+
+  async subscribe(me, add) {
+    try {
+      if (me.mids.length + add.length > maxMids) {
         this.retire(me);
         return;
       }
+      // Count them as reaching this phone before the SFU even hears of them.
+      me.adding = add.filter((d) => d.id);
+      const speaker = new Map(this.state.peers.map((p) => [p.key, p]));
       const sdp = await this.mutate(me, async () => {
         const result = await this.api(me.sessionId + "/tracks/new", {
-          tracks: add.map((p) => ({
+          tracks: add.map((d) => ({
             location: "remote",
-            sessionId: p.sessionId,
-            trackName: "voice",
+            sessionId: speaker.get(d.from).sessionId,
+            trackName: trackNames[d.id ? d.slot + 1 : 0],
           })),
         });
         check(result.tracks?.length === add.length, 502);
-        const got = add.filter((_, i) => trackOk(result.tracks[i]));
+        const got = add
+          .map((d, i) => ({ ...d, mid: String(result.tracks[i].mid) }))
+          .filter((_, i) => trackOk(result.tracks[i]));
+        me.adding = got.filter((d) => d.id);
         if (!got.length) return null;
         check(result.sessionDescription?.type === "offer", 502);
-        me.mids.push(
-          ...result.tracks.filter(trackOk).map((t) => String(t.mid)),
-        );
-        me.pending = got.map((p) => p.key);
+        me.mids.push(...got.map((d) => d.mid));
+        me.pending = got.filter((d) => !d.id).map((d) => d.from);
         me.pendingAt = Date.now();
         return result.sessionDescription.sdp;
       });
@@ -320,7 +365,10 @@ export class Room {
   }
 
   async syncAll(most) {
-    const todo = this.state.peers.filter((p) => this.lacks(p).length);
+    const todo = this.state.peers.filter((p) => {
+      const { ended, add } = this.lacks(p);
+      return ended.length || add.length;
+    });
     this.unsynced = todo.length > most;
     await Promise.all(todo.slice(0, most).map((p) => this.sync(p)));
     if (this.unsynced) await this.save();
@@ -453,7 +501,9 @@ export class Room {
           ),
         );
         me.subs.push(...pending);
+        (me.direct ??= []).push(...(me.adding ?? []));
         me.pending = null;
+        me.adding = [];
         // Someone may have joined during this exchange.
         this.gather();
         return {};
@@ -465,13 +515,30 @@ export class Room {
         check(me.active, 409);
         settle(this.state, peers, now);
         press(me, data, now);
+        if (me.talk === data.seq) {
+          address(this.state, me, data, now);
+          this.gather();
+        }
         break;
+      case "group":
+        select(this.state, me, data.to, now);
+        break;
+      case "arm":
+        arm(me, data);
+        this.gather();
+        return {};
       case "stop":
+        check(
+          peers.every((p) => p.key !== data.target || canHear(this.state, me, p)),
+          403,
+        );
         stop(peers, me, data, now);
         break;
       case "leave":
         ws.serializeAttachment({ ...at, key: null });
         this.retire(me);
+        depart(this.state, me.uid);
+        this.gather();
         break;
       default:
         check(false);
@@ -483,7 +550,8 @@ export class Room {
   async join(ws, at, data, now) {
     const { peers } = this.state;
     check(!at.key, 409);
-    checkOffer(data.sdp);
+    const lines = checkOffer(data.sdp);
+    const mids = trackNames.slice(0, lines).map((_, i) => String(i));
     const old = peers.find((p) => p.uid === at.uid && isLive(p, now));
     if (old) {
       // Replace the caller's own lost session, or one with no phone attached
@@ -502,7 +570,9 @@ export class Room {
       until: this.renew(null, now),
       seq: 0,
       subs: [],
-      mids: ["0"],
+      mids,
+      direct: [],
+      slots: lines > 1 ? inherit(this.state, at.uid) : null,
       active: false,
     };
     this.state.team = this.env.TEAM;
@@ -516,9 +586,16 @@ export class Room {
         p.sessionId = sessionId;
         const result = await this.api(sessionId + "/tracks/new", {
           sessionDescription: { type: "offer", sdp: data.sdp },
-          tracks: [{ location: "local", mid: "0", trackName: "voice" }],
+          tracks: mids.map((mid, i) => ({
+            location: "local",
+            mid,
+            trackName: trackNames[i],
+          })),
         });
-        check(result.tracks?.length === 1 && trackOk(result.tracks[0]), 502);
+        check(
+          result.tracks?.length === lines && result.tracks.every(trackOk),
+          502,
+        );
         check(result.sessionDescription?.type === "answer", 502);
         return result.sessionDescription.sdp;
       });
@@ -577,25 +654,30 @@ export class Room {
       // A failed inspection does not prove closure. Still try force-close.
     }
     try {
-      for (let i = 0; i < p.mids.length; i += tracksPerCall) {
-        const mids = p.mids.slice(i, i + tracksPerCall);
-        const { tracks } = await this.api(
-          p.sessionId + "/tracks/close",
-          { force: true, tracks: mids.map((mid) => ({ mid })) },
-          "PUT",
-        );
-        const closed = (mid) =>
-          tracks.some(
-            (t) =>
-              String(t.mid) === mid &&
-              (!t.errorCode || t.errorCode === "close_track_error"),
-          );
-        if (tracks?.length !== mids.length || !mids.every(closed)) return false;
-      }
-      return true;
+      return await this.closeTracks(p, p.mids);
     } catch {
       return false;
     }
+  }
+
+  // True only if the SFU confirms every single track.
+  async closeTracks(p, all) {
+    for (let i = 0; i < all.length; i += tracksPerCall) {
+      const mids = all.slice(i, i + tracksPerCall);
+      const { tracks } = await this.api(
+        p.sessionId + "/tracks/close",
+        { force: true, tracks: mids.map((mid) => ({ mid })) },
+        "PUT",
+      );
+      const closed = (mid) =>
+        tracks.some(
+          (t) =>
+            String(t.mid) === mid &&
+            (!t.errorCode || t.errorCode === "close_track_error"),
+        );
+      if (tracks?.length !== mids.length || !mids.every(closed)) return false;
+    }
+    return true;
   }
 
   async alarm() {

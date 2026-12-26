@@ -69,14 +69,19 @@ test("a boat label cannot carry markup or long text", () => {
   assert.equal(boatLabel(undefined), "");
 });
 
-test("only one send-only audio track can be published", () => {
-  const sdp = "v=0\r\nm=audio 9\r\na=mid:0\r\na=sendonly\r\n";
-  checkOffer(sdp);
+test("a phone publishes one track, or one more per button", () => {
+  const line = (i) => `m=audio 9\r\na=mid:${i}\r\na=sendonly\r\n`;
+  const sdp = (...lines) => "v=0\r\n" + lines.join("");
+  assert.equal(checkOffer(sdp(line(0))), 1);
+  assert.equal(checkOffer(sdp(line(0), line(1), line(2), line(3))), 4);
   for (const bad of [
-    undefined,
-    sdp + "m=video 9\r\n",
-    sdp.replace("sendonly", "sendrecv"),
-    sdp.replace("mid:0", "mid:1"),
+    sdp(),
+    sdp(line(1)),
+    sdp(line(0), line(1)),
+    sdp(line(0), line(2), line(1), line(3)),
+    sdp(line(0).replace("sendonly", "sendrecv")),
+    sdp(line(0), line(1), line(2), line(3).replace("audio", "video")),
+    null,
   ])
     assert.throws(() => checkOffer(bad), { status: 400 });
 });

@@ -8,12 +8,14 @@ import 'package:audioplayers/audioplayers.dart';
 
 class FakeAudio implements VoiceAudio {
   final gates = <bool>[];
+  final tracks = <int>[];
   int closed = 0;
   bool broken = false;
   @override
-  Future<void> microphone(bool on) async {
+  Future<void> microphone(bool on, {int track = 0}) async {
     if (broken) throw StateError('native');
     gates.add(on);
+    if (on) tracks.add(track);
   }
 
   @override
@@ -63,17 +65,17 @@ void main() {
   late FakeAudio audio;
   late VoiceSession s;
   Completer<void>? pending;
-  int buzz = 0;
+  int buzz = 0, calls = 0;
   FakeLink link() => links.last;
   setUp(() {
-    buzz = 0;
+    buzz = calls = 0;
     pending = null;
     links = [];
     audio = FakeAudio();
     s = VoiceSession((events) {
       links.add(FakeLink('k${links.length}', events)..pending = pending);
       return links.last;
-    }, audio, () => buzz++);
+    }, audio, () => buzz++, called: () => calls++);
   });
   tearDown(() => s.dispose());
 
@@ -362,6 +364,96 @@ void main() {
     s.leave();
   });
 
+  Json slot(int slot, String id, {bool armed = true, bool ready = true}) => {
+        'slot': slot,
+        'id': id,
+        'armed': armed,
+        'ready': ready,
+        'names': ['4+ A']
+      };
+
+  testWidgets('an individual talk opens only the track of its button',
+      (tester) async {
+    await s.join();
+    s.choose(s.people.take(1));
+    expect(link().commands.last, {
+      'op': 'group',
+      'to': ['a']
+    });
+    link().room({
+      'slots': [slot(1, 'g', armed: false, ready: false)]
+    });
+    expect(link().commands.last, {'op': 'arm', 'slot': 1, 'id': 'g'});
+    s.down(1, to: s.buttons.single);
+    expect(s.sending, isFalse);
+    link().room({
+      'slots': [slot(1, 'g')]
+    });
+    // Too soon after the names appeared.
+    s.down(1, to: s.buttons.single);
+    expect(s.sending, isFalse);
+    await tester.pump(const Duration(seconds: 1));
+    s.down(1, to: s.buttons.single);
+    expect(audio.tracks, [2]);
+    expect(link().commands.last,
+        {'op': 'press', 'seq': 1, 'down': true, 'slot': 1, 'group': 'g'});
+    s.down(2);
+    expect(audio.tracks, [2]);
+    s.up(1);
+    expect(link().commands.last, {'op': 'press', 'seq': 2, 'down': false});
+    s.down(3);
+    expect(audio.tracks, [2, 0]);
+    expect(link().commands.last, {'op': 'press', 'seq': 3, 'down': true});
+    s.leave();
+    expect(s.buttons, isEmpty);
+  });
+
+  testWidgets('a held button is not given to another group', (tester) async {
+    await s.join();
+    link().room({
+      'slots': [slot(0, 'g')]
+    });
+    await tester.pump(const Duration(seconds: 1));
+    final old = s.buttons.single;
+    s.down(1, to: old);
+    final sent = link().commands.length;
+    link().room({
+      'slots': [slot(0, 'h', armed: false, ready: false)]
+    });
+    expect(link().commands, hasLength(sent));
+    expect(s.buttons.single.id, 'g');
+    s.up(1);
+    link().room({
+      'slots': [slot(0, 'h', armed: false, ready: false)]
+    });
+    expect(link().commands.last, {'op': 'arm', 'slot': 0, 'id': 'h'});
+    link().room({
+      'slots': [slot(0, 'h')]
+    });
+    await tester.pump(const Duration(seconds: 1));
+    // A finger still on the old button must not reach the new group.
+    s.down(2, to: old);
+    expect(s.sending, isFalse);
+    s.leave();
+  });
+
+  testWidgets('an individual call is announced once per talk', (tester) async {
+    Json talk(int? n) => {
+          'people': [
+            {'key': 'a', 'name': 'A', 'talk': n, 'direct': n != null}
+          ]
+        };
+    await s.join();
+    expect(calls, 0);
+    link().room(talk(5));
+    link().room(talk(5));
+    expect(calls, 1);
+    link().room(talk(null));
+    link().room(talk(7));
+    expect(calls, 2);
+    s.leave();
+  });
+
   testWidgets('people are shown with their boat', (tester) async {
     await s.join();
     link().room({
@@ -402,6 +494,11 @@ void main() {
         opusAnswer(sdp),
         contains(
             'useinbandfec=1;usedtx=1;maxaveragebitrate=32000;stereo=0\r\na=fmtp:112 x'));
+  });
+
+  test('Opus parameters are set on every published track', () {
+    const line = 'm=audio 9\r\na=rtpmap:111 opus/48000/2\r\na=fmtp:111 x\r\n';
+    expect('usedtx=1'.allMatches(opusAnswer(line * 4)), hasLength(4));
   });
 
   test('warnings keep mixWithOthers and default playback outside calls', () {

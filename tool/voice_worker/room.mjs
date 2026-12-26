@@ -14,8 +14,8 @@ export const leaseMs = 30000;
 export const maxPeers = 50;
 // Retired sessions count until the SFU confirms their closure.
 export const maxSessions = 70;
-// Subscriptions to departed peers stay in the SDP. Rebuild before it grows large.
-export const maxSubs = 100;
+// Ended subscriptions stay in the SDP. Rebuild before it grows large.
+export const maxMids = 160;
 
 // The free allowance is 1,000 GB a month for the whole account. Counting the
 // last 31 days stays below it wherever the billing month starts.
@@ -64,7 +64,9 @@ export function budget(state, env, now, peers, joining = 0) {
     state.minute = minute;
     state.charged = 0;
   }
-  const idle = pairs(peers.length + joining) * idleBytesPerMinute;
+  const direct = peers.reduce((n, p) => n + (p.direct?.length ?? 0), 0);
+  const idle =
+    (pairs(peers.length + joining) + direct) * idleBytesPerMinute;
   if (idle > state.charged) {
     charge(state, now, idle - state.charged);
     state.charged = idle;
@@ -98,15 +100,19 @@ export const boatLabel = (v) =>
 
 export const isLive = (p, now) => !p.closing && p.until > now;
 
+// The number of published tracks: one for everyone, or also one per button.
 export function checkOffer(sdp) {
-  check(
-    typeof sdp === "string" &&
-      sdp.startsWith("v=0") &&
-      /^a=sendonly\r?$/m.test(sdp) &&
-      /^m=audio /m.test(sdp) &&
-      sdp.match(/^m=/gm)?.length === 1 &&
-      /^a=mid:0\r?$/m.test(sdp),
+  check(typeof sdp === "string" && sdp.startsWith("v=0"));
+  const media = sdp.split(/^(?=m=)/m).slice(1);
+  check(media.length === 1 || media.length === 4);
+  media.forEach((m, i) =>
+    check(
+      m.startsWith("m=audio ") &&
+        /^a=sendonly\r?$/m.test(m) &&
+        new RegExp(`^a=mid:${i}\\r?$`, "m").test(m),
+    ),
   );
+  return media.length;
 }
 
 export const trackOk = (t) => !t.errorCode && /^\d{1,5}$/.test(t.mid);
@@ -119,18 +125,19 @@ export function missing(peers, me, now) {
 }
 
 // People who can hear this peer, plus the stop order for its own talk.
-export function snapshot(peers, me, now) {
+export function snapshot(peers, me, now, hears = () => true) {
   return {
     people: peers
       .filter(
         (p) =>
           p !== me && p.active && isLive(p, now) && p.subs.includes(me.key),
       )
-      .map(({ key, name, boat, talk }) => ({
-        key,
-        name,
-        boat: boat ?? "",
-        talk: talk ?? null,
+      .map((p) => ({
+        key: p.key,
+        name: p.name,
+        boat: p.boat ?? "",
+        talk: hears(p) ? (p.talk ?? null) : null,
+        direct: hears(p) && Boolean(p.talk && p.talkTo),
       })),
     stoppedBy: me.stoppedBy ?? null,
     seq: me.seq,

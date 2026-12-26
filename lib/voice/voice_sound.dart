@@ -45,6 +45,9 @@ class VoiceSound {
 
   static Future<void> talk(bool on) => _call('talk', on);
 
+  /// 個別に呼ばれたことを知らせる短い合図。
+  static Future<void> called() => _call('called');
+
   static Future<void> close() => _call('close');
 
   /// 試験中に、加工が実際に動いているかを確かめるための一行。
